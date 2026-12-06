@@ -315,6 +315,7 @@
     <script src="/geo-site-audit.js?v={{ \App\Support\PublicAssetVersion::for('geo-site-audit.js') }}" defer></script>
     <script src="/geo-periodic-report.js?v={{ \App\Support\PublicAssetVersion::for('geo-periodic-report.js') }}" defer></script>
     <script src="/geo-fact-cards.js?v={{ \App\Support\PublicAssetVersion::for('geo-fact-cards.js') }}" defer></script>
+    <script src="/geo-remediation.js?v={{ \App\Support\PublicAssetVersion::for('geo-remediation.js') }}" defer></script>
     <script src="/geo-entry-usage.js?v={{ \App\Support\PublicAssetVersion::for('geo-entry-usage.js') }}" defer></script>
     <script src="/geo-enterprise-draft.js?v={{ \App\Support\PublicAssetVersion::for('geo-enterprise-draft.js') }}" defer></script>
     <script src="/geo-entry-enterprise-knowledge.js?v={{ \App\Support\PublicAssetVersion::for('geo-entry-enterprise-knowledge.js') }}" defer></script>

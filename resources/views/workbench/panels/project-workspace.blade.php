@@ -607,6 +607,68 @@
                             </section>
                         </div>
                     </section>
+                    <section class="md-panel rm-panel" id="projectRemediationSection" aria-labelledby="projectRemediationTitle">
+                        <div class="md-panel-head">
+                            <div class="rm-head-title">
+                                <h2 id="projectRemediationTitle">趋势纠偏与内容翻新闭环</h2>
+                                <span class="md-badge md-badge--neutral">同口径对比 · 待审不自动发布</span>
+                            </div>
+                            <button class="md-btn md-btn--ghost md-btn--sm" id="remediationReloadButton" type="button">刷新闭环</button>
+                        </div>
+                        <div class="md-panel-body rm-body">
+                            <p class="rm-intro">将同一固定问集与同一模型配置下的两期监测差异（或品牌幻觉冲突）转为带原文证据的待审翻新简报，衔接现有文章版本与「内容优化」技能，并按原固定问集复测对照。全程不自动扣费调用模型，也不自动公开发布文章。</p>
+
+                            <section class="rm-module" aria-labelledby="remediationDiffTitle">
+                                <div class="rm-module-head">
+                                    <h3 class="rm-module-title" id="remediationDiffTitle">① 同口径两期差异与待处理洞察</h3>
+                                    <span class="md-badge md-badge--neutral">0 次额外模型调用</span>
+                                </div>
+                                <form class="rm-diff-form" id="remediationDiffForm">
+                                    <div class="rm-form-grid">
+                                        <div class="md-field">
+                                            <label class="md-field-label" for="remediationBaselineBatchSelect">上期基线批次</label>
+                                            <select class="md-input" id="remediationBaselineBatchSelect" name="baseline_batch_id">
+                                                <option value="">自动选取最新同口径上期批次</option>
+                                            </select>
+                                        </div>
+                                        <div class="md-field">
+                                            <label class="md-field-label" for="remediationCurrentBatchSelect">本期观测批次</label>
+                                            <select class="md-input" id="remediationCurrentBatchSelect" name="current_batch_id">
+                                                <option value="">自动选取最新同口径本期批次</option>
+                                            </select>
+                                        </div>
+                                        <div class="rm-submit-slot">
+                                            <button class="md-btn md-btn--secondary" id="remediationCompareButton" type="submit">比对两期差异</button>
+                                        </div>
+                                    </div>
+                                    <p class="md-status" id="remediationDiffMessage" role="status" aria-live="polite"></p>
+                                </form>
+                                <div class="rm-warn-box" id="remediationIncomparableBanner" hidden></div>
+                                <div class="md-empty md-empty--sm" id="remediationInsightsEmpty">
+                                    <div class="md-empty-title">当前所选批次暂无待纠偏差异洞察</div>
+                                    <p>在同一固定问集版本与同一模型配置下完成两轮监测采样后，此处会自动列出品牌提及流失、持续缺失与正文引用流失问题。</p>
+                                </div>
+                                <div class="rm-cards-list" id="remediationInsightsList" hidden></div>
+                                <div class="rm-conflicts-block" id="remediationFactConflictsWrap" hidden>
+                                    <h4 class="rm-sub-title">来自品牌事实卡的待纠偏幻觉冲突</h4>
+                                    <div class="rm-cards-list" id="remediationFactConflictsList"></div>
+                                </div>
+                            </section>
+
+                            <section class="rm-module" aria-labelledby="remediationBriefsTitle">
+                                <div class="rm-module-head">
+                                    <h3 class="rm-module-title" id="remediationBriefsTitle">② 待审纠偏简报、翻新衔接与同问集复测</h3>
+                                    <span class="md-badge md-badge--neutral">时间同步不证明单一因果</span>
+                                </div>
+                                <p class="md-status" id="remediationBriefsMessage" role="status" aria-live="polite"></p>
+                                <div class="md-empty md-empty--sm" id="remediationBriefsEmpty">
+                                    <div class="md-empty-title">还没有纠偏 / 翻新简报</div>
+                                    <p>在上方洞察卡片中点击「选定并起草简报」，即可把真实监测证据转成可审核、可关联文章版本与复测对照的行动单。</p>
+                                </div>
+                                <div class="rm-cards-list" id="remediationBriefsList" hidden></div>
+                            </section>
+                        </div>
+                    </section>
                     <section class="md-panel" aria-labelledby="projectHomeActivityTitle">
                         <div class="md-panel-head"><h2 id="projectHomeActivityTitle">最近动态</h2><a class="md-link" href="#asset">全部报告与文章 →</a></div>
                         <ol class="timeline" id="projectHomeActivity" hidden></ol>

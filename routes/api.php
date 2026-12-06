@@ -25,6 +25,7 @@ use App\Http\Controllers\Api\V1\PlatformSensitiveWordController;
 use App\Http\Controllers\Api\V1\ProjectBrandFactCardController;
 use App\Http\Controllers\Api\V1\ProjectController;
 use App\Http\Controllers\Api\V1\ProjectPeriodicReportController;
+use App\Http\Controllers\Api\V1\ProjectRemediationController;
 use App\Http\Controllers\Api\V1\ProjectSiteAuditController;
 use App\Http\Controllers\Api\V1\PublishingController;
 use App\Http\Controllers\Api\V1\SkillExecutionController;
@@ -262,6 +263,33 @@ Route::prefix('v1')
         Route::patch('projects/{projectId}/fact-conflicts/{conflictId}', [ProjectBrandFactCardController::class, 'reviewConflict'])
             ->whereNumber('projectId')
             ->whereNumber('conflictId')
+            ->middleware('can:project:create', 'scope:projects:write');
+
+        // ─── GEO-03：趋势纠偏 / 内容翻新闭环（同口径对比洞察、待审简报与不可变复测对照）───
+        Route::get('projects/{projectId}/remediation/diff', [ProjectRemediationController::class, 'diff'])
+            ->whereNumber('projectId')
+            ->middleware('can:project:view', 'scope:projects:read');
+        Route::get('projects/{projectId}/remediation/briefs', [ProjectRemediationController::class, 'indexBriefs'])
+            ->whereNumber('projectId')
+            ->middleware('can:project:view', 'scope:projects:read');
+        Route::post('projects/{projectId}/remediation/briefs', [ProjectRemediationController::class, 'storeBrief'])
+            ->whereNumber('projectId')
+            ->middleware('can:project:create', 'scope:projects:write');
+        Route::patch('projects/{projectId}/remediation/briefs/{briefId}', [ProjectRemediationController::class, 'updateBrief'])
+            ->whereNumber('projectId')
+            ->whereNumber('briefId')
+            ->middleware('can:project:create', 'scope:projects:write');
+        Route::post('projects/{projectId}/remediation/briefs/{briefId}/confirm', [ProjectRemediationController::class, 'confirmBrief'])
+            ->whereNumber('projectId')
+            ->whereNumber('briefId')
+            ->middleware('can:project:create', 'scope:projects:write');
+        Route::delete('projects/{projectId}/remediation/briefs/{briefId}', [ProjectRemediationController::class, 'destroyBrief'])
+            ->whereNumber('projectId')
+            ->whereNumber('briefId')
+            ->middleware('can:project:create', 'scope:projects:write');
+        Route::post('projects/{projectId}/remediation/briefs/{briefId}/retests', [ProjectRemediationController::class, 'storeRetest'])
+            ->whereNumber('projectId')
+            ->whereNumber('briefId')
             ->middleware('can:project:create', 'scope:projects:write');
 
         // ─── 项目下的文章 ───
