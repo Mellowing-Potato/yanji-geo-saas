@@ -42,6 +42,9 @@ class PublicationDriftCheckTest extends TestCase
     /** @var list<array{method:string,url:string,ip:string,max_bytes:int}> */
     private array $outboundCalls = [];
 
+    /** @var array<string, array<string, mixed>|string> */
+    private array $outboundRoutes = [];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -66,6 +69,9 @@ class PublicationDriftCheckTest extends TestCase
         $project = $this->createProjectFor($tenant, $admin, '青岚协作', 'https://qinglan.example.com');
 
         [$article, $channel] = $this->createArticleAndChannel($tenant, $project, $admin, '青岚协作私有化指南');
+        $articlePrivate = $this->createExtraArticle($tenant, $project, $admin, '私网测试文');
+        $articleRedirect = $this->createExtraArticle($tenant, $project, $admin, '重定向测试文');
+        $articleOversize = $this->createExtraArticle($tenant, $project, $admin, '超体积测试文');
 
         TenantContext::set($tenant);
         // 1. 仅草稿箱 draft_url 的人工发布（status=draft）——绝不可进入公开核查
@@ -96,7 +102,7 @@ class PublicationDriftCheckTest extends TestCase
         // 3. 私网 IP 公开记录（模拟篡改或误填）
         $privateIpPub = ArticlePublication::forceCreate([
             'tenant_id' => $tenant->id,
-            'article_id' => $article->id,
+            'article_id' => $articlePrivate->id,
             'publishing_channel_id' => $channel->id,
             'requested_by' => $admin->id,
             'status' => ArticlePublication::STATUS_PUBLISHED,
@@ -108,7 +114,7 @@ class PublicationDriftCheckTest extends TestCase
         // 4. 重定向至云元数据内网 IP 的公开记录
         $redirectToMetaPub = ArticlePublication::forceCreate([
             'tenant_id' => $tenant->id,
-            'article_id' => $article->id,
+            'article_id' => $articleRedirect->id,
             'publishing_channel_id' => $channel->id,
             'requested_by' => $admin->id,
             'status' => ArticlePublication::STATUS_PUBLISHED,
@@ -120,7 +126,7 @@ class PublicationDriftCheckTest extends TestCase
         // 5. 超过 2MB 上限的响应体
         $oversizePub = ArticlePublication::forceCreate([
             'tenant_id' => $tenant->id,
-            'article_id' => $article->id,
+            'article_id' => $articleOversize->id,
             'publishing_channel_id' => $channel->id,
             'requested_by' => $admin->id,
             'status' => ArticlePublication::STATUS_PUBLISHED,
@@ -365,10 +371,8 @@ class PublicationDriftCheckTest extends TestCase
             .'<p>青岚协作当前采用按月付费订阅模式，起步费用为 299 元，适用于小型团队在线体验并需要联系客服开通远程托管环境。</p>'
             .'</main></body></html>';
 
-        $this->bindFakeOutbound(
-            dnsMap: ['docs.qinglan.example.com' => ['93.184.216.34']],
-            routes: ['https://docs.qinglan.example.com/guides/pricing' => $driftedHtml],
-        );
+        // 更新可变路由桩内容（Laravel Route 会缓存控制器实例，必须更新共享引用）
+        $this->outboundRoutes['https://docs.qinglan.example.com/guides/pricing'] = $driftedHtml;
 
         $secondRes = $this->forTenant($tenant)->postJson("/api/v1/projects/{$project->id}/publication-checks", [
             'source_type' => ProjectPublicationCheck::SOURCE_ARTICLE_PUBLICATION,
@@ -498,14 +502,16 @@ class PublicationDriftCheckTest extends TestCase
             }
         };
 
+        $this->outboundRoutes = $routes;
         $calls = &$this->outboundCalls;
-        $transport = new class($routes, $calls) implements OutboundTransport
+        $sharedRoutes = &$this->outboundRoutes;
+        $transport = new class($sharedRoutes, $calls) implements OutboundTransport
         {
             /**
              * @param  array<string, array<string, mixed>|string>  $routes
              * @param  list<array{method:string,url:string,ip:string,max_bytes:int}>  $calls
              */
-            public function __construct(private readonly array $routes, private array &$calls) {}
+            public function __construct(private array &$routes, private array &$calls) {}
 
             public function send(
                 PendingRequest $request,
@@ -615,6 +621,27 @@ class PublicationDriftCheckTest extends TestCase
             ]);
 
             return [$article, $channel];
+        } finally {
+            TenantContext::forget();
+        }
+    }
+
+    private function createExtraArticle(Tenant $tenant, Project $project, User $author, string $title): Article
+    {
+        TenantContext::set($tenant);
+        try {
+            return Article::forceCreate([
+                'tenant_id' => $tenant->id,
+                'project_id' => $project->id,
+                'author_id' => $author->id,
+                'title' => $title,
+                'body_markdown' => '# '.$title,
+                'content_type' => 'explainer',
+                'status' => Article::STATUS_PUBLISHED,
+                'version' => 1,
+                'word_count' => 800,
+                'metadata' => [],
+            ]);
         } finally {
             TenantContext::forget();
         }
