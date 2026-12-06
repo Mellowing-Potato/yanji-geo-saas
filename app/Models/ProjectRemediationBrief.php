@@ -28,12 +28,15 @@ class ProjectRemediationBrief extends Model
 
     public const SOURCE_FACT_CONFLICT = 'fact_conflict';
 
+    public const SOURCE_PUBLICATION_DRIFT = 'publication_drift';
+
     public const SOURCE_MANUAL_WITH_EVIDENCE = 'manual_with_evidence';
 
     public const SOURCE_TYPES = [
         self::SOURCE_PERIOD_DIFF,
         self::SOURCE_SINGLE_RUN_GAP,
         self::SOURCE_FACT_CONFLICT,
+        self::SOURCE_PUBLICATION_DRIFT,
         self::SOURCE_MANUAL_WITH_EVIDENCE,
     ];
 
@@ -45,6 +48,8 @@ class ProjectRemediationBrief extends Model
 
     public const INSIGHT_HALLUCINATION = 'hallucination_conflict';
 
+    public const INSIGHT_PUBLICATION_DRIFT = 'publication_crawl_or_fact_drift';
+
     public const INSIGHT_MANUAL = 'manual_remediation';
 
     public const INSIGHT_TYPES = [
@@ -52,6 +57,7 @@ class ProjectRemediationBrief extends Model
         self::INSIGHT_PERSISTENT_GAP,
         self::INSIGHT_CITATION_LOST,
         self::INSIGHT_HALLUCINATION,
+        self::INSIGHT_PUBLICATION_DRIFT,
         self::INSIGHT_MANUAL,
     ];
 

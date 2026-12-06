@@ -669,6 +669,45 @@
                             </section>
                         </div>
                     </section>
+                    <section class="md-panel pc-panel" id="projectPublicationChecksSection" aria-labelledby="projectPublicationChecksTitle">
+                        <div class="md-panel-head">
+                            <div class="pc-head-title">
+                                <h2 id="projectPublicationChecksTitle">发布后可抓取与事实漂移复核</h2>
+                                <span class="md-badge md-badge--neutral">仅公开链接 · 0 次模型调用</span>
+                            </div>
+                            <button class="md-btn md-btn--ghost md-btn--sm" id="publicationChecksReloadButton" type="button">刷新复核</button>
+                        </div>
+                        <div class="md-panel-body pc-body">
+                            <p class="pc-intro">对本项目已登记的真实公开链接执行安全只读抓取，核查 HTTP 状态、noindex、canonical、正文变化及与已审批品牌事实卡的漂移，并保留不可变历史快照。草稿链接不进入公开核查；抓取成功不等于已被搜索引擎收录或被 AI 引用。</p>
+                            <div class="pc-notice-bar" id="publicationChecksDraftNotice" hidden></div>
+
+                            <section class="pc-module" aria-labelledby="publicationTargetsTitle">
+                                <div class="pc-module-head">
+                                    <h3 class="pc-module-title" id="publicationTargetsTitle">① 本项目已登记公开链接</h3>
+                                    <span class="md-badge md-badge--neutral">经安全出站限流 · 不绕登录与验证码</span>
+                                </div>
+                                <p class="md-status" id="publicationTargetsMessage" role="status" aria-live="polite"></p>
+                                <div class="md-empty md-empty--sm" id="publicationTargetsEmpty">
+                                    <div class="md-empty-title">当前项目尚无可复核的已公开链接</div>
+                                    <p>在渠道发布成功或人工发布回执填写公开 URL 后，即可在此执行发布后只读巡检（草稿箱链接不会出现在列表中）。</p>
+                                </div>
+                                <div class="pc-cards-list" id="publicationTargetsList" hidden></div>
+                            </section>
+
+                            <section class="pc-module" aria-labelledby="publicationHistoryTitle">
+                                <div class="pc-module-head">
+                                    <h3 class="pc-module-title" id="publicationHistoryTitle">② 不可变复核历史与差异明细</h3>
+                                    <span class="md-badge md-badge--neutral">旧快照禁止覆写 · 一键转入 GEO-03</span>
+                                </div>
+                                <p class="md-status" id="publicationHistoryMessage" role="status" aria-live="polite"></p>
+                                <div class="md-empty md-empty--sm" id="publicationHistoryEmpty">
+                                    <div class="md-empty-title">还没有发布后复核记录</div>
+                                    <p>点击上方任一已登记公开链接的「执行只读复核」，即可保存首份基线快照并在后续巡检中自动比对漂移。</p>
+                                </div>
+                                <div class="pc-cards-list" id="publicationHistoryList" hidden></div>
+                            </section>
+                        </div>
+                    </section>
                     <section class="md-panel" aria-labelledby="projectHomeActivityTitle">
                         <div class="md-panel-head"><h2 id="projectHomeActivityTitle">最近动态</h2><a class="md-link" href="#asset">全部报告与文章 →</a></div>
                         <ol class="timeline" id="projectHomeActivity" hidden></ol>
