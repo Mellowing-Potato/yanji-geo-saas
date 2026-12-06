@@ -29,6 +29,7 @@
 - [x] **R10 复制链接缺失浏览器接口时不得误报成功**：`e666261` 新增、`9042903` 保留的 URL 导入详情复制处理，在 `navigator.clipboard` 不存在时仍提示“已复制”。先用真实处理器固定接口缺失、`writeText` 拒绝及成功三种情况；缺失或拒绝时提供手动复制提示，只有确实完成复制才提示成功。接口缺失用例必须在当前旧实现上因误报成功而失败；不改动源站直达、详情查看及协议过滤边界。
   - 已随 `156ebaf`（PR #35）在 `public/geo-entry-url-import-detail.js` 校验 `typeof clipboard?.writeText === "function"` 并在 `tests/js/url-import-link-summary.test.mjs` 固定接口缺失、方法缺失/不可调用、`writeText` 拒绝、异步成功及成功后失败回退用例；本轮实跑 `node tests/js/url-import-link-summary.test.mjs` 6/6 通过，并在内存还原旧 `navigator.clipboard?.writeText` 确认缺失接口会误报“已复制”；真实桌面浏览器手工点击未跑。
 - [x] **R11 固定分页测试的时间基准**：`tests/Feature/KnowledgePaginationContractTest.php:129` 的 `document()` 仍在循环中调用 `now()->subSeconds($index)`，存在与 `AiVisibilitySourceOverviewTest`（`9ca09ec` 修复前）相同的跨整秒时钟排序抖动隐患。在 `setUp()` 锚定固定 `CarbonImmutable` 时间基准，保留全部既有分页、跨项目与跨租户边界断言。
+- [x] **GEO-03 趋势纠偏与内容翻新闭环**：基于同口径两期监测差异（同 `question_set_version_id` + `config_version`）、单期零覆盖缺口及 GEO-05 幻觉冲突（`Schema::hasTable` 探测联动），建立结构化内容纠偏任务单（`project_remediation_briefs`）、文章版本/`yao-geo-content-refiner` 预填关联（零自动扣费、绝不自动发布）与不可变复测对照快照（`project_remediation_retests`，口径变更强制分段并附带非因果免责声明）。前端补齐项目主页 `#projectRemediationSection` 与独立模块 `public/geo-remediation.js`（工作区与请求序号防迟到覆盖、`safeHttpUrl` 防护）；本轮已通过前端 JS 单测与仓库静态检查，双库 PHPUnit（`ContentRemediationLoopTest`）待 CI 执行，真实桌面浏览器手工点击与付费模型复测未跑。
 
 ## TASK-002 便携部署（本地开发顺序）
 
