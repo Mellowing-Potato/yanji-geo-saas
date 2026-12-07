@@ -123,11 +123,11 @@ final class ImageGenerationMaterialTest extends TestCase
             'sync_slots' => ['vision', 'image'],
         ])->assertOk();
 
+        TenantContext::set($this->tenant);
         $article = Article::create([
-            'tenant_id' => $this->tenant->id,
             'project_id' => $this->project->id,
             'title' => 'GEO Article',
-            'content' => 'Body content',
+            'body_markdown' => 'Body content',
             'status' => 'draft',
         ]);
 
@@ -273,11 +273,13 @@ final class ImageGenerationMaterialTest extends TestCase
             'api_key' => 'sk-test-direct-image',
         ])->assertCreated();
 
-        $this->postJson('/api/v1/materials/images/generate', [
+        $created = $this->postJson('/api/v1/materials/images/generate', [
             'prompt' => 'Data URI image test',
         ])->assertCreated();
 
         $this->assertSame('b64_json', $seenPayloads[0]['response_format'] ?? null);
+        $savedStorage = (string) ImageLibrary::withoutGlobalScopes()->findOrFail((int) $created->json('data.id'))->storage;
+        $this->assertGreaterThan(60, strlen($savedStorage), 'Local generated image storage path (>60 chars) must persist on strict SQL engines.');
     }
 
     private function installTransport(\Closure $handler): object

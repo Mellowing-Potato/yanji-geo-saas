@@ -58,7 +58,7 @@ class MaterialController extends Controller
             'title' => 'nullable|string|max:255',
             'alt' => 'nullable|string|max:255',
             'source' => 'nullable|string|max:120',
-            'storage' => 'nullable|string|max:60',
+            'storage' => 'nullable|string|max:255',
         ],
         'author' => [
             'name' => 'required|string|max:255',
