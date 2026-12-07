@@ -66,14 +66,52 @@ syncEdit();
 assert.equal(editElements.editProjectButton.textContent, '编辑');
 assert.equal(editElements.openAnalysisButton.hidden, false);
 
-// Both project workflows must retain the full input contract and label/help links.
-for (const [formId, prefix] of [['createProjectForm', 'createProject'], ['settingsForm', 'settingsProject']]) {
-  const form = template.match(new RegExp(`<form[^>]+id="${formId}"[\\s\\S]*?<\\/form>`))[0];
-  for (const name of ['name', 'brand_name', 'brand_url', 'target_market', 'product_description', 'target_keywords', 'competitors', 'goals']) {
-    assert.match(form, new RegExp(`for="${prefix}-${name}"`));
-    assert.match(form, new RegExp(`<(input|textarea)[^>]+id="${prefix}-${name}"[^>]+name="${name}"`));
-  }
-  assert.match(form, /name="name" required maxlength="255"/);
-  assert.match(form, /name="brand_url" type="url" maxlength="500"/);
+// Create form stays streamlined (5 foundational fields; keywords/competitors/goals live in Project Settings + AI recommendations),
+// while Settings form retains the full 8-field editing contract and label links.
+const createForm = template.match(/<form[^>]+id="createProjectForm"[\s\S]*?<\/form>/)[0];
+for (const name of ['name', 'brand_name', 'brand_url', 'target_market', 'product_description']) {
+  assert.match(createForm, new RegExp(`for="createProject-${name}"`));
+  assert.match(createForm, new RegExp(`<(input|textarea)[^>]+id="createProject-${name}"[^>]+name="${name}"`));
 }
-console.log('Workspace tabs preserve mounted forms/materials/execution access; all 16 project fields retained.');
+for (const deferred of ['target_keywords', 'competitors', 'goals']) {
+  assert.doesNotMatch(createForm, new RegExp(`name="${deferred}"`), `Create form must not ask for ${deferred} upfront.`);
+}
+assert.match(createForm, /name="name" required maxlength="255"/);
+assert.match(createForm, /name="brand_url" type="url" maxlength="500"/);
+
+const settingsForm = template.match(/<form[^>]+id="settingsForm"[\s\S]*?<\/form>/)[0];
+for (const name of ['name', 'brand_name', 'brand_url', 'target_market', 'product_description', 'target_keywords', 'competitors', 'goals']) {
+  assert.match(settingsForm, new RegExp(`for="settingsProject-${name}"`));
+  assert.match(settingsForm, new RegExp(`<(input|textarea)[^>]+id="settingsProject-${name}"[^>]+name="${name}"`));
+}
+assert.match(settingsForm, /name="name" required maxlength="255"/);
+assert.match(settingsForm, /name="brand_url" type="url" maxlength="500"/);
+
+// Submitting the streamlined 5-field create form must still build a valid API payload with safe empty defaults for deferred fields.
+const payloadSnippet = source.slice(source.indexOf('  function lineList('), source.indexOf('  function displayUser('));
+const buildPayload = new Function('FormData', `${payloadSnippet}; return formPayload;`)(
+  class FakeFormData {
+    constructor(entries) { this.map = new Map(Object.entries(entries)); }
+    get(key) { return this.map.has(key) ? this.map.get(key) : null; }
+  },
+);
+assert.deepEqual(
+  buildPayload({
+    name: '  测试项目  ',
+    brand_name: '云杉协作',
+    brand_url: 'https://example.com',
+    target_market: '国内企业团队',
+    product_description: '协同文档与知识管理',
+  }),
+  {
+    name: '测试项目',
+    brand_name: '云杉协作',
+    brand_url: 'https://example.com',
+    product_description: '协同文档与知识管理',
+    target_market: '国内企业团队',
+    target_keywords: [],
+    competitors: [],
+    goals: null,
+  },
+);
+console.log('Workspace tabs preserve mounted forms/materials/execution access; streamlined create form (5 fields) and full settings form (8 fields) verified.');

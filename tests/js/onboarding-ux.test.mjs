@@ -8,7 +8,8 @@ const script = readFileSync(new URL('../../public/geo-entry-onboarding.js', impo
 // 1. Template contracts for 3-step guide, streamlined project form & Day-1 spotlight
 assert.match(template, /id="onboardingGuide"/, 'Fresh project panel must include the 3-step onboarding guide.');
 assert.match(template, /id="onboardingGoModels"[^>]*data-open-workspace-view="aikeys"/, 'Step 1 must link straight to #aikeys.');
-assert.match(template, /<details class="pj-more-fields" id="createProjectMoreFields">/, 'Optional creation fields must be grouped inside collapsible details.');
+assert.doesNotMatch(template, /id="createProjectMoreFields"/, 'Create form must stay streamlined without the confusing advanced-diagnosis drawer.');
+assert.match(template, /id="createProjectLaterNote"[^>]*>[\s\S]*项目设置[\s\S]*AI 一键推荐/, 'Create form must clearly tell users keywords/competitors/goals can be filled or AI-recommended in Project Settings after creation.');
 assert.match(template, /id="projectHomeDay1Card"[^>]*hidden/, 'Day-1 first-skill card must start hidden until evaluated for a fresh project.');
 
 class FakeClassList {

@@ -87,6 +87,7 @@
 .pj-more-title { color: var(--md-text-strong); font-size: var(--md-fs-sm); font-weight: var(--md-weight-medium); }
 .pj-more-hint { color: var(--md-text-muted); font-size: var(--md-fs-xs); }
 .pj-more-body { padding: 0 var(--md-space-4) var(--md-space-4); border-top: 1px solid var(--md-border-subtle); background: var(--md-surface); }
+.pj-create-later-note { margin-top: var(--md-space-4); margin-bottom: 0; }
 
 .pj-day1-body { display: grid; gap: var(--md-space-3); padding: var(--md-space-4) var(--md-space-5); }
 .pj-day1-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--md-space-2); }
