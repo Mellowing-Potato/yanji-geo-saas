@@ -248,6 +248,38 @@ final class ImageGenerationMaterialTest extends TestCase
         $this->assertSame([], Storage::disk('local')->allFiles());
     }
 
+    public function test_image_generation_requests_b64_json_and_accepts_data_uri_url(): void
+    {
+        $seenPayloads = [];
+        $this->installTransport(function (string $method, string $fullPath, array $data) use (&$seenPayloads): Response {
+            if ($fullPath === '/v1/images/generations') {
+                $seenPayloads[] = $data;
+
+                return $this->jsonResponse([
+                    'data' => [[
+                        'url' => 'data:image/png;base64,'.self::ONE_PIXEL_PNG_B64,
+                    ]],
+                ]);
+            }
+
+            throw new \LogicException('Unexpected path: '.$fullPath);
+        });
+
+        $this->postJson('/api/v1/ai-keys', [
+            'slot' => 'image',
+            'provider' => 'openai',
+            'base_url' => 'https://api.openai.com/v1',
+            'model' => 'gpt-image-1',
+            'api_key' => 'sk-test-direct-image',
+        ])->assertCreated();
+
+        $this->postJson('/api/v1/materials/images/generate', [
+            'prompt' => 'Data URI image test',
+        ])->assertCreated();
+
+        $this->assertSame('b64_json', $seenPayloads[0]['response_format'] ?? null);
+    }
+
     private function installTransport(\Closure $handler): object
     {
         $transport = new class($handler) implements OutboundTransport

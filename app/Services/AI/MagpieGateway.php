@@ -200,6 +200,13 @@ final class MagpieGateway
         }
 
         $response = $this->request($scope, $credential, $timeout, $payload);
+        if ($response->status() === 400 && array_key_exists('response_format', $payload)) {
+            $errMsg = $response->json('error.message');
+            if (is_string($errMsg) && preg_match('/response_format/i', $errMsg) === 1) {
+                unset($payload['response_format']);
+                $response = $this->request($scope, $credential, $timeout, $payload);
+            }
+        }
 
         return ['response' => $response, 'model' => $requestedModel];
     }
