@@ -13,7 +13,59 @@ use Yanji\Portable\Platform;
 final class LocalMagpieAuthorization
 {
     private const ENV_NAME = 'GEO_MAGPIE_TARGETS';
-    private const ORIGIN = 'http://127.0.0.1:3425';
+    private const DEFAULT_PORT = 3425;
+    private const SETTINGS_MAX_BYTES = 65536;
+
+    /**
+     * 安全读取本机 Magpie settings.json 中的自定义端口，缺失或异常时回退默认 3425。
+     * 仅允许普通文件（拒绝符号链接）且限制 64KB，不返回任何凭据。
+     */
+    public static function discoverLocalPort(?string $settingsPath = null): int
+    {
+        $path = $settingsPath ?? self::magpieSettingsPath();
+        if ($path === '' || is_link($path) || ! is_file($path)) {
+            return self::DEFAULT_PORT;
+        }
+        $size = @filesize($path);
+        if (! is_int($size) || $size <= 0 || $size > self::SETTINGS_MAX_BYTES) {
+            return self::DEFAULT_PORT;
+        }
+        $raw = @file_get_contents($path, false, null, 0, self::SETTINGS_MAX_BYTES + 1);
+        if (! is_string($raw) || strlen($raw) > self::SETTINGS_MAX_BYTES) {
+            return self::DEFAULT_PORT;
+        }
+        try {
+            $decoded = json_decode($raw, true, 16, JSON_THROW_ON_ERROR);
+        } catch (\Throwable) {
+            return self::DEFAULT_PORT;
+        }
+        $port = is_array($decoded) ? ($decoded['port'] ?? null) : null;
+        if (is_int($port) && $port >= 1 && $port <= 65535) {
+            return $port;
+        }
+
+        return self::DEFAULT_PORT;
+    }
+
+    public static function localOrigin(?string $settingsPath = null): string
+    {
+        return 'http://127.0.0.1:'.self::discoverLocalPort($settingsPath);
+    }
+
+    private static function magpieSettingsPath(): string
+    {
+        if (DIRECTORY_SEPARATOR === '\\') {
+            $home = trim((string) (getenv('USERPROFILE') ?: getenv('HOME') ?: ''));
+            return $home !== '' ? rtrim($home, '\\/').'\\.config\\magpie\\settings.json' : '';
+        }
+        $xdg = trim((string) (getenv('XDG_CONFIG_HOME') ?: ''));
+        if ($xdg !== '') {
+            return rtrim($xdg, '/').'/magpie/settings.json';
+        }
+        $home = trim((string) (getenv('HOME') ?: ''));
+
+        return $home !== '' ? rtrim($home, '/').'/.config/magpie/settings.json' : '';
+    }
 
     public static function bindingHash(string $key, string $instanceId): string
     {
@@ -48,8 +100,9 @@ final class LocalMagpieAuthorization
                 throw new RuntimeException('GEO_MAGPIE_TARGETS 必须是连接别名字典。');
             }
             $alias = $this->localAlias($targets);
+            $origin = self::localOrigin();
             $target = $targets->{$alias} ?? (object) [
-                'origin' => self::ORIGIN, 'tenant_ids' => [], 'auth_mode' => 'loopback', 'enabled' => true, 'revision' => 1,
+                'origin' => $origin, 'tenant_ids' => [], 'auth_mode' => 'loopback', 'enabled' => true, 'revision' => 1,
             ];
             $pins = $target->addresses ?? [];
             if (($target->auth_mode ?? null) !== 'loopback' || ($target->enabled ?? null) !== true
@@ -133,7 +186,7 @@ final class LocalMagpieAuthorization
                 continue;
             }
             $url = parse_url($origin);
-            if (($url['port'] ?? null) !== 3425) {
+            if (($url['port'] ?? null) !== self::discoverLocalPort()) {
                 continue;
             }
             $host = rtrim(strtolower(trim($url['host'] ?? '', '[]')), '.');
