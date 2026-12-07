@@ -5,6 +5,9 @@
   if (!GEO) return;
   const { api, elements, setMessage, state, validationMessage } = GEO;
   const endpoint = "/api/v1/ai-keys/magpie";
+  const SLOT_LABELS = { text: "文本", vision: "视觉", image: "文生图", embedding: "向量" };
+  const CATALOG_LABELS = { text: "对话模型", vision: "对话模型", image: "生图模型", embedding: "向量模型" };
+
   const editors = [...(elements.aikeyList?.querySelectorAll("[data-magpie-slot]") || [])].map((section) => {
     const form = section.querySelector(".model-magpie-form");
     return {
@@ -23,6 +26,7 @@
       pending: null,
       currentRequest: null,
       draftTouched: false,
+      embeddingVerificationToken: null,
     };
   });
   if (!editors.length) return;
@@ -32,6 +36,14 @@
   let loadSequence = 0;
   let localConnectAvailable = false;
   let localConnectRequest = null;
+
+  function slotLabel(slot) {
+    return SLOT_LABELS[slot] || "文本";
+  }
+
+  function catalogKindLabel(slot) {
+    return CATALOG_LABELS[slot] || "模型";
+  }
 
   function currentOwner() {
     return `${state.session?.tenant?.id ?? ""}:${state.session?.user?.id ?? ""}`;
@@ -83,6 +95,8 @@
         detail = `${model} · ${selected.image_input === false ? "不支持图片" : "图片能力未确认"}。`;
       } else if (!model && editor.slot === "vision" && !records.some((record) => record.image_input === true)) {
         detail = "当前目录没有已确认支持图片输入的模型。";
+      } else if (editor.slot === "image" && selected?.auto) {
+        detail = `${model} · 由 Magpie 自动路由生图模型（共 ${Math.max(0, records.length - 1)} 个可选生图模型）。`;
       }
     } else {
       detail = model ? `${model} · 等待读取目录。` : "";
@@ -91,8 +105,8 @@
   }
 
   function catalogContains(editor, model) {
-    return editor.catalog?.models.some((record) =>
-      record.id === model && (editor.slot !== "vision" || record.image_input === true));
+    return Boolean(editor.catalog?.models.some((record) =>
+      record.id === model && (editor.slot !== "vision" || record.image_input === true)));
   }
 
   function renderLocalConnectControls() {
@@ -113,7 +127,7 @@
     const activeProfile = binding?.source_type === "profile";
     const usesProfile = activeProfile && profile && profile.id === binding.profile_id;
     const busy = Boolean(pending || localConnectRequest);
-    const knownUnavailable = catalog && !catalogContains(editor, profile?.model);
+    const knownUnavailable = Boolean(catalog && !catalogContains(editor, profile?.model));
     const sourceLabel = activeProfile
       ? (usesProfile && profile.enabled && profile.model && !knownUnavailable && !editor.catalogFailed && targets.some((item) => authorizedProfile(profile, item))
         ? "当前使用 Magpie" : "当前选择 Magpie · 连接不可用")
@@ -131,7 +145,7 @@
           : "已保存的目标授权已变更。请选择部署者授权的目标并保存。")
         : (editor.localConnect
           ? (catalog
-            ? (catalog.models.length ? `已连接${gateway ? " Magpie" : "本机 Magpie"}，请从目录选择并保存模型。`
+            ? (catalog.models.length ? `已连接${gateway ? " Magpie" : "本机 Magpie"}，请从目录选择并保存模型，或直接设为当前模型。`
               : "已连接 Magpie，当前模型目录为空。请在 Magpie 中配置模型后刷新目录。")
             : profile ? "已允许连接 Magpie。请点击“检测服务并读取目录”，确认可选模型。"
               : "已允许连接 Magpie。请点击“连接本机 Magpie”，检测服务并读取目录。")
@@ -150,12 +164,33 @@
     fields.target_alias.disabled = Boolean(mutating);
     if (gateway) fields.api_key.disabled = Boolean(mutating);
     fields.model.disabled = Boolean(mutating || connectionChanged || !catalog?.models.length);
-    const unsupportedDraft = fields.model.value && fields.model.value !== profile?.model && !catalogContains(editor, fields.model.value);
+    const chosenModel = fields.model.value;
+    const unsupportedDraft = Boolean(chosenModel && chosenModel !== profile?.model && !catalogContains(editor, chosenModel));
+    const canSaveAndActivateModel = Boolean(
+      !usesProfile && authorizedEndpoint && profile?.enabled && !connectionChanged
+      && chosenModel && catalogContains(editor, chosenModel) && chosenModel !== profile?.model,
+    );
+    const needsEmbeddingProof = editor.slot === "embedding" && !editor.embeddingVerificationToken;
     actions.save.disabled = Boolean(busy || !target || !hasDraft(editor) || unsupportedDraft);
     actions.directory.disabled = Boolean(busy || connectionChanged || !profile?.enabled);
     actions.directory.textContent = catalog ? "刷新模型目录" : "检测服务并读取目录";
-    actions.activate.hidden = usesProfile || !profile?.model || !profile.enabled;
-    actions.activate.disabled = Boolean(busy || hasDraft(editor) || knownUnavailable);
+    if (actions.test) {
+      actions.test.hidden = !profile?.model || !profile.enabled || connectionChanged;
+      actions.test.disabled = Boolean(busy || hasDraft(editor) || knownUnavailable);
+    }
+    actions.activate.hidden = usesProfile || (!profile?.model && !canSaveAndActivateModel) || (profile && !profile.enabled);
+    actions.activate.disabled = Boolean(
+      busy || needsEmbeddingProof || (!canSaveAndActivateModel && (hasDraft(editor) || knownUnavailable)),
+    );
+    actions.activate.textContent = canSaveAndActivateModel
+      ? `保存并设为${slotLabel(editor.slot)}模型`
+      : `设为${slotLabel(editor.slot)}模型`;
+    if (actions["apply-all"]) {
+      const effectiveModel = chosenModel || profile?.model || "";
+      const readyForBulk = Boolean(target && effectiveModel && !unsupportedDraft && (!gateway || fields.api_key.value.trim() !== "" || (authorizedEndpoint && profile?.key_preview)));
+      actions["apply-all"].hidden = editor.slot !== "text" || !readyForBulk;
+      actions["apply-all"].disabled = Boolean(busy || !readyForBulk);
+    }
     actions.toggle.hidden = !savedEndpoint;
     actions.toggle.textContent = profile?.enabled ? "停用 Magpie 连接" : "启用 Magpie 连接";
     actions.toggle.disabled = Boolean(busy || hasDraft(editor));
@@ -163,11 +198,12 @@
     GEO.syncModelConfigUi?.();
   }
 
-  function applyProfile(editor, profile) {
+  function applyProfile(editor, profile, cachedCatalog = null) {
     editor.profile = profile;
-    editor.catalog = null;
+    editor.catalog = cachedCatalog && Array.isArray(cachedCatalog.models) ? { models: cachedCatalog.models } : null;
     editor.catalogFailed = false;
     editor.draftTouched = false;
+    editor.embeddingVerificationToken = null;
     editor.fields.api_key.value = "";
     editor.fields.target_alias.value = targets.some((target) => sameEndpoint(profile, target))
       ? profile.target_alias : targets[0]?.alias || "";
@@ -179,7 +215,7 @@
     editor.pending = null;
     editor.currentRequest = null;
     editor.fields.target_alias.replaceChildren();
-    applyProfile(editor, null);
+    applyProfile(editor, null, null);
     render(editor);
     setMessage(editor.message, "");
   }
@@ -188,9 +224,11 @@
     const previousTargets = targets;
     targets = body.targets || [];
     localConnectAvailable = body.local_connect_available === true;
+    const cachedCatalogs = body.cached_catalogs && typeof body.cached_catalogs === "object" ? body.cached_catalogs : {};
     for (const editor of editors) {
       if (editor.pending && editor.pending !== "directory") continue;
       const profile = (body.profiles || []).find((row) => row.slot === editor.slot) || null;
+      const cachedCatalog = profile ? (cachedCatalogs[String(profile.id)] || null) : null;
       editor.binding = body.bindings?.[editor.slot] || null;
       const fields = editor.fields;
       const keepDraft = preserveDrafts && editor.draftTouched && hasDraft(editor);
@@ -204,7 +242,7 @@
         || target.auth_mode !== previousTarget?.auth_mode || target.revision !== previousTarget?.revision;
       if (keepDraft) {
         if (targetChanged || editor.profile?.id !== profile?.id || editor.profile?.revision !== profile?.revision) {
-          editor.catalog = null;
+          editor.catalog = cachedCatalog && Array.isArray(cachedCatalog.models) ? { models: cachedCatalog.models } : null;
           editor.catalogFailed = false;
           showCatalog(editor, draftModel);
         }
@@ -214,8 +252,11 @@
       if (targetChanged || editor.profile?.id !== profile?.id || editor.profile?.revision !== profile?.revision) {
         editor.pending = null;
         editor.currentRequest = null;
-        applyProfile(editor, profile);
+        applyProfile(editor, profile, cachedCatalog);
         setMessage(editor.message, "");
+      } else if (!editor.catalog && cachedCatalog && Array.isArray(cachedCatalog.models)) {
+        editor.catalog = { models: cachedCatalog.models };
+        showCatalog(editor, fields.model.value || profile?.model || "");
       }
       render(editor);
     }
@@ -258,7 +299,7 @@
   }
 
   async function connectLocalMagpie(editor) {
-    if (!localConnectAvailable || localConnectRequest || editors.some((editor) => editor.pending)
+    if (!localConnectAvailable || localConnectRequest || editors.some((item) => item.pending)
       || !magpieSettingsOwner || magpieSettingsOwner !== currentOwner()) return;
     const identity = magpieSettingsOwner;
     const keepDraft = editor.draftTouched && hasDraft(editor);
@@ -267,9 +308,9 @@
     const isCurrent = () => localConnectRequest === request && identity === currentOwner() && identity === magpieSettingsOwner;
     localConnectRequest = request;
     loadSequence++;
-    editors.forEach((editor) => {
-      render(editor);
-      setMessage(editor.message, "正在检测本机 Magpie 并建立连接授权…");
+    editors.forEach((item) => {
+      render(item);
+      setMessage(item.message, "正在检测本机 Magpie 并建立连接授权…");
     });
     let directoryRequested = false;
     try {
@@ -304,7 +345,7 @@
           body: JSON.stringify({ slot: editor.slot, target_alias: local.alias, model: null }),
         });
         if (!isCurrent()) return;
-        applyProfile(editor, profile);
+        applyProfile(editor, profile, null);
         render(editor);
       }
       setMessage(editor.message, `已检测到 Magpie${version}，正在读取模型目录…`);
@@ -317,7 +358,7 @@
       editor.catalog = { models: directory.models || [] };
       editor.catalogFailed = false;
       showCatalog(editor, editor.fields.model.value);
-      setMessage(editor.message, `检测到 Magpie${version}，目录包含 ${editor.catalog.models.length} 个聊天模型。请选择并保存模型，再点击“设为${editor.slot === "vision" ? "视觉" : "文本"}模型”；当前来源未切换。`, "success");
+      setMessage(editor.message, `检测到 Magpie${version}，目录包含 ${editor.catalog.models.length} 个${catalogKindLabel(editor.slot)}。请选择模型并启用；当前来源未切换。`, "success");
     } catch (error) {
       if (!isCurrent()) return;
       if (directoryRequested) {
@@ -325,7 +366,7 @@
         editor.catalogFailed = true;
         showCatalog(editor, editor.fields.model.value);
       }
-      editors.forEach((editor) => setMessage(editor.message,
+      editors.forEach((item) => setMessage(item.message,
         `${validationMessage(error)} 请确认 Magpie 已启动，刷新配置后再检查连接；当前来源未切换。`, "danger"));
     } finally {
       if (isCurrent()) {
@@ -337,6 +378,7 @@
 
   function connectionEdited(editor, targetChanged) {
     editor.draftTouched = true;
+    editor.embeddingVerificationToken = null;
     const model = sameEndpoint(editor.profile, selectedTarget(editor)) ? editor.profile?.model || "" : "";
     if (targetChanged) editor.fields.api_key.value = "";
     if (editor.pending === "directory") {
@@ -350,13 +392,109 @@
     render(editor);
   }
 
+  async function applyAllFromText(editor) {
+    if (editor.pending || localConnectRequest || !magpieSettingsOwner || magpieSettingsOwner !== currentOwner()) return;
+    const target = selectedTarget(editor);
+    const chosenModel = editor.fields.model.value || editor.profile?.model || "";
+    if (!target || !chosenModel) return;
+    const identity = magpieSettingsOwner;
+    const request = Symbol("apply-all");
+    const secret = editor.fields.api_key.value.trim();
+    const isCurrent = () => identity === currentOwner() && identity === magpieSettingsOwner && editor.currentRequest === request;
+    loadSequence++;
+    editor.pending = "apply-all";
+    editor.currentRequest = request;
+    render(editor);
+    setMessage(editor.message, "正在一键启用 Magpie 文本、识图与生图能力…");
+    try {
+      const payload = {
+        target_alias: target.alias,
+        model: chosenModel,
+        sync_slots: ["vision", "image"],
+      };
+      if (secret && target.auth_mode === "gateway_key") payload.api_key = secret;
+      const result = await api(`${endpoint}/apply-all`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!isCurrent()) return;
+      editor.pending = null;
+      editor.currentRequest = null;
+      applySettings(result, false);
+      const skippedEntries = Object.entries(result.skipped || {});
+      const suffix = skippedEntries.length
+        ? `（${skippedEntries.map(([, reason]) => reason).join("；")}）`
+        : "";
+      setMessage(editor.message, `${result.message || "已一键启用 Magpie 模型。"}${suffix}`, "success");
+    } catch (error) {
+      if (!isCurrent()) return;
+      const message = validationMessage(error);
+      const safeMessage = secret ? message.replaceAll(secret, "••••") : message;
+      setMessage(editor.message, safeMessage, "danger");
+    } finally {
+      if (isCurrent()) {
+        editor.pending = null;
+        editor.currentRequest = null;
+        render(editor);
+      }
+    }
+  }
+
   async function perform(editor, action) {
+    if (action === "apply-all") return applyAllFromText(editor);
     if (editor.pending || localConnectRequest || !magpieSettingsOwner || magpieSettingsOwner !== currentOwner()) return;
     if (action === "save" && (!selectedTarget(editor) || !hasDraft(editor) || !editor.form.reportValidity())) return;
     const { fields, profile } = editor;
     const identity = magpieSettingsOwner;
     const request = Symbol(action);
     const target = selectedTarget(editor);
+    const isCurrent = () => identity === currentOwner() && identity === magpieSettingsOwner
+      && editor.currentRequest === request;
+
+    // One-click save-and-activate when user picked a valid model from directory and clicked "保存并设为…模型".
+    if (action === "activate" && profile && hasDraft(editor)
+      && authorizedProfile(profile, target) && fields.api_key.value.trim() === ""
+      && fields.model.value && catalogContains(editor, fields.model.value)) {
+      loadSequence++;
+      editor.pending = "activate";
+      editor.currentRequest = request;
+      render(editor);
+      setMessage(editor.message, `正在保存并设为${slotLabel(editor.slot)}模型…`);
+      try {
+        const saved = await api(`${endpoint}/profiles/${encodeURIComponent(profile.id)}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ target_alias: target.alias, revision: profile.revision, model: fields.model.value }),
+        });
+        if (!isCurrent()) return;
+        const keptCatalog = editor.catalog;
+        applyProfile(editor, saved, keptCatalog);
+        const bindBody = { source_type: "profile", profile_id: saved.id, revision: saved.revision };
+        if (editor.slot === "embedding" && editor.embeddingVerificationToken) {
+          bindBody.verification_token = editor.embeddingVerificationToken;
+        }
+        const bound = await api(`${endpoint}/bindings/${editor.slot}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(bindBody),
+        });
+        if (!isCurrent()) return;
+        editor.binding = bound;
+        setMessage(editor.message, `已保存并启用 Magpie 作为${slotLabel(editor.slot)}模型。`, "success");
+      } catch (error) {
+        if (!isCurrent()) return;
+        setMessage(editor.message, validationMessage(error), "danger");
+      } finally {
+        if (isCurrent()) {
+          editor.pending = null;
+          editor.currentRequest = null;
+          render(editor);
+        }
+      }
+      return;
+    }
+
     const body = {};
     const profilePath = profile ? `${endpoint}/profiles/${encodeURIComponent(profile.id)}` : `${endpoint}/profiles`;
     let path = profilePath;
@@ -376,17 +514,24 @@
       progress = "正在检测 Magpie 并读取目录…";
       path = `${profilePath}/directory`;
       method = "POST";
+    } else if (action === "test") {
+      progress = "正在测试 Magpie 连接…";
+      path = `${profilePath}/test`;
+      method = "POST";
     } else {
       progress = "正在切换当前来源…";
       path = `${endpoint}/bindings/${editor.slot}`;
       method = "PUT";
       body.source_type = action === "activate" ? "profile" : "legacy";
-      if (action === "activate") Object.assign(body, { profile_id: profile.id, revision: profile.revision });
+      if (action === "activate") {
+        Object.assign(body, { profile_id: profile.id, revision: profile.revision });
+        if (editor.slot === "embedding" && editor.embeddingVerificationToken) {
+          body.verification_token = editor.embeddingVerificationToken;
+        }
+      }
     }
 
-    const isCurrent = () => identity === currentOwner() && identity === magpieSettingsOwner
-      && editor.currentRequest === request;
-    if (action !== "directory") loadSequence++;
+    if (action !== "directory" && action !== "test") loadSequence++;
     editor.pending = action;
     editor.currentRequest = request;
     render(editor);
@@ -401,9 +546,13 @@
         editor.catalog = { models: result.models || [] };
         editor.catalogFailed = false;
         showCatalog(editor, fields.model.value);
-        setMessage(editor.message, `Magpie ${result.version} · 目录包含 ${editor.catalog.models.length} 个聊天模型。`, "success");
+        setMessage(editor.message, `Magpie ${result.version} · 目录包含 ${editor.catalog.models.length} 个${catalogKindLabel(editor.slot)}。`, "success");
+      } else if (action === "test") {
+        if (result.verification_token) editor.embeddingVerificationToken = result.verification_token;
+        setMessage(editor.message, result.message || "连接测试通过。", "success");
       } else if (action === "save" || action === "toggle") {
-        applyProfile(editor, result);
+        const keptCatalog = action === "save" && sameEndpoint(result, selectedTarget(editor)) ? editor.catalog : null;
+        applyProfile(editor, result, keptCatalog);
         setMessage(editor.message, action === "save"
           ? "Magpie 配置已保存。" : (result.enabled ? "Magpie 连接已启用。" : "Magpie 连接已停用。"), "success");
       } else {
@@ -439,11 +588,12 @@
     editor.fields.api_key.addEventListener("input", () => connectionEdited(editor, false));
     editor.fields.model.addEventListener("change", () => {
       editor.draftTouched = true;
+      editor.embeddingVerificationToken = null;
       showCatalog(editor, editor.fields.model.value);
       render(editor);
     });
-    for (const action of ["directory", "activate", "toggle"]) {
-      editor.actions[action].addEventListener("click", () => perform(editor, action));
+    for (const action of ["directory", "test", "activate", "apply-all", "toggle"]) {
+      editor.actions[action]?.addEventListener("click", () => perform(editor, action));
     }
     editor.direct.addEventListener("click", () => perform(editor, "legacy"));
   }

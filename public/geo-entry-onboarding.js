@@ -130,11 +130,11 @@
       }
     });
 
-    for (const slot of ["embedding", "vision", "visibility"]) {
+    for (const slot of ["image", "vision", "embedding", "visibility"]) {
       const key = (state.aiKeys || []).find((row) => row.slot === slot);
-      if (slot === "vision") {
-        const visionSection = list.querySelector?.('[data-magpie-slot="vision"]');
-        if (isMagpieSourceActive(visionSection)) {
+      if (slot === "image" || slot === "vision" || slot === "embedding") {
+        const slotSection = list.querySelector?.(`[data-magpie-slot="${slot}"]`);
+        if (isMagpieSourceActive(slotSection)) {
           applyBadgeTone(list.querySelector?.(`[data-optional-status="${slot}"]`), "已连接 Magpie", "success");
           continue;
         }

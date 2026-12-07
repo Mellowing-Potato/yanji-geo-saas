@@ -734,7 +734,11 @@ body.geo-app .geo-account-panel[data-workspace-view="personal-settings"] h3 { fo
 }
 .materials-panel > .view-title { margin-bottom: 0; }
 .materials-panel #matMessage { margin-inline: var(--md-space-5); }
-#materialsPanel:has(> .mat-form-panel:not([hidden])) .view-title :is(#matAddButton, #matGenerateButton) { display: none; }
+#materialsPanel:has(> .mat-form-panel:not([hidden])) .view-title :is(#matAddButton, #matGenerateButton, #matImageGenerateButton) { display: none; }
+.mat-image-gen-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--md-space-2); }
+.mat-image-gen-preview { margin-top: var(--md-space-3); padding: var(--md-space-3); border: 1px solid var(--md-border-subtle); border-radius: var(--md-radius-md); background: var(--md-surface); }
+.mat-image-gen-figure { margin: 0; display: flex; flex-direction: column; gap: var(--md-space-2); align-items: flex-start; }
+.mat-image-gen-img { max-width: 100%; max-height: 360px; border-radius: var(--md-radius-sm); border: 1px solid var(--md-border-subtle); object-fit: contain; }
 
 /* EXEC-13 C / §6 裁定2：URL 导入的两张面板与记录内详情小节。 */
 .url-imports-panel.md-app {
