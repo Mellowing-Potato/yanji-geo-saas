@@ -13,22 +13,70 @@ final class ModelEndpointClient
 {
     public function __construct(private readonly SafeOutboundHttpClient $outbound, private readonly SecureHttpFactory $http) {}
 
+    private const OPTIONAL_DIRECT_PARAMS = [
+        'temperature', 'top_p', 'presence_penalty', 'frequency_penalty',
+        'max_tokens', 'max_completion_tokens', 'max_output_tokens',
+    ];
+
     public function post(array $configuration, string $path, array $payload, int $timeout = 120): array
     {
         $isImage = str_starts_with($path, '/images/generations');
+        $isEmbedding = str_starts_with($path, '/embeddings');
         $maxBytes = $isImage
             ? min(25 * 1024 * 1024, (int) config('geo.outbound_max_bytes', 50 * 1024 * 1024))
-            : (int) config('geo.outbound_ai_max_bytes', 8 * 1024 * 1024);
+            : (int) config('geo.outbound_ai_max_bytes', 16 * 1024 * 1024);
 
         return $this->request(
-            fn () => $this->outbound->withEnforcement()->post(
-                $this->http->withToken($configuration['api_key'])->acceptJson()->asJson()
-                    ->connectTimeout(10)->timeout($timeout),
-                $configuration['base_url'].$path, $payload, $maxBytes,
-            ),
-            embedding: str_starts_with($path, '/embeddings'),
+            function () use ($configuration, $path, $payload, $timeout, $maxBytes, $isImage, $isEmbedding): Response {
+                $send = fn (array $body): Response => $this->outbound->withEnforcement()->post(
+                    $this->http->withToken($configuration['api_key'])->acceptJson()->asJson()
+                        ->connectTimeout(10)->timeout($timeout),
+                    $configuration['base_url'].$path, $body, $maxBytes,
+                );
+                $response = $send($payload);
+                if (! $isImage && ! $isEmbedding && $response->status() === 400) {
+                    $rejected = $this->detectRejectedOptionalParams($response, $payload);
+                    if ($rejected !== []) {
+                        foreach ($rejected as $param) {
+                            unset($payload[$param]);
+                        }
+
+                        return $send($payload);
+                    }
+                }
+
+                return $response;
+            },
+            embedding: $isEmbedding,
             image: $isImage,
         );
+    }
+
+    /**
+     * 当第三方直连模型以 HTTP 400 明确拒绝可选参数（如 reasoning 模型不支持 temperature，或 max_tokens 超出模型范围）时，
+     * 返回应剥离的参数名以便无计费损耗地重试一次。
+     *
+     * @param  array<string, mixed>  $payload
+     * @return list<string>
+     */
+    private function detectRejectedOptionalParams(Response $response, array $payload): array
+    {
+        $message = $response->json('error.message');
+        if (! is_string($message) || $message === '') {
+            return [];
+        }
+        $isParamReject = preg_match('/does not support parameter|unsupported parameter|not supported|exceed|out of range|must be|range|invalid/i', $message) === 1;
+        if (! $isParamReject) {
+            return [];
+        }
+        $matched = [];
+        foreach (self::OPTIONAL_DIRECT_PARAMS as $param) {
+            if (array_key_exists($param, $payload) && preg_match('/\b'.preg_quote($param, '/').'\b/i', $message) === 1) {
+                $matched[] = $param;
+            }
+        }
+
+        return $matched;
     }
 
     public function chat(ResolvedModelConnection $connection, array $payload, int $timeout = 120): array

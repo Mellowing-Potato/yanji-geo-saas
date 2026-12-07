@@ -167,7 +167,6 @@ class TitleAiGenerationService
             'model' => $model,
             'feature_id' => 'batch-titles',
             'temperature' => 0.8,
-            'max_tokens' => 1024,
             ...$attemptOptions,
         ]);
 

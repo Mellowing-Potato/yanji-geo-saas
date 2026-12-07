@@ -410,6 +410,7 @@ final class MagpieRuntimeTest extends TestCase
         $this->transport->onChat = function (array $data) use (&$seenPayloads): Response {
             $seenPayloads[] = $data;
             $this->assertArrayNotHasKey('temperature', $data, 'Auto routing group must omit temperature before sending.');
+            $this->assertArrayNotHasKey('max_tokens', $data, 'Magpie chat requests must not impose artificial max_tokens ceilings.');
 
             return $this->transport->chat('auto-ok');
         };
@@ -418,7 +419,7 @@ final class MagpieRuntimeTest extends TestCase
         $this->assertSame('auto-ok', $autoResult->content);
         $this->assertCount(1, $seenPayloads);
 
-        // 2. A concrete model rejecting temperature with HTTP 400 retries once without temperature.
+        // 2. A concrete model rejecting temperature with HTTP 400 retries once without temperature and also has no max_tokens cap.
         $profile = ModelConnectionProfile::query()->where('slot', 'text')->firstOrFail();
         $updated = app(ModelSources::class)->save(['model' => 'qwen-token-plan/reasoning-strict'], $profile->id);
         app(ModelSources::class)->bind('text', ['source_type' => 'profile', 'profile_id' => $updated->id]);
@@ -426,6 +427,7 @@ final class MagpieRuntimeTest extends TestCase
         $strictPayloads = [];
         $this->transport->onChat = function (array $data) use (&$strictPayloads): Response {
             $strictPayloads[] = $data;
+            $this->assertArrayNotHasKey('max_tokens', $data, 'Magpie chat requests must not impose artificial max_tokens ceilings.');
             if (array_key_exists('temperature', $data)) {
                 return $this->transport->response([
                     'error' => ['code' => 'invalid_parameter_error', 'message' => 'Model does not support parameter(s): temperature'],

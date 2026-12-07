@@ -53,8 +53,10 @@ class AiProviderServiceImpl implements AiProviderContract
         }
         $messages = $system ? [['role' => 'system', 'content' => $system]] : [];
         $messages[] = ['role' => 'user', 'content' => $content];
-        $payload = ['model' => $connection->model, 'messages' => $messages,
-            'max_tokens' => (int) ($options['max_tokens'] ?? 4096)];
+        $payload = ['model' => $connection->model, 'messages' => $messages];
+        if ($connection->profile === null) {
+            $payload['max_tokens'] = (int) ($options['max_tokens'] ?? 32768);
+        }
         if (isset($options['temperature'])) {
             $payload['temperature'] = $options['temperature'];
         }

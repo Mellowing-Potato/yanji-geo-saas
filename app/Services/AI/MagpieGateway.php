@@ -96,6 +96,8 @@ final class MagpieGateway
         }
         $scope = MagpieRequestScope::forProfile($this->targets, $profile, '/v1/chat/completions', $catalog['pinned_ip']);
         $payload['stream'] = false;
+        // Do not impose artificial output token caps on Magpie-routed models; let each model use its full native capacity.
+        unset($payload['max_tokens'], $payload['max_completion_tokens']);
         if ($model['id'] === self::IMAGE_AUTO_MODEL || str_ends_with($model['id'], '/'.self::IMAGE_AUTO_MODEL)) {
             foreach (self::OPTIONAL_CHAT_PARAMS as $param) {
                 unset($payload[$param]);
