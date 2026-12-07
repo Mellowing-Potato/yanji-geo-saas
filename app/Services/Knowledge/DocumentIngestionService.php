@@ -1024,8 +1024,8 @@ class DocumentIngestionService
         // document is a new business operation even when its row ID is stable.
         $contentVersion = substr(hash('sha256', json_encode($chunks, JSON_THROW_ON_ERROR)), 0, 32);
 
-        $embeddingKey = app(\App\Services\AI\ModelConfiguration::class)->active('embedding', $tenantId);
-        $batchSize = $embeddingKey && config("ai-providers.{$embeddingKey->provider}.embedding_protocol") === 'ark_multimodal' ? 1 : 10;
+        $embeddingIdentity = app(\App\Services\AI\ModelConfiguration::class)->activeEmbeddingIdentity($tenantId);
+        $batchSize = $embeddingIdentity !== null && config("ai-providers.{$embeddingIdentity['provider']}.embedding_protocol") === 'ark_multimodal' ? 1 : 10;
         $batches = array_chunk($chunks, $batchSize);
         foreach ($batches as $batchIndex => $batch) {
             $this->assertPurgeEpoch($document, $expectedEpoch);

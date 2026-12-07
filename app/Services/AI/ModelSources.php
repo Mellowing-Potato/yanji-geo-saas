@@ -2,11 +2,14 @@
 
 namespace App\Services\AI;
 
+use App\Models\KnowledgeDocument;
 use App\Models\ModelConnectionProfile;
 use App\Models\ModelSlotBinding;
 use App\Models\Tenant;
+use App\Models\TenantAiKey;
 use App\Services\Outbound\MagpieRequestScope;
 use App\Support\TenantContext;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
@@ -42,10 +45,19 @@ final class ModelSources
             $current[$slot] = $this->publicBinding($bindings->get($slot));
         }
 
+        $cachedCatalogs = [];
+        foreach ($profiles as $profile) {
+            $cached = $this->gateway->cachedDirectory($profile);
+            if ($cached !== null) {
+                $cachedCatalogs[(string) $profile->id] = $cached;
+            }
+        }
+
         return [
             'targets' => $this->targets->available(),
             'profiles' => $profiles->map($this->publicProfile(...))->all(),
             'bindings' => $current,
+            'cached_catalogs' => $cachedCatalogs,
         ];
     }
 
@@ -125,6 +137,7 @@ final class ModelSources
             'source_type' => ['required', Rule::in(['legacy', 'profile', 'disabled'])],
             'profile_id' => ['required_if:source_type,profile', 'prohibited_unless:source_type,profile', 'integer', 'min:1'],
             'revision' => ['sometimes', 'integer', 'min:1'],
+            'verification_token' => ['nullable', 'string', 'max:100'],
         ])->validate();
 
         $profile = null;
@@ -133,6 +146,9 @@ final class ModelSources
             abort_unless($profile->slot === $slot, 404);
             $this->checkRevision($profile, $data['revision'] ?? null);
             $this->gateway->model($profile);
+            if ($slot === 'embedding') {
+                $this->assertMagpieEmbeddingProof($tenantId, $profile, $data['verification_token'] ?? null);
+            }
         }
 
         // No network calls under the workspace lock. Recheck the profile after the
@@ -144,6 +160,16 @@ final class ModelSources
                 $this->checkRevision($current, $profile->revision);
                 $target = $this->targets->forTenant($current->target_alias);
                 abort_unless($current->target_revision === $target->revision, 409, 'Magpie 的部署设置已修改，请重新保存连接。');
+                if ($slot === 'embedding') {
+                    $tenant = Tenant::query()->findOrFail($tenantId);
+                    $identity = EmbeddingModelPolicy::identity('magpie', (string) $current->model);
+                    app(EmbeddingModelPolicy::class)->assertChangeAllowed($tenant, $identity);
+                    if (! KnowledgeDocument::withoutGlobalScopes()->where('tenant_id', $tenantId)->exists()) {
+                        $settings = $tenant->settings ?? [];
+                        $settings['knowledge_embedding_identity'] = $identity;
+                        $tenant->update(['settings' => $settings]);
+                    }
+                }
             }
 
             return ModelSlotBinding::query()->updateOrCreate(['tenant_id' => $tenantId, 'slot' => $slot], [
@@ -151,6 +177,188 @@ final class ModelSources
                 'profile_id' => $profile?->id,
             ]);
         });
+    }
+
+    /**
+     * 一次启用 Magpie 到文本模型，并按需同步启用识图与生图用途（不覆盖已配置的第三方直连）。
+     *
+     * @return array<string, mixed>
+     */
+    public function applyAll(array $input): array
+    {
+        $tenantId = $this->workspace();
+        $data = Validator::make($input, [
+            'target_alias' => ['required', 'string', 'max:100'],
+            'model' => ['required', fn ($attribute, $value, $fail) => ModelConnectionProfile::validModelId($value)
+                ?: $fail('模型 ID 无效。')],
+            'api_key' => ['nullable', 'string', 'max:4096'],
+            'label' => ['nullable', 'string', 'max:100'],
+            'sync_slots' => ['sometimes', 'array'],
+            'sync_slots.*' => [Rule::in(['vision', 'image'])],
+            'overwrite_direct' => ['sometimes', 'boolean'],
+        ])->validate();
+
+        $syncSlots = array_values(array_unique($data['sync_slots'] ?? ['vision', 'image']));
+        $overwriteDirect = (bool) ($data['overwrite_direct'] ?? false);
+
+        $existingText = ModelConnectionProfile::query()->where('tenant_id', $tenantId)->where('slot', 'text')->first();
+        $basePayload = [
+            'target_alias' => $data['target_alias'],
+            'model' => $data['model'],
+            'enabled' => true,
+        ];
+        if (array_key_exists('label', $data)) {
+            $basePayload['label'] = $data['label'];
+        }
+        if (array_key_exists('api_key', $data) && $data['api_key'] !== null && $data['api_key'] !== '') {
+            $basePayload['api_key'] = $data['api_key'];
+        }
+
+        $textProfile = $this->save($basePayload + ['slot' => 'text'], $existingText?->id);
+        $chatDirectory = $this->gateway->directory($textProfile, refresh: true);
+        $this->bind('text', [
+            'source_type' => 'profile',
+            'profile_id' => $textProfile->id,
+            'revision' => $textProfile->revision,
+        ]);
+
+        $applied = ['text'];
+        $skipped = [];
+        $sharedCredential = $textProfile->auth_mode === 'gateway_key' ? $textProfile->credential : null;
+
+        if (in_array('vision', $syncSlots, true)) {
+            if (! $overwriteDirect && $this->hasActiveDirectBinding('vision', $tenantId)) {
+                $skipped['vision'] = '保留现有第三方直连识图模型。';
+            } else {
+                $visionModel = $this->pickVisionModel($chatDirectory['models'], (string) $data['model']);
+                if ($visionModel === null) {
+                    $skipped['vision'] = '当前 Magpie 目录中未发现支持图片输入的模型。';
+                } else {
+                    $existingVision = ModelConnectionProfile::query()->where('tenant_id', $tenantId)->where('slot', 'vision')->first();
+                    $visionPayload = [
+                        'slot' => 'vision',
+                        'target_alias' => $data['target_alias'],
+                        'model' => $visionModel,
+                        'enabled' => true,
+                    ];
+                    if ($sharedCredential !== null) {
+                        $visionPayload['api_key'] = $sharedCredential;
+                    }
+                    $visionProfile = $this->save($visionPayload, $existingVision?->id);
+                    $this->bind('vision', [
+                        'source_type' => 'profile',
+                        'profile_id' => $visionProfile->id,
+                        'revision' => $visionProfile->revision,
+                    ]);
+                    $applied[] = 'vision';
+                }
+            }
+        }
+
+        if (in_array('image', $syncSlots, true)) {
+            if (! $overwriteDirect && $this->hasActiveDirectBinding('image', $tenantId)) {
+                $skipped['image'] = '保留现有第三方直连生图模型。';
+            } else {
+                $existingImage = ModelConnectionProfile::query()->where('tenant_id', $tenantId)->where('slot', 'image')->first();
+                $imagePayload = [
+                    'slot' => 'image',
+                    'target_alias' => $data['target_alias'],
+                    'model' => MagpieGateway::IMAGE_AUTO_MODEL,
+                    'enabled' => true,
+                ];
+                if ($sharedCredential !== null) {
+                    $imagePayload['api_key'] = $sharedCredential;
+                }
+                $imageProfile = $this->save($imagePayload, $existingImage?->id);
+                try {
+                    $this->gateway->directory($imageProfile, refresh: true);
+                    $this->bind('image', [
+                        'source_type' => 'profile',
+                        'profile_id' => $imageProfile->id,
+                        'revision' => $imageProfile->revision,
+                    ]);
+                    $applied[] = 'image';
+                } catch (MagpieException $e) {
+                    $skipped['image'] = $e->getMessage();
+                }
+            }
+        }
+
+        $slotLabels = ['text' => '文本', 'vision' => '识图', 'image' => '生图'];
+        $enabledNames = array_map(static fn (string $s): string => $slotLabels[$s] ?? $s, $applied);
+
+        return $this->listing() + [
+            'applied' => $applied,
+            'skipped' => $skipped,
+            'message' => '已启用 Magpie 作为'.implode('、', $enabledNames).'模型。',
+        ];
+    }
+
+    public function profileEmbeddingFingerprint(int $tenantId, ModelConnectionProfile $profile): string
+    {
+        return hash_hmac('sha256', json_encode([
+            $tenantId, 'magpie', $profile->id, $profile->revision, $profile->target_alias, $profile->model,
+        ]), (string) config('app.key'));
+    }
+
+    public function recordMagpieEmbeddingVerification(int $tenantId, ModelConnectionProfile $profile): string
+    {
+        $token = 'magpie-emb-'.bin2hex(random_bytes(24));
+        Cache::put('magpie-embedding-proof:'.$token, $this->profileEmbeddingFingerprint($tenantId, $profile), now()->addMinutes(15));
+
+        return $token;
+    }
+
+    private function assertMagpieEmbeddingProof(int $tenantId, ModelConnectionProfile $profile, ?string $token): void
+    {
+        $expected = $this->profileEmbeddingFingerprint($tenantId, $profile);
+        $proof = $token !== null && $token !== '' ? Cache::get('magpie-embedding-proof:'.$token) : null;
+        if (! is_string($proof) || ! hash_equals($expected, $proof)) {
+            throw ValidationException::withMessages([
+                'model' => '知识库只接受 1024 维向量。请先点击“测试连接”确认该 Magpie 向量模型返回 1024 维向量后再启用。',
+            ]);
+        }
+    }
+
+    private function hasActiveDirectBinding(string $slot, int $tenantId): bool
+    {
+        $binding = $this->selection($slot, $tenantId);
+        if ($binding !== null && $binding->source_type !== 'legacy') {
+            return false;
+        }
+
+        return TenantAiKey::withoutGlobalScopes()
+            ->where('tenant_id', $tenantId)
+            ->where('slot', $slot)
+            ->where('is_active', true)
+            ->exists();
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $models
+     */
+    private function pickVisionModel(array $models, string $preferredModel): ?string
+    {
+        $owner = str_contains($preferredModel, '/') ? substr($preferredModel, 0, strpos($preferredModel, '/')) : null;
+        $sameOwner = null;
+        $anyVision = null;
+        foreach ($models as $entry) {
+            if (($entry['image_input'] ?? null) !== true) {
+                continue;
+            }
+            $id = (string) ($entry['id'] ?? '');
+            if ($id === $preferredModel) {
+                return $id;
+            }
+            if ($owner !== null && $sameOwner === null && str_starts_with($id, $owner.'/')) {
+                $sameOwner = $id;
+            }
+            if ($anyVision === null) {
+                $anyVision = $id;
+            }
+        }
+
+        return $sameOwner ?? $anyVision;
     }
 
     public function delete(int $id): ModelConnectionProfile

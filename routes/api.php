@@ -648,7 +648,9 @@ Route::prefix('v1')
             Route::post('profiles/{profile}/test', [MagpieModelController::class, 'test'])
                 ->whereNumber('profile')->middleware('throttle:10,1');
             Route::put('bindings/{slot}', [MagpieModelController::class, 'bind'])
-                ->whereIn('slot', ['text', 'vision'])->middleware('throttle:30,1');
+                ->whereIn('slot', ['text', 'vision', 'embedding', 'image'])->middleware('throttle:30,1');
+            Route::post('apply-all', [MagpieModelController::class, 'applyAll'])
+                ->middleware('throttle:15,1');
         });
 
         Route::delete('ai-keys/{key}', [TenantAiKeyController::class, 'destroy'])
@@ -696,6 +698,11 @@ Route::prefix('v1')
                 ->middleware('can:project:view', 'scope:materials:read');
             Route::post('images', [MaterialController::class, 'storeImage'])
                 ->middleware('can:material:manage', 'scope:materials:write');
+            Route::post('images/generate', [MaterialController::class, 'generateImage'])
+                ->middleware('can:material:manage', 'scope:materials:write', 'throttle:15,1');
+            Route::get('images/{image}/file', [MaterialController::class, 'serveImageFile'])
+                ->whereNumber('image')
+                ->middleware('can:project:view', 'scope:materials:read');
             Route::get('images/{image}', [MaterialController::class, 'showImage'])
                 ->middleware('can:project:view', 'scope:materials:read');
             Route::patch('images/{image}', [MaterialController::class, 'updateImage'])

@@ -38,6 +38,14 @@ final class ModelConnectionTester
     {
         if ($data['slot'] === 'embedding') {
             [$path, $payload] = $this->client->embeddingRequest($data, ['言及模型连接测试']);
+        } elseif ($data['slot'] === 'image') {
+            $path = '/images/generations';
+            $payload = [
+                'model' => $data['model'],
+                'prompt' => 'Minimalist geometric green square icon on a clean white background',
+                'n' => 1,
+                'size' => '1024x1024',
+            ];
         } elseif ($data['slot'] === 'visibility') {
             // Same host policy as monitoring: never send its Key to arbitrary hosts.
             (new AiProviderEndpointPolicy(config('geo.visibility.allowed_hosts', ['ark.cn-beijing.volces.com'])))->assertAllowed($data['base_url']);
@@ -56,9 +64,15 @@ final class ModelConnectionTester
             }
             $payload = ['model' => $data['model'], 'messages' => [['role' => 'user', 'content' => $content]], 'max_tokens' => 128];
         }
-        $result = $connection === null
-            ? $this->client->post($data, $path, $payload)
-            : $this->client->chat($connection, $payload);
+        if ($connection === null) {
+            $result = $this->client->post($data, $path, $payload, $data['slot'] === 'image' ? 60 : 120);
+        } elseif ($data['slot'] === 'embedding') {
+            $result = $this->client->embed($connection, ['言及模型连接测试']);
+        } elseif ($data['slot'] === 'image') {
+            $result = $this->client->generateImage($connection, $payload, 60);
+        } else {
+            $result = $this->client->chat($connection, $payload);
+        }
         if ($result['success']) {
             if ($data['slot'] === 'embedding' && $this->client->vectors($data, $result['body'], 1) === null) {
                 $result = array_replace($result, ['success' => false, 'status' => 'failed', 'error' => '模型未返回有效的 1024 维向量，不能保存为知识库模型。']);
@@ -82,8 +96,15 @@ final class ModelConnectionTester
             'metadata' => ['feature' => 'model-connection-test', 'slot' => $data['slot'], 'usage_available' => $result['usage'] !== null,
                 'provider_request_id' => $result['request_id'], 'request_sent' => ! ($result['before_send'] ?? false)]]);
 
+        $verificationToken = null;
+        if ($result['success'] && $data['slot'] === 'embedding') {
+            $verificationToken = $connection?->profile !== null
+                ? app(ModelSources::class)->recordMagpieEmbeddingVerification($tenantId, $connection->profile)
+                : $this->configuration->verificationToken($tenantId, $data);
+        }
+
         return ['success' => $result['success'], 'status' => $result['status'],
             'message' => $result['success'] ? '连接测试通过。' : $result['error'],
-            'verification_token' => $result['success'] && $data['slot'] === 'embedding' ? $this->configuration->verificationToken($tenantId, $data) : null];
+            'verification_token' => $verificationToken];
     }
 }

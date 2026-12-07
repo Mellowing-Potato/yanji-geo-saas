@@ -196,13 +196,12 @@ class AiProviderServiceImpl implements AiProviderContract
             return ['embeddings' => [], 'tokens' => 0, 'error' => $e->getMessage(), 'attempt_sent' => false,
                 'gateway' => ['pre_send_rejection' => true, 'request_sent' => false, 'status' => 'failed']];
         }
-        $data = $connection->legacyConfiguration();
         if ($texts === [] || (config("ai-providers.{$connection->provider}.embedding_protocol") === 'ark_multimodal' && count($texts) !== 1)) {
             return ['embeddings' => [], 'tokens' => 0, 'error' => '向量请求的材料数量不符合模型要求。', 'attempt_sent' => false];
         }
-        [$path, $payload] = $this->client->embeddingRequest($data, $texts);
-        $response = $this->client->post($data, $path, $payload);
-        $vectors = $response['success'] ? $this->client->vectors($data, $response['body'], count($texts)) : null;
+        $vectorConfig = ['provider' => $connection->provider, 'model' => $connection->model];
+        $response = $this->client->embed($connection, $texts);
+        $vectors = $response['success'] ? $this->client->vectors($vectorConfig, $response['body'], count($texts)) : null;
         if ($response['success'] && $vectors === null) {
             $response = array_replace($response, ['success' => false, 'status' => 'failed', 'error' => '模型返回的向量不是有效的 1024 维向量，已拒绝入库。']);
         }
@@ -210,7 +209,7 @@ class AiProviderServiceImpl implements AiProviderContract
         return ['embeddings' => $vectors ?? [], 'tokens' => $response['usage']['total_tokens'] ?? 0,
             'error' => $response['error'], 'attempt_sent' => ! ($response['before_send'] ?? false),
             'gateway' => $this->receipt($connection, $response, $options),
-            'provider' => $data['provider'], 'model' => $data['model']];
+            'provider' => $connection->provider, 'model' => $connection->model];
     }
 
     /** Legacy DTO field name retained for saved local delivery checkpoints, not wire protocol. */

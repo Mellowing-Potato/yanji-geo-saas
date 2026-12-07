@@ -21,7 +21,7 @@ use Illuminate\Validation\ValidationException;
 
 final class ModelConfiguration
 {
-    public const SLOTS = ['text', 'vision', 'embedding', 'visibility'];
+    public const SLOTS = ['text', 'vision', 'embedding', 'visibility', 'image'];
 
     public function __construct(private readonly SafeOutboundHttpClient $outbound) {}
 
@@ -49,6 +49,7 @@ final class ModelConfiguration
             'is_active' => ['sometimes', 'boolean'],
             'json_mode' => ['sometimes', 'boolean'],
             'verification_token' => ['nullable', 'string', 'max:100'],
+            'reuse_slot' => ['nullable', Rule::in(['text'])],
         ])->validate();
         $data['base_url'] = rtrim(trim($data['base_url']), '/');
         $parts = parse_url($data['base_url']);
@@ -78,10 +79,17 @@ final class ModelConfiguration
         $old = TenantAiKey::withoutGlobalScopes()->where('tenant_id', $tenantId)->where('slot', $data['slot'])->first();
         if (empty($data['api_key'])) {
             // Never forward an old provider's credential to a newly entered endpoint.
-            if (! $old || $old->provider !== $data['provider'] || ($old->metadata['base_url'] ?? '') !== $data['base_url']) {
+            if ($old && $old->provider === $data['provider'] && ($old->metadata['base_url'] ?? '') === $data['base_url']) {
+                $data['api_key'] = $old->getDecryptedKey();
+            } elseif (($data['reuse_slot'] ?? null) === 'text' && $data['slot'] !== 'text') {
+                $textKey = $this->active('text', $tenantId);
+                if (! $textKey || $textKey->provider !== $data['provider'] || ($textKey->metadata['base_url'] ?? '') !== $data['base_url']) {
+                    throw ValidationException::withMessages(['api_key' => '当前文本模型未配置相同供应商与地址，无法复用其 API Key，请手动填写。']);
+                }
+                $data['api_key'] = $textKey->getDecryptedKey();
+            } else {
                 throw ValidationException::withMessages(['api_key' => '请填写此模型服务的 API Key。']);
             }
-            $data['api_key'] = $old->getDecryptedKey();
         }
         $data['json_mode'] = $data['provider'] === 'custom'
             ? (bool) ($data['json_mode'] ?? false) : (bool) config("ai-providers.{$data['provider']}.json_mode");
@@ -198,11 +206,11 @@ final class ModelConfiguration
                     ->exists()) {
                 throw new KnowledgeDocumentUnavailable('当前工作区正在切换向量模型并重建索引，请等待重建完成或取消后再导入新材料。');
             }
-            $key = $this->active('embedding', $tenant->id);
-            if (! $key) {
+            $embedding = $this->activeEmbeddingIdentity($tenant->id);
+            if ($embedding === null) {
                 throw ValidationException::withMessages(['model' => '未配置向量模型']);
             }
-            $identity = EmbeddingModelPolicy::identity($key->provider, $key->metadata['model']);
+            $identity = EmbeddingModelPolicy::identity($embedding['provider'], $embedding['model']);
             app(EmbeddingModelPolicy::class)->assertChangeAllowed($tenant, $identity);
             $settings = $tenant->settings ?? [];
             $settings['knowledge_embedding_identity'] = $identity;
@@ -229,13 +237,29 @@ final class ModelConfiguration
             'json_mode' => (bool) ($key->metadata['json_mode'] ?? false)];
     }
 
+    /**
+     * 解析当前生效的向量模型身份（兼容第三方直连与 Magpie 绑定）。
+     *
+     * @return array{provider: string, model: string}|null
+     */
+    public function activeEmbeddingIdentity(int $tenantId): ?array
+    {
+        try {
+            $connection = app(ModelConnectionResolver::class)->resolve('embedding', $tenantId);
+
+            return ['provider' => $connection->provider, 'model' => $connection->model];
+        } catch (ModelConnectionUnavailable|MagpieException) {
+            return null;
+        }
+    }
+
     public function assertDocumentModel(KnowledgeDocument $document): void
     {
-        $key = $this->active('embedding', $document->tenant_id);
-        if (! $key) {
+        $embedding = $this->activeEmbeddingIdentity($document->tenant_id);
+        if ($embedding === null) {
             throw new \App\Exceptions\IngestionFailure('未配置向量模型');
         }
-        $identity = EmbeddingModelPolicy::identity($key->provider, $key->metadata['model']);
+        $identity = EmbeddingModelPolicy::identity($embedding['provider'], $embedding['model']);
         if (! EmbeddingModelPolicy::sameIdentity($document->metadata['embedding_identity'] ?? null, $identity)) {
             throw new \App\Exceptions\IngestionFailure('材料的向量模型与当前配置不一致，请删除这份材料后重新导入。');
         }
