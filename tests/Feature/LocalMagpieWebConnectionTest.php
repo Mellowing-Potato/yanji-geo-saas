@@ -120,7 +120,7 @@ final class LocalMagpieWebConnectionTest extends TestCase
     public function test_desktop_displays_the_connection_button_for_both_supported_slots_and_server_does_not(): void
     {
         $desktop = $this->get($this->origin.'/')->assertOk();
-        $this->assertSame(2, substr_count($desktop->getContent(), 'data-magpie-local-connect'));
+        $this->assertSame(4, substr_count($desktop->getContent(), 'data-magpie-local-connect'));
         config(['instance.desktop_mode' => false]);
         $this->get($this->origin.'/')->assertOk()->assertDontSee('data-magpie-local-connect', false);
         Http::assertNothingSent();
