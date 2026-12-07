@@ -5068,6 +5068,9 @@
     viewExtrasFor(view) {
       return (this.extraLoaders[view] || []).slice();
     },
+    renderMarkdownReportHtml(text) {
+      return `<pre class="execution-output">${escapeHtml(text)}</pre>`;
+    },
   };
   window.GEO = GEO;
 
