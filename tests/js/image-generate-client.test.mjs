@@ -17,6 +17,8 @@ class FakeEl {
     this.textContent = '';
     this.className = '';
     this.src = '';
+    this.href = '';
+    this.download = '';
     this.alt = '';
     this.dataset = {};
     this.children = [];
@@ -24,7 +26,7 @@ class FakeEl {
     this.listeners = new Map();
   }
   setAttribute(k, v) { this.attrs[k] = String(v); }
-  getAttribute(k) { return this.attrs[k]; }
+  getAttribute(k) { return this.attrs[k] ?? (k === 'src' ? this.src : k === 'href' ? this.href : undefined); }
   addEventListener(type, fn) {
     if (!this.listeners.has(type)) this.listeners.set(type, []);
     this.listeners.get(type).push(fn);
@@ -34,6 +36,7 @@ class FakeEl {
   }
   appendChild(child) { this.children.push(child); return child; }
   replaceChildren(...nodes) { this.children = [...nodes]; }
+  querySelectorAll() { return []; }
 }
 
 function createHarness() {
@@ -48,6 +51,9 @@ function createHarness() {
   previewEl.hidden = true;
   const configLinkBtn = new FakeEl('button', 'matImageConfigLink');
   configLinkBtn.hidden = true;
+  const matRows = new FakeEl('tbody', 'matRows');
+  const thumbImgs = [];
+  matRows.querySelectorAll = (sel) => (sel === 'img.mat-thumb' ? thumbImgs : []);
   const form = new FakeEl('form', 'matImageGenerateForm');
   form.elements = {
     prompt: new FakeEl('textarea', 'matImagePrompt'),
@@ -64,10 +70,13 @@ function createHarness() {
     matImageGenerateStatus: statusEl,
     matImageGeneratePreview: previewEl,
     matImageConfigLink: configLinkBtn,
+    matRows,
   };
 
   const calls = [];
+  const fetchCalls = [];
   const pending = [];
+  let blobSeq = 0;
   let loadMaterialsCalls = 0;
   let openedView = null;
 
@@ -78,6 +87,9 @@ function createHarness() {
   };
   const GEO = {
     state,
+    authHeaders(extra = {}) {
+      return { Authorization: 'Bearer test-token', 'X-Tenant': 'ws-1', ...extra };
+    },
     api(path, options) {
       calls.push({ path, method: options?.method || 'GET', body: options?.body ? JSON.parse(options.body) : null });
       return new Promise((resolve, reject) => pending.push({ resolve, reject }));
@@ -94,10 +106,27 @@ function createHarness() {
     createElement: (tag) => new FakeEl(tag),
   };
 
-  vm.runInNewContext(script, { window: { GEO }, document, Symbol, Promise });
+  const fakeFetch = async (url, opts) => {
+    fetchCalls.push({ url, opts });
+    return { ok: true, blob: async () => ({ size: 128, type: 'image/png' }) };
+  };
+  const revoked = [];
+  const FakeURL = {
+    createObjectURL: () => `blob:http://127.0.0.1/mock-${++blobSeq}`,
+    revokeObjectURL: (u) => revoked.push(u),
+  };
+
+  vm.runInNewContext(script, {
+    window: { GEO, addEventListener() {}, open() {} },
+    document,
+    fetch: fakeFetch,
+    URL: FakeURL,
+    Symbol,
+    Promise,
+  });
 
   return {
-    GEO, state, nodes, form, calls, pending,
+    GEO, state, nodes, form, calls, fetchCalls, pending, thumbImgs, revoked,
     get loadMaterialsCalls() { return loadMaterialsCalls; },
     get openedView() { return openedView; },
   };
@@ -110,9 +139,14 @@ test('templates wire versioned geo-image-generate.js and materials image panel',
   assert.match(materialsBlade, /id="matImageGenerateForm"/);
 });
 
-test('double-click mutex prevents duplicate generation calls and renders preview on success', async () => {
+test('double-click mutex prevents duplicate generation calls and renders authenticated blob preview', async () => {
   const h = createHarness();
   assert.equal(h.nodes.matImageGenerateButton.hidden, false, 'Image tab must reveal AI image generation button.');
+
+  const tableImg = new FakeEl('img');
+  tableImg.className = 'mat-thumb';
+  tableImg.src = '/api/v1/materials/images/9/file';
+  h.thumbImgs.push(tableImg);
 
   h.form.elements.prompt.value = 'Minimalist green diagram';
   h.form.elements.size.value = '1536x1024';
@@ -129,8 +163,11 @@ test('double-click mutex prevents duplicate generation calls and renders preview
   });
   await Promise.all([p1, p2]);
 
+  assert.equal(h.fetchCalls.length, 1, 'Private generated image must be fetched via authorized fetch, not raw img src.');
+  assert.equal(h.fetchCalls[0].opts.headers.Authorization, 'Bearer test-token');
   assert.equal(h.nodes.matImageGeneratePreview.hidden, false);
-  assert.equal(h.nodes.matImageGeneratePreview.children[0].children[0].src, '/api/v1/materials/images/9/file');
+  assert.match(h.nodes.matImageGeneratePreview.children[0].children[0].src, /^blob:/);
+  assert.match(tableImg.src, /^blob:/, 'Table thumbnail must also hydrate to authenticated blob URL.');
   assert.equal(h.loadMaterialsCalls, 1);
   assert.equal(h.form.elements.prompt.value, '');
   assert.equal(h.nodes.matImageGenerateSubmit.disabled, false);

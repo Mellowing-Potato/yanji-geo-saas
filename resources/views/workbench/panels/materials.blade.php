@@ -111,7 +111,7 @@
                             <div class="md-empty">
                                 <div class="em-icon">✎</div>
                                 <div class="md-empty-title">素材还是空的</div>
-                                <p>点右上角「＋ 新增」把素材写进来；标题库还能用「批量生成标题」从关键词 AI 生成。</p>
+                                <p>点右上角「＋ 新增」把素材写进来；标题库可用「批量生成标题」，图片库可用「AI 生成配图」。</p>
                             </div>
                         </div>
                         <div data-state="error" hidden>
