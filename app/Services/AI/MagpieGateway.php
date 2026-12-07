@@ -85,6 +85,8 @@ final class MagpieGateway
         return $this->selected($profile, $this->catalog($profile, refresh: true));
     }
 
+    private const OPTIONAL_CHAT_PARAMS = ['temperature', 'top_p', 'presence_penalty', 'frequency_penalty'];
+
     public function post(ModelConnectionProfile $profile, array $payload, int $timeout): Response
     {
         $catalog = $this->catalog($profile, refresh: false);
@@ -94,8 +96,51 @@ final class MagpieGateway
         }
         $scope = MagpieRequestScope::forProfile($this->targets, $profile, '/v1/chat/completions', $catalog['pinned_ip']);
         $payload['stream'] = false;
+        if ($model['id'] === self::IMAGE_AUTO_MODEL || str_ends_with($model['id'], '/'.self::IMAGE_AUTO_MODEL)) {
+            foreach (self::OPTIONAL_CHAT_PARAMS as $param) {
+                unset($payload[$param]);
+            }
+        }
+        $credential = $scope->bearer();
+        $response = $this->request($scope, $credential, $timeout, $payload);
 
-        return $this->request($scope, $scope->bearer(), $timeout, $payload);
+        if ($response->status() === 400) {
+            $unsupported = $this->detectUnsupportedOptionalParams($response, $payload);
+            if ($unsupported !== []) {
+                foreach ($unsupported as $param) {
+                    unset($payload[$param]);
+                }
+
+                return $this->request($scope, $credential, $timeout, $payload);
+            }
+        }
+
+        return $response;
+    }
+
+    /**
+     * 解析 HTTP 400 明确拒绝的可选采样参数（如 reasoning/auto 路由拒绝 temperature）。
+     *
+     * @param  array<string, mixed>  $payload
+     * @return list<string>
+     */
+    private function detectUnsupportedOptionalParams(Response $response, array $payload): array
+    {
+        $message = $response->json('error.message');
+        if (! is_string($message) || $message === '') {
+            return [];
+        }
+        if (preg_match('/does not support parameter|unsupported parameter|not supported/i', $message) !== 1) {
+            return [];
+        }
+        $matched = [];
+        foreach (self::OPTIONAL_CHAT_PARAMS as $param) {
+            if (array_key_exists($param, $payload) && preg_match('/\b'.preg_quote($param, '/').'\b/i', $message) === 1) {
+                $matched[] = $param;
+            }
+        }
+
+        return $matched;
     }
 
     /**

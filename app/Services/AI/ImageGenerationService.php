@@ -141,16 +141,12 @@ final class ImageGenerationService
         }
 
         if (! ($result['success'] ?? false)) {
-            $detail = is_string($result['body']['error']['message'] ?? null)
-                ? trim((string) $result['body']['error']['message'])
-                : '';
-
             return [
                 'success' => false,
                 'status' => 'failed',
                 'http_status' => 422,
                 'code' => 'image_generation_failed',
-                'message' => $detail !== '' ? ($result['error'].'（'.mb_substr($detail, 0, 160).'）') : ($result['error'] ?? '生图失败，请检查生图模型配置。'),
+                'message' => $result['error'] ?? '生图失败，请检查生图模型配置和服务状态。',
             ];
         }
 

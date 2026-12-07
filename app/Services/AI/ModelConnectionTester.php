@@ -62,7 +62,7 @@ final class ModelConnectionTester
                 $content = [['type' => 'text', 'text' => '这是一张测试图片，请只回复 OK。'], ['type' => 'image_url',
                     'image_url' => ['url' => 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0S8AAAAASUVORK5CYII=']]];
             }
-            $payload = ['model' => $data['model'], 'messages' => [['role' => 'user', 'content' => $content]], 'max_tokens' => 128];
+            $payload = ['model' => $data['model'], 'messages' => [['role' => 'user', 'content' => $content]], 'max_tokens' => 1024];
         }
         if ($connection === null) {
             $result = $this->client->post($data, $path, $payload, $data['slot'] === 'image' ? 60 : 120);
