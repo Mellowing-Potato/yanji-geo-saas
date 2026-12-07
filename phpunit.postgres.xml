@@ -57,6 +57,7 @@
             <file>tests/Feature/ClientPeriodicReportTest.php</file>
             <file>tests/Feature/BrandFactCardHallucinationAuditTest.php</file>
             <file>tests/Feature/ContentRemediationLoopTest.php</file>
+            <file>tests/Feature/PublicationDriftCheckTest.php</file>
         </testsuite>
     </testsuites>
     <source><include><directory>app</directory></include></source>

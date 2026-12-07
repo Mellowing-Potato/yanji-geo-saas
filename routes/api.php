@@ -25,6 +25,7 @@ use App\Http\Controllers\Api\V1\PlatformSensitiveWordController;
 use App\Http\Controllers\Api\V1\ProjectBrandFactCardController;
 use App\Http\Controllers\Api\V1\ProjectController;
 use App\Http\Controllers\Api\V1\ProjectPeriodicReportController;
+use App\Http\Controllers\Api\V1\ProjectPublicationCheckController;
 use App\Http\Controllers\Api\V1\ProjectRemediationController;
 use App\Http\Controllers\Api\V1\ProjectSiteAuditController;
 use App\Http\Controllers\Api\V1\PublishingController;
@@ -290,6 +291,21 @@ Route::prefix('v1')
         Route::post('projects/{projectId}/remediation/briefs/{briefId}/retests', [ProjectRemediationController::class, 'storeRetest'])
             ->whereNumber('projectId')
             ->whereNumber('briefId')
+            ->middleware('can:project:create', 'scope:projects:write');
+
+        // ─── GEO-08：发布后可抓取与事实漂移只读复核（排除草稿、安全出站、限流与不可变快照）───
+        Route::get('projects/{projectId}/publication-checks/targets', [ProjectPublicationCheckController::class, 'targets'])
+            ->whereNumber('projectId')
+            ->middleware('can:project:view', 'scope:projects:read');
+        Route::get('projects/{projectId}/publication-checks', [ProjectPublicationCheckController::class, 'index'])
+            ->whereNumber('projectId')
+            ->middleware('can:project:view', 'scope:projects:read');
+        Route::post('projects/{projectId}/publication-checks', [ProjectPublicationCheckController::class, 'store'])
+            ->whereNumber('projectId')
+            ->middleware('can:project:create', 'scope:projects:write', 'throttle:20,1');
+        Route::post('projects/{projectId}/publication-checks/{checkId}/remediation-brief', [ProjectPublicationCheckController::class, 'createRemediationBrief'])
+            ->whereNumber('projectId')
+            ->whereNumber('checkId')
             ->middleware('can:project:create', 'scope:projects:write');
 
         // ─── 项目下的文章 ───

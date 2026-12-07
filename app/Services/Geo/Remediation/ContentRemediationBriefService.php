@@ -566,6 +566,7 @@ final class ContentRemediationBriefService
             ProjectRemediationBrief::INSIGHT_CITATION_LOST => '正文引用流失',
             ProjectRemediationBrief::INSIGHT_PERSISTENT_GAP => '品牌覆盖缺失',
             ProjectRemediationBrief::INSIGHT_HALLUCINATION => '品牌事实幻觉冲突',
+            ProjectRemediationBrief::INSIGHT_PUBLICATION_DRIFT => '发布页可抓取/事实漂移',
             default => '人工带证据纠偏',
         };
     }
@@ -596,6 +597,56 @@ final class ContentRemediationBriefService
         ?int $factConflictId,
         array $rawEvidence,
     ): array {
+        if ($sourceType === ProjectRemediationBrief::SOURCE_PUBLICATION_DRIFT) {
+            $checkId = (int) ($rawEvidence['publication_check_id'] ?? 0);
+            if ($checkId <= 0 || ! Schema::hasTable('project_publication_checks')) {
+                throw ValidationException::withMessages(['evidence_snapshot' => '所选发布复核快照不存在。']);
+            }
+            $row = DB::table('project_publication_checks')
+                ->where('tenant_id', $project->tenant_id)
+                ->where('project_id', $project->id)
+                ->where('id', $checkId)
+                ->first();
+            if (! $row) {
+                throw ValidationException::withMessages(['evidence_snapshot' => '所选发布复核快照不存在或不属于当前项目。']);
+            }
+            $diffSummary = is_string($row->diff_summary)
+                ? (json_decode($row->diff_summary, true) ?: [])
+                : (is_array($row->diff_summary) ? $row->diff_summary : []);
+            $factFindings = is_string($row->fact_drift_findings)
+                ? (json_decode($row->fact_drift_findings, true) ?: [])
+                : (is_array($row->fact_drift_findings) ? $row->fact_drift_findings : []);
+            $safeUrls = $this->normalizeHttpUrlList(array_filter([
+                (string) ($row->final_url ?: $row->requested_url),
+            ]));
+
+            return [
+                'evidence_kind' => 'publication_drift',
+                'publication_check_id' => (int) $row->id,
+                'source_type' => (string) $row->source_type,
+                'source_id' => (int) $row->source_id,
+                'check_status' => (string) $row->check_status,
+                'http_status' => $row->http_status !== null ? (int) $row->http_status : null,
+                'checked_at' => (string) $row->checked_at,
+                'final_url' => $safeUrls[0] ?? null,
+                'source_urls' => $safeUrls,
+                'has_noindex' => (bool) $row->has_noindex,
+                'canonical_status' => (string) $row->canonical_status,
+                'canonical_url' => $row->canonical_url,
+                'page_title' => $row->page_title,
+                'diff_summary' => $diffSummary,
+                'fact_drift_findings' => $factFindings,
+                'answer_excerpt' => $row->content_excerpt ? mb_substr((string) $row->content_excerpt, 0, 500, 'UTF-8') : null,
+                'target_question' => sprintf('已发布页复核：%s', $row->page_title ?: ($safeUrls[0] ?? ('#'.$row->id))),
+                'default_diagnosis' => sprintf(
+                    '发布后只读复核（#%d，%s）检出页面状态 %s，需人工确认并修订对应公开页面或文章版本。',
+                    (int) $row->id,
+                    (string) $row->checked_at,
+                    (string) $row->check_status,
+                ),
+            ];
+        }
+
         if ($sourceType === ProjectRemediationBrief::SOURCE_FACT_CONFLICT) {
             if ($factConflictId === null || ! Schema::hasTable('project_fact_conflicts')) {
                 throw ValidationException::withMessages(['fact_conflict_id' => '所选 GEO-05 幻觉冲突卡不存在。']);

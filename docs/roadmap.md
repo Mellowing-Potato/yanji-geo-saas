@@ -31,6 +31,7 @@
 - [x] **R11 固定分页测试的时间基准**：`tests/Feature/KnowledgePaginationContractTest.php:129` 的 `document()` 仍在循环中调用 `now()->subSeconds($index)`，存在与 `AiVisibilitySourceOverviewTest`（`9ca09ec` 修复前）相同的跨整秒时钟排序抖动隐患。在 `setUp()` 锚定固定 `CarbonImmutable` 时间基准，保留全部既有分页、跨项目与跨租户边界断言。
 - [x] **GEO-05 品牌事实卡与幻觉确定性核查（一期）**：新增项目级品牌事实卡（主语/谓语/值/数值单位/别名/常见误述、自报与第三方证据分层、有效期与人工审批、公开脱敏导出）、零额外模型费用的确定性规则幻觉核查（官网域名、数字单位、资质与禁用误述；未提及=未覆盖、证据不足=待核实、疑似错误由人工最终确认）、与 R5 向量重建/R6 工作区清空联动，以及项目主页独立工作区面板与回归测试；本轮已通过前端 JS 回归与隐私/C1–C3 静态检查，合并最新 `main` 后由双架构 CI 重跑全套双库自动化（SQLite + PostgreSQL），真实桌面浏览器手工走查与真实外部监测样本现场复核待验收。
 - [x] **GEO-03 趋势纠偏与内容翻新闭环**：基于同口径两期监测差异（同 `question_set_version_id` + `config_version`）、单期零覆盖缺口及 GEO-05 幻觉冲突（`Schema::hasTable` 探测联动），建立结构化内容纠偏任务单（`project_remediation_briefs`）、文章版本/`yao-geo-content-refiner` 预填关联（零自动扣费、绝不自动发布）与不可变复测对照快照（`project_remediation_retests`，口径变更强制分段并附带非因果免责声明）。前端补齐项目主页 `#projectRemediationSection` 与独立模块 `public/geo-remediation.js`（工作区与请求序号防迟到覆盖、`safeHttpUrl` 防护）；已随 `3cea0ff` 通过双架构 CI（#47591681891，含双库 `ContentRemediationLoopTest` 与全套 JS/Python 检查），真实桌面浏览器手工点击与付费模型复测未跑。
+- [x] **GEO-08 发布后可抓取与事实漂移复核**：对本项目已确认公开的发布链接（排除草稿、排队/失败及仅含 `draft_url` 记录）经 `SafeOutboundHttpClient`（≤2MB、≤3 跳、路由限流）执行只读抓取，核查 HTTP 状态、`noindex`、`canonical`、正文指纹变化与 GEO-05 生效品牌事实卡确定性漂移（零额外模型调用）；401/403/429 与登录墙/验证码诚实标为 `unverifiable_blocked` 绝不误判内容消失，快照表 `project_publication_checks` 严格不可变，并支持一键转入 GEO-03 待审翻新简报（不自动改写文章发布状态）。本轮已通过前端 JS 回归与隐私/C1–C3 静态检查，双库 PHPUnit（`PublicationDriftCheckTest`）待推送 PR 后由双架构 CI 执行，真实桌面浏览器手工点击与公网客户文章实抓未跑。
 
 ## TASK-002 便携部署（本地开发顺序）
 
