@@ -4470,14 +4470,28 @@
     showState("connectingState");
     try {
       await workspaceModulesReady;
-      const response = await fetch(config.sessionLoginEndpoint || "/api/v1/auth/session-login", {
+      let response = await fetch(config.sessionLoginEndpoint || "/api/v1/auth/session-login", {
         method: "POST",
         credentials: "include",
         signal: AbortSignal.timeout(15000),
         headers: { Accept: "application/json" },
       });
 
-      if (response.status === 401 || response.status === 419) {
+      if ((response.status === 401 || response.status === 419) && config.desktopMode === true) {
+        // 本机便携单人模式：停留在 #connectingState 直接通过回环同源 local-start 建会话，
+        // 避免首访无 Cookie 时闪现 /login -> /local-start 页面后再跳回首页。
+        response = await fetch(config.localStartEndpoint || "/api/v1/auth/local-start", {
+          method: "POST",
+          credentials: "same-origin",
+          cache: "no-store",
+          referrerPolicy: "no-referrer",
+          signal: AbortSignal.timeout(15000),
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: "{}",
+        });
+      }
+
+      if (response.status === 401 || response.status === 419 || (config.desktopMode === true && response.status === 403)) {
         // An anonymous visit is normal, including returning from the login page
         // without signing in. The account page waits for user input, so this
         // redirect cannot create an automatic redirect loop on its own.
