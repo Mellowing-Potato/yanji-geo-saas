@@ -327,6 +327,7 @@
     <script src="/geo-entry-knowledge-base.js?v={{ \App\Support\PublicAssetVersion::for('geo-entry-knowledge-base.js') }}" defer></script>
     <script src="/geo-entry-content-library.js?v={{ \App\Support\PublicAssetVersion::for('geo-entry-content-library.js') }}" defer></script>
     <script src="/geo-image-generate.js?v={{ \App\Support\PublicAssetVersion::for('geo-image-generate.js') }}" defer></script>
+    <script src="/geo-workbench-ux.js?v={{ \App\Support\PublicAssetVersion::for('geo-workbench-ux.js') }}" defer></script>
     <script src="/geo-entry-publishing.js?v={{ \App\Support\PublicAssetVersion::for('geo-entry-publishing.js') }}" defer></script>
 <script src="/geo-entry-platform.js?v={{ \App\Support\PublicAssetVersion::for('geo-entry-platform.js') }}" defer></script>
 {{-- 计划 §9.5：账户注销申请（申请 + 15 天冷静期 + 期内登录即恢复）。 --}}

@@ -35,6 +35,12 @@ class SkillQualityReporter
                 'passed' => $this->hasEvidenceReference($content, $category),
                 'note' => '检查报告是否引用状态码、抓取规则、页面结构或结构化数据等实测项',
             ];
+        } elseif ($category === SkillCategory::GeoResearch) {
+            $checks[] = [
+                'name' => '研究结构覆盖',
+                'passed' => $this->hasResearchStructure($content),
+                'note' => '检查意图/关键词研究报告是否包含结构化问题清单或对照表格',
+            ];
         } else {
             $checks[] = [
                 'name' => '数据引用',
@@ -69,6 +75,16 @@ class SkillQualityReporter
         // A percentage alone is an unsupported claim, not a citation. Content
         // can instead point readers to a traceable source URL or DOI.
         return preg_match('~(?:https?://[^\s<>()]+|\bdoi:\s*10\.\d{4,9}/\S+)~iu', $content) === 1;
+    }
+
+    private function hasResearchStructure(string $content): bool
+    {
+        if (str_contains($content, '|') && preg_match('/^\|.+\|$/m', $content) === 1) {
+            return true;
+        }
+        $listItems = preg_match_all('/^\s*(?:[-*]|\d+\.)\s+\S+/m', $content);
+
+        return is_int($listItems) && $listItems >= 3;
     }
 
     public function evaluateQuality(string $content, SkillCategory $category): int

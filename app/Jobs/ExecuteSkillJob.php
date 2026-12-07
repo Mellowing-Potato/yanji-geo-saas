@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Models\ProjectStage;
 use App\Models\SkillExecution;
 use App\Models\SkillExecutionRelay;
 use App\Models\Tenant;
@@ -185,6 +186,7 @@ class ExecuteSkillJob implements ShouldQueue
             TenantContext::forget();
             return;
         }
+        $this->recordStageActivity($execution, false);
 
         // ─── 5. 反序列化 SkillBrief 并执行 ───
         try {
@@ -409,6 +411,10 @@ class ExecuteSkillJob implements ShouldQueue
             'billing_pending_result' => $terminal ? $execution->billing_pending_result : null,
         ]);
 
+        if (! $terminal && $result->success) {
+            $this->recordStageActivity($execution, true);
+        }
+
         Log::info('ExecuteSkillJob: completed', [
             'execution_id' => $this->executionId,
             'success' => $result->success,
@@ -573,6 +579,48 @@ class ExecuteSkillJob implements ShouldQueue
             $validFormats,
             array_values(array_unique($normalized)),
         ));
+    }
+
+    /**
+     * 同步记录对应项目阶段的开始时间与完成进度（不自动推进阶段状态，保留显式推进决策）。
+     */
+    private function recordStageActivity(SkillExecution $execution, bool $completed): void
+    {
+        if (! $execution->project_id || $execution->stage_index === null) {
+            return;
+        }
+        try {
+            $stage = ProjectStage::query()
+                ->where('project_id', $execution->project_id)
+                ->where('stage_index', (int) $execution->stage_index)
+                ->first();
+            if (! $stage) {
+                return;
+            }
+            $updates = [];
+            if ($stage->started_at === null) {
+                $updates['started_at'] = $execution->created_at ?? now();
+            }
+            if ($completed) {
+                $stageEnum = \App\Services\Enums\WorkflowStage::tryFrom((int) $execution->stage_index);
+                $totalSkills = max(1, count($stageEnum?->skillIds() ?? []));
+                $doneSkills = SkillExecution::query()
+                    ->where('project_id', $execution->project_id)
+                    ->where('stage_index', (int) $execution->stage_index)
+                    ->where('status', ExecutionStatus::Completed->value)
+                    ->distinct('skill_id')
+                    ->count('skill_id');
+                $progress = min(100, (int) round(($doneSkills / $totalSkills) * 100));
+                if ($progress > (int) $stage->progress) {
+                    $updates['progress'] = $progress;
+                }
+            }
+            if ($updates !== []) {
+                $stage->update($updates);
+            }
+        } catch (\Throwable) {
+            // 阶段时间同步失败不影响主执行结果落库。
+        }
     }
 
     private function normalizeQualityReport(?array $report): ?array

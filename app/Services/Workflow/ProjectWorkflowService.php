@@ -2,10 +2,13 @@
 
 namespace App\Services\Workflow;
 
+use App\Models\Article;
 use App\Models\Project;
 use App\Models\ProjectStage;
+use App\Models\SkillExecution;
 use App\Services\Contracts\ProjectWorkflow as ProjectWorkflowContract;
 use App\Services\Contracts\SkillRegistry;
+use App\Services\Enums\ExecutionStatus;
 use App\Services\Enums\StageStatus;
 use App\Services\Enums\WorkflowStage;
 use Illuminate\Support\Facades\DB;
@@ -308,14 +311,47 @@ class ProjectWorkflowService implements ProjectWorkflowContract
 
     public function getTimeline(Project $project): array
     {
-        // 预加载所有 Skill 定义（避免 N+1 查询）
+        // 预加载所有 Skill 定义与本项目的执行/报告摘要（避免 N+1 查询）
         $allSkills = collect($this->skillRegistry->all())->keyBy(fn($s) => $s->id);
+        $executions = SkillExecution::query()
+            ->where('tenant_id', $project->tenant_id)
+            ->where('project_id', $project->id)
+            ->orderByDesc('updated_at')
+            ->get(['id', 'skill_id', 'skill_name', 'stage_index', 'status', 'article_id', 'token_usage', 'created_at', 'updated_at']);
+        $articleIds = $executions->pluck('article_id')->filter()->unique()->values()->all();
+        $articleTitles = $articleIds !== []
+            ? Article::query()
+                ->where('tenant_id', $project->tenant_id)
+                ->where('project_id', $project->id)
+                ->whereIn('id', $articleIds)
+                ->pluck('title', 'id')
+            : collect();
+        $executionsByStage = $executions->groupBy(fn (SkillExecution $e) => (int) ($e->stage_index ?? -1));
 
         return $project->stages()
             ->orderBy('stage_index')
             ->get()
-            ->map(function (ProjectStage $stage) use ($allSkills) {
+            ->map(function (ProjectStage $stage) use ($allSkills, $executionsByStage, $articleTitles) {
                 $stageEnum = WorkflowStage::from($stage->stage_index);
+                $stageExecutions = $executionsByStage->get($stage->stage_index, collect());
+                $completedExecutions = $stageExecutions
+                    ->where('status', ExecutionStatus::Completed->value)
+                    ->values();
+                $earliestStarted = $stageExecutions->sortBy('created_at')->first()?->created_at;
+                $latestCompleted = $completedExecutions->first()?->updated_at;
+                $recentResults = $completedExecutions->take(5)->map(function (SkillExecution $exec) use ($articleTitles) {
+                    $title = $exec->article_id ? ($articleTitles->get($exec->article_id) ?: $exec->skill_name) : $exec->skill_name;
+
+                    return [
+                        'execution_id' => $exec->id,
+                        'skill_id' => $exec->skill_id,
+                        'skill_name' => $exec->skill_name,
+                        'article_id' => $exec->article_id,
+                        'title' => (string) $title,
+                        'completed_at' => $exec->updated_at?->toISOString(),
+                        'token_usage' => (int) ($exec->token_usage ?? 0),
+                    ];
+                })->all();
 
                 return [
                     'stage_index' => $stage->stage_index,
@@ -324,8 +360,10 @@ class ProjectWorkflowService implements ProjectWorkflowContract
                     'status' => $stage->status,
                     'status_label' => StageStatus::from($stage->status)->label(),
                     'progress' => $stage->progress,
-                    'started_at' => $stage->started_at?->toISOString(),
+                    'started_at' => ($stage->started_at ?? $earliestStarted)?->toISOString(),
                     'completed_at' => $stage->completed_at?->toISOString(),
+                    'latest_execution_at' => $latestCompleted?->toISOString(),
+                    'recent_results' => $recentResults,
                     'skills' => array_map(
                         fn(string $id) => $allSkills->get($id)?->name ?? $id,
                         $stageEnum->skillIds(),

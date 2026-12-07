@@ -2227,7 +2227,7 @@
       }
       if (!parsed) return `<h4>正文</h4>${brokenBodyNotice(candidate)}`;
     }
-    return text ? `<h4>正文</h4><pre class="execution-output">${escapeHtml(text)}</pre>` : `<p class="muted">暂时没有正文。</p>`;
+    return text ? `<h4>正文</h4>${typeof globalThis.GEO?.renderMarkdownReportHtml === "function" ? globalThis.GEO.renderMarkdownReportHtml(text) : `<pre class="execution-output">${escapeHtml(text)}</pre>`}` : `<p class="muted">暂时没有正文。</p>`;
   }
 
   // 生成被截断（写到一半停了）和纯格式错误要分开说：截断时"再生成一次"多半还是截断，

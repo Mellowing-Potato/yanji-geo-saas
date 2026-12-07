@@ -110,6 +110,20 @@ class SkillQualityReportTest extends TestCase
         $this->assertFalse(collect($unsupportedMetric['checks'])->firstWhere('name', '数据引用')['passed']);
     }
 
+    public function test_geo_research_checks_structured_coverage_instead_of_requiring_fabricated_urls(): void
+    {
+        $reporter = app(SkillQualityReporter::class);
+        $structuredResearch = "# 意图挖掘\n\n| 关键词 | 意图 |\n| --- | --- |\n| 文献工具 | 选型 |\n| 统计软件 | 对比 |";
+        $report = $reporter->report($structuredResearch, SkillCategory::GeoResearch, false, false);
+        $check = collect($report['checks'])->firstWhere('name', '研究结构覆盖');
+        $this->assertNotNull($check);
+        $this->assertTrue($check['passed']);
+        $this->assertNull(collect($report['checks'])->firstWhere('name', '数据引用'));
+
+        $unstructured = $reporter->report('一行没有结构的草稿。', SkillCategory::GeoResearch, false, false);
+        $this->assertFalse(collect($unstructured['checks'])->firstWhere('name', '研究结构覆盖')['passed']);
+    }
+
     /** 服务侧同样可见（两个调用点 + 评分调用都走转发方法）。 */
     public function test_service_quality_entry_points_are_unchanged(): void
     {
