@@ -1,8 +1,8 @@
 # 版本变化
 
-## v0.3.0（发行准备，未发布）— 品牌事实卡与幻觉核查、趋势纠偏与发布后漂移复核、Magpie 多模态协议升级、AI 文生图与工作台体验优化
+## v0.3.0（2026-12-08，已发布）— 品牌事实卡与幻觉核查、趋势纠偏与发布后漂移复核、Magpie 多模态协议升级、AI 文生图与工作台体验优化
 
-目标版本号已更新至 [VERSION](VERSION)（`0.3.0`，尚未打标签发布）；在 `v0.3.0` 四平台正式资产与公开入口验收完成前，线上正式下载入口与 `portable/release-pin.json` 保持已发布的 `v0.2.0`（清单 SHA-256 `e0eeb519e613333ebc148987c203c2bb5d1a009552655b79191816bda2dad018`）：
+已通过 [GitHub Release v0.3.0](https://github.com/Mellowing-Potato/yanji-geo-saas/releases/tag/v0.3.0) 正式发布，对应构建源 `c0a2b721db4e441ece8105fc729f472cc7dacadf`，统一 `SHA256SUMS` 摘要为 `c0162aa16586ee1407bc815a039b9de2db41157d05e8af40d0b30ceffb3b9d1e`；`v0.2.0`、`v0.1.3`、`v0.1.2`、`v0.1.1` 与 `v0.1.0` 的历史标签与资产保持不变。
 
 - **品牌事实卡与确定性幻觉核查（GEO-05 · PR #55）**：新增项目级品牌事实卡（主语/谓语/值/数值单位/别名/常见误述、自报与第三方证据分层、有效期与人工审批、公开脱敏导出）及零额外模型费的确定性规则幻觉核查（官网域名、数字单位、资质与禁用误述；严格区分未覆盖、待核实与疑似错误，人工最终确认），与 R5 向量重建和 R6 工作区清空联动。
 - **趋势纠偏与内容翻新闭环（GEO-03 · `3cea0ff`）**：基于同口径两期监测差异、单期零覆盖缺口及 GEO-05 幻觉冲突，建立结构化内容纠偏任务单（`project_remediation_briefs`）、文章版本/`yao-geo-content-refiner` 预填关联（零自动扣费、绝不自动发布）与不可变复测对照快照（`project_remediation_retests`，口径变更强制分段并附非因果免责声明）。
@@ -17,9 +17,9 @@
 - **桌面无闪屏入场与工作台核心体验修复（PR #57）**：便携本机模式首次进入在 `#connectingState` 原地交换 `/api/v1/auth/local-start` 会话，消除 `/ -> /login -> /local-start -> /` 闪屏；阶段抽屉直接展示本阶段已完成报告与直达按钮；报告页内置防 XSS Markdown 表格/标题/列表渲染器并在无目录时撑满阅读区避免宽表截断与右侧留白；`GeoResearch` 质量校验改为检核研究结构覆盖而非强制外部 URL；区分正常执行中进度与异常待核验提示，精简技能表单与新建项目引导。
 - **安全与工程治理（`63c1b9e`、PR #54、`cf35b9e`、`aa93c08`、`d4c257f`）**：升级 `laravel/framework` 至 `v13.45.0` 修复 CVE-2026-142611；新增 Issue / PR 模板与 `PR Body Check` 守门（R3）；完成 `app/Services` 活跃引用核对（R4）与 R9/R10 路线图同步；统一仓库引用至 `Mellowing-Potato/yanji-geo-saas`。
 
-**本轮与合并前自动化已跑：** 上述全部 PR（#54–#57）与 `3cea0ff` 合并前均通过 GitHub Actions 双架构 `Tests`（Linux amd64/arm64 SQLite 1,981 项 / 16,501 断言、PostgreSQL 536 项 / 5,443 断言及完整 `npm run test:js`）与 3/3 `Portable Runtime Verification`（最新 PR #57 见 Run `#47820605732` / `#47820605702` / `#47820605718`）。macOS Apple Silicon 本机隔离预览（`127.0.0.1:8001`）配合本机 Magpie 已现场实测免登闪屏消除、`apply-all` 一键启用、真实意图挖掘推理（10,470 tokens）及 `b64_json` 文生图 1.21 MB PNG 入库。
+**本轮与正式发行 CI 已跑：** 上述全部 PR（#54–#58）与 `3cea0ff` 合并前均通过 GitHub Actions 双架构 `Tests`（Linux amd64/arm64 SQLite 1,981 项 / 16,501 断言、PostgreSQL 536 项 / 5,443 断言及完整 `npm run test:js`）与 3/3 `Portable Runtime Verification`；正式 [发行流 #48020478894](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/48020478894) 的 12 项任务全部通过：双架构完整测试与依赖审计（SQLite 与 PostgreSQL/Redis 隔离套件）、四平台原生组包和冷安装验收、双架构 GHCR 镜像、17 项正式资产上传，以及 macOS/Windows 各两项公开标准安装入口验收（[Mac 全新](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/48020478894/job/147339469159)、[Mac 中断接续](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/48020478894/job/147339469219)、[Windows 全新](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/48020478894/job/147339469278)、[Windows 中断接续](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/48020478894/job/147339469236)）；线上发布的 `SHA256SUMS` 摘要（14 项条目）、纯 7-bit ASCII `get-yanji.ps1`（5,752 字节）、`get-yanji.sh`（1,316 字节）、`install-local.sh`、`install-local.ps1` 及 `v0.2.0` 历史资产保留状态已独立下载核对通过；macOS Apple Silicon 本机隔离预览（`127.0.0.1:8001`）配合本机 Magpie 已现场实测免登闪屏消除、`apply-all` 一键启用、真实意图挖掘推理（10,470 tokens）及 `b64_json` 文生图 1.21 MB PNG 入库。
 
-**未跑 / 待验收：** `v0.3.0` 正式标签发行流（四平台免 Docker 便携打包、双架构 GHCR 镜像、17 项正式资产与 macOS/Windows 公开标准安装入口验收）；最后三次 UI 微调的桌面浏览器二次目视复验；实机 Windows / Linux 桌面图形界面手工流程；真实付费第三方（非 Magpie）文生图/向量/多引擎联网搜索 API 调用与公网客户文章实抓验收；以及历史待验收的 Linux amd64 Docker 完整手工业务流程与未验收外部发布渠道。
+**未跑 / 待验收：** 最后三次 UI 微调的桌面浏览器二次目视复验；实机 Windows / Linux 桌面图形界面手工流程与特定智能体产品现场交付；真实付费第三方（非 Magpie）文生图/向量/多引擎联网搜索 API 调用与公网客户文章实抓验收；以及历史待验收的 Linux amd64 Docker 完整手工业务流程与未验收外部发布渠道。
 
 ## v0.2.0（2026-11-30，已发布）— 多引擎 AI 可见性监测、同口径 SOV/信源挖掘、客户周期战报、官网技术体检与知识库代际重建
 
