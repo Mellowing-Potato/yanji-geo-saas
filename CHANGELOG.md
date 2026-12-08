@@ -1,5 +1,26 @@
 # 版本变化
 
+## v0.3.0（发行准备，未发布）— 品牌事实卡与幻觉核查、趋势纠偏与发布后漂移复核、Magpie 多模态协议升级、AI 文生图与工作台体验优化
+
+目标版本号已更新至 [VERSION](VERSION)（`0.3.0`，尚未打标签发布）；在 `v0.3.0` 四平台正式资产与公开入口验收完成前，线上正式下载入口与 `portable/release-pin.json` 保持已发布的 `v0.2.0`（清单 SHA-256 `e0eeb519e613333ebc148987c203c2bb5d1a009552655b79191816bda2dad018`）：
+
+- **品牌事实卡与确定性幻觉核查（GEO-05 · PR #55）**：新增项目级品牌事实卡（主语/谓语/值/数值单位/别名/常见误述、自报与第三方证据分层、有效期与人工审批、公开脱敏导出）及零额外模型费的确定性规则幻觉核查（官网域名、数字单位、资质与禁用误述；严格区分未覆盖、待核实与疑似错误，人工最终确认），与 R5 向量重建和 R6 工作区清空联动。
+- **趋势纠偏与内容翻新闭环（GEO-03 · `3cea0ff`）**：基于同口径两期监测差异、单期零覆盖缺口及 GEO-05 幻觉冲突，建立结构化内容纠偏任务单（`project_remediation_briefs`）、文章版本/`yao-geo-content-refiner` 预填关联（零自动扣费、绝不自动发布）与不可变复测对照快照（`project_remediation_retests`，口径变更强制分段并附非因果免责声明）。
+- **发布后可抓取与事实漂移复核（GEO-08 · PR #56）**：对已确认公开的发布链接（排除草稿、排队/失败与仅含 `draft_url` 记录）经 `SafeOutboundHttpClient`（≤2MB、≤3 跳、路由限流）执行只读抓取，核查 HTTP 状态、`noindex`、`canonical`、正文指纹变化与生效品牌事实卡确定性漂移；401/403/429 及登录墙/验证码诚实标为 `unverifiable_blocked` 绝不误判内容消失，快照表 `project_publication_checks` 严格不可变并支持一键转入 GEO-03 待审翻新简报。
+- **Magpie 多模态协议完整适配与多槽位统一绑定（PR #57）**：
+  - 新增双库迁移将 `model_connection_profiles` 与 `model_slot_bindings` 的 `slot` 扩展至 `text` / `vision` / `embedding` / `image`（保留既有数据、唯一索引与复合外键）；
+  - `LocalMagpieAuthorization` 与 `MagpieRequestScope` 安全读取 `~/.config/magpie/settings.json` 自定义端口（拒绝符号链接、限制 64KB、异常回退 `3425`），支持 `/v1/models?kind=image`、`?kind=embedding`、`/v1/images/generations`、`/v1/embeddings` 与同源资源访问；
+  - `MagpieGateway` 过滤非对话目录项，为 `auto` / `<provider>/auto` 路由组从同供应商多模态子模型推断识图能力，提供缓存目录即时回显与 `postImage()` 客户端明确拒绝（400/403/404/422）单次回退（5xx/超时未知结果绝不重发）；
+  - 新增 `POST /api/v1/ai-keys/magpie/apply-all` 一键同时启用文本、识图与生图（默认保留已有第三方直连），第三方直连支持同供应商同 Base URL 安全复用文本 Key，并支持 Magpie 1024 维向量模型。
+- **解除模型能力人为上限与参数兼容（PR #57）**：对 `auto` / `*/auto` 路由自动省略不支持的 `temperature` 等可选采样参数；移除发往 Magpie、连接测试与标题生成的人为 `max_tokens` 低额截断，放宽直连与联网监测默认上限至 `32768` 与响应体读取上限至 `16MB`；遇 HTTP 400 明确拒绝的可选参数自动剥除并重试一次（5xx/超时未知结果绝不重发）。
+- **AI 文生图配图闭环与私有鉴权预览（PR #57）**：新增 `ImageGenerationService`、`POST /api/v1/materials/images/generate` 与 `GET /api/v1/materials/images/{image}/file`（跨租户 404、`Cache-Control: private`、`nosniff`），默认请求 `b64_json` 并支持 `data:` URI 与 240s 超时，删除素材同步清理本地私有文件；新增迁移将 `image_libraries.storage` 扩展至 `varchar(255)` 兼容 PostgreSQL 严格长度校验；前端以带 `Authorization` 头的 `fetch` + `Blob URL` 渲染生成预览、图片库缩略图与原图下载。
+- **桌面无闪屏入场与工作台核心体验修复（PR #57）**：便携本机模式首次进入在 `#connectingState` 原地交换 `/api/v1/auth/local-start` 会话，消除 `/ -> /login -> /local-start -> /` 闪屏；阶段抽屉直接展示本阶段已完成报告与直达按钮；报告页内置防 XSS Markdown 表格/标题/列表渲染器并在无目录时撑满阅读区避免宽表截断与右侧留白；`GeoResearch` 质量校验改为检核研究结构覆盖而非强制外部 URL；区分正常执行中进度与异常待核验提示，精简技能表单与新建项目引导。
+- **安全与工程治理（`63c1b9e`、PR #54、`cf35b9e`、`aa93c08`、`d4c257f`）**：升级 `laravel/framework` 至 `v13.45.0` 修复 CVE-2026-142611；新增 Issue / PR 模板与 `PR Body Check` 守门（R3）；完成 `app/Services` 活跃引用核对（R4）与 R9/R10 路线图同步；统一仓库引用至 `Mellowing-Potato/yanji-geo-saas`。
+
+**本轮与合并前自动化已跑：** 上述全部 PR（#54–#57）与 `3cea0ff` 合并前均通过 GitHub Actions 双架构 `Tests`（Linux amd64/arm64 SQLite 1,981 项 / 16,501 断言、PostgreSQL 536 项 / 5,443 断言及完整 `npm run test:js`）与 3/3 `Portable Runtime Verification`（最新 PR #57 见 Run `#47820605732` / `#47820605702` / `#47820605718`）。macOS Apple Silicon 本机隔离预览（`127.0.0.1:8001`）配合本机 Magpie 已现场实测免登闪屏消除、`apply-all` 一键启用、真实意图挖掘推理（10,470 tokens）及 `b64_json` 文生图 1.21 MB PNG 入库。
+
+**未跑 / 待验收：** `v0.3.0` 正式标签发行流（四平台免 Docker 便携打包、双架构 GHCR 镜像、17 项正式资产与 macOS/Windows 公开标准安装入口验收）；最后三次 UI 微调的桌面浏览器二次目视复验；实机 Windows / Linux 桌面图形界面手工流程；真实付费第三方（非 Magpie）文生图/向量/多引擎联网搜索 API 调用与公网客户文章实抓验收；以及历史待验收的 Linux amd64 Docker 完整手工业务流程与未验收外部发布渠道。
+
 ## v0.2.0（2026-11-30，已发布）— 多引擎 AI 可见性监测、同口径 SOV/信源挖掘、客户周期战报、官网技术体检与知识库代际重建
 
 已通过 [GitHub Release v0.2.0](https://github.com/Mellowing-Potato/yanji-geo-saas/releases/tag/v0.2.0) 正式发布，对应构建源 `bf0fa771ceb5eccfe365765e84570995848862e1`，统一 `SHA256SUMS` 摘要为 `e0eeb519e613333ebc148987c203c2bb5d1a009552655b79191816bda2dad018`；`v0.1.3`、`v0.1.2`、`v0.1.1` 与 `v0.1.0` 的历史标签与资产保持不变。
