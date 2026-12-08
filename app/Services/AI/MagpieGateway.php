@@ -13,6 +13,32 @@ use Illuminate\Support\Facades\Cache;
 
 final class MagpieGateway
 {
+    public const IMAGE_AUTO_MODEL = 'auto';
+
+    private const PREFERRED_IMAGE_FALLBACKS = [
+        'qwen-image-3.0-pro',
+        'qwen-image-2.0-pro',
+        'wan2.7-image-pro',
+        'gpt-image-1',
+        'glm-image',
+    ];
+
+    private const NON_CHAT_PREFIXES = [
+        'qwen-image-',
+        'wan2.',
+        'wan-',
+        'gpt-image-',
+        'dall-e-',
+        'glm-image',
+        'cogview-',
+        'imagen-',
+        'flux-',
+        'stable-diffusion',
+        'sdxl',
+        'sora-',
+        'veo-',
+    ];
+
     public function __construct(
         private readonly MagpieTargets $targets,
         private readonly SafeOutboundHttpClient $outbound,
@@ -31,10 +57,35 @@ final class MagpieGateway
         return ['version' => $catalog['version'], 'models' => $catalog['models']];
     }
 
+    /**
+     * 读取缓存目录供设置页即时回显（绝不发起网络请求）。
+     *
+     * @return array{version: string, models: list<array<string, mixed>>}|null
+     */
+    public function cachedDirectory(ModelConnectionProfile $profile): ?array
+    {
+        if ($profile->provider !== 'magpie' || ! $profile->enabled || ! $profile->exists) {
+            return null;
+        }
+        try {
+            $scope = MagpieRequestScope::forProfile($this->targets, $profile, '/api/hello');
+        } catch (MagpieException) {
+            return null;
+        }
+        $cached = Cache::get($this->uiCacheKey($profile, $scope->target));
+        if (! is_array($cached) || ! is_string($cached['version'] ?? null) || ! is_array($cached['models'] ?? null)) {
+            return null;
+        }
+
+        return ['version' => $cached['version'], 'models' => $cached['models']];
+    }
+
     public function model(ModelConnectionProfile $profile): array
     {
         return $this->selected($profile, $this->catalog($profile, refresh: true));
     }
+
+    private const OPTIONAL_CHAT_PARAMS = ['temperature', 'top_p', 'presence_penalty', 'frequency_penalty'];
 
     public function post(ModelConnectionProfile $profile, array $payload, int $timeout): Response
     {
@@ -45,22 +96,160 @@ final class MagpieGateway
         }
         $scope = MagpieRequestScope::forProfile($this->targets, $profile, '/v1/chat/completions', $catalog['pinned_ip']);
         $payload['stream'] = false;
+        // Do not impose artificial output token caps on Magpie-routed models; let each model use its full native capacity.
+        unset($payload['max_tokens'], $payload['max_completion_tokens']);
+        if ($model['id'] === self::IMAGE_AUTO_MODEL || str_ends_with($model['id'], '/'.self::IMAGE_AUTO_MODEL)) {
+            foreach (self::OPTIONAL_CHAT_PARAMS as $param) {
+                unset($payload[$param]);
+            }
+        }
+        $credential = $scope->bearer();
+        $response = $this->request($scope, $credential, $timeout, $payload);
+
+        if ($response->status() === 400) {
+            $unsupported = $this->detectUnsupportedOptionalParams($response, $payload);
+            if ($unsupported !== []) {
+                foreach ($unsupported as $param) {
+                    unset($payload[$param]);
+                }
+
+                return $this->request($scope, $credential, $timeout, $payload);
+            }
+        }
+
+        return $response;
+    }
+
+    /**
+     * 解析 HTTP 400 明确拒绝的可选采样参数（如 reasoning/auto 路由拒绝 temperature）。
+     *
+     * @param  array<string, mixed>  $payload
+     * @return list<string>
+     */
+    private function detectUnsupportedOptionalParams(Response $response, array $payload): array
+    {
+        $message = $response->json('error.message');
+        if (! is_string($message) || $message === '') {
+            return [];
+        }
+        if (preg_match('/does not support parameter|unsupported parameter|not supported/i', $message) !== 1) {
+            return [];
+        }
+        $matched = [];
+        foreach (self::OPTIONAL_CHAT_PARAMS as $param) {
+            if (array_key_exists($param, $payload) && preg_match('/\b'.preg_quote($param, '/').'\b/i', $message) === 1) {
+                $matched[] = $param;
+            }
+        }
+
+        return $matched;
+    }
+
+    /**
+     * 调用 Magpie /v1/embeddings。
+     */
+    public function postEmbedding(ModelConnectionProfile $profile, array $payload, int $timeout): Response
+    {
+        $catalog = $this->catalog($profile, refresh: false);
+        $model = $this->selected($profile, $catalog);
+        if (($payload['model'] ?? null) !== $model['id']) {
+            throw new MagpieException('connection_changed');
+        }
+        $scope = MagpieRequestScope::forProfile($this->targets, $profile, '/v1/embeddings', $catalog['pinned_ip']);
 
         return $this->request($scope, $scope->bearer(), $timeout, $payload);
+    }
+
+    /**
+     * 调用 Magpie /v1/images/generations。
+     * 当模型为 auto 且返回明确客户端拒绝（400/403/404/422）时，从 ?kind=image 目录自动选择 1 个可用生图模型重试一次；
+     * 5xx / 网络异常 / 超时结果未知时绝不自动重试。
+     *
+     * @return array{response: Response, model: string}
+     */
+    public function postImage(
+        ModelConnectionProfile $profile,
+        array $payload,
+        int $timeout,
+        ?string $preferredOwner = null,
+    ): array {
+        $catalog = $this->catalog($profile, refresh: false);
+        $model = $this->selected($profile, $catalog);
+        $requestedModel = $model['id'];
+        if (($payload['model'] ?? null) !== $requestedModel) {
+            throw new MagpieException('connection_changed');
+        }
+        $scope = MagpieRequestScope::forProfile($this->targets, $profile, '/v1/images/generations', $catalog['pinned_ip']);
+        $credential = $scope->bearer();
+
+        if ($requestedModel === self::IMAGE_AUTO_MODEL) {
+            $firstPayload = $payload;
+            $firstResponse = $this->request($scope, $credential, $timeout, $firstPayload);
+            if ($firstResponse->successful() || ! in_array($firstResponse->status(), [400, 403, 404, 422], true)) {
+                return ['response' => $firstResponse, 'model' => $requestedModel];
+            }
+            $fallback = $this->pickFallbackImageModel($catalog['models'], $preferredOwner);
+            if ($fallback === null) {
+                return ['response' => $firstResponse, 'model' => $requestedModel];
+            }
+            $retryPayload = $payload;
+            $retryPayload['model'] = $fallback;
+            $retryResponse = $this->request($scope, $credential, $timeout, $retryPayload);
+
+            return ['response' => $retryResponse, 'model' => $fallback];
+        }
+
+        $response = $this->request($scope, $credential, $timeout, $payload);
+        if ($response->status() === 400 && array_key_exists('response_format', $payload)) {
+            $errMsg = $response->json('error.message');
+            if (is_string($errMsg) && preg_match('/response_format/i', $errMsg) === 1) {
+                unset($payload['response_format']);
+                $response = $this->request($scope, $credential, $timeout, $payload);
+            }
+        }
+
+        return ['response' => $response, 'model' => $requestedModel];
+    }
+
+    /**
+     * 通过已授权且固定 IP 的 Magpie 同源连接下载生成的图片资源（禁止跨源与重定向）。
+     */
+    public function fetchLocalAsset(ModelConnectionProfile $profile, string $assetPath, int $timeout = 30, int $maxBytes = 20 * 1024 * 1024): Response
+    {
+        $catalog = $this->catalog($profile, refresh: false);
+        $scope = MagpieRequestScope::forAsset($this->targets, $profile, $assetPath, $catalog['pinned_ip']);
+        $request = $this->http->connectTimeout(5)->timeout($timeout)
+            ->withHeaders(['User-Agent' => 'Yanji'])
+            ->withToken($scope->bearer());
+
+        return $this->outbound->withEnforcement()->send(
+            $request,
+            'GET',
+            $scope->url(),
+            [],
+            min($maxBytes, (int) config('geo.outbound_max_bytes', 50 * 1024 * 1024)),
+            maxRedirects: 0,
+            magpie: $scope,
+        );
     }
 
     private function catalog(ModelConnectionProfile $profile, bool $refresh): array
     {
         $scope = MagpieRequestScope::forProfile($this->targets, $profile, '/api/hello');
         $credential = $scope->bearer();
-        $key = 'magpie.catalog.'.hash('sha256', serialize([
-            $profile->tenant_id, $profile->id, $profile->revision, $scope->target->revision, $scope->target->baseUrl,
-        ]));
+        $key = $this->catalogCacheKey($profile, $scope->target);
+        $uiKey = $this->uiCacheKey($profile, $scope->target);
         $cached = $refresh ? null : Cache::get($key);
         if (is_array($cached)) {
             return $cached;
         }
         Cache::forget($key);
+
+        $modelsPath = match ($profile->slot) {
+            'image' => '/v1/models?kind=image',
+            'embedding' => '/v1/models?kind=embedding',
+            default => '/v1/models',
+        };
 
         try {
             $ip = $this->outbound->resolveTarget($scope->url(), $scope)->selectedIp;
@@ -74,7 +263,7 @@ final class MagpieGateway
                 || ! is_string($version) || preg_match('/\A[A-Za-z0-9._+\-]{1,80}\z/', $version) !== 1) {
                 throw new MagpieException('invalid_identity');
             }
-            $modelsScope = MagpieRequestScope::forProfile($this->targets, $profile, '/v1/models', $ip);
+            $modelsScope = MagpieRequestScope::forProfile($this->targets, $profile, $modelsPath, $ip);
             $response = $this->request($modelsScope, $credential, 15);
         } catch (OutboundRequestFailedException) {
             throw new MagpieException('unreachable');
@@ -92,6 +281,138 @@ final class MagpieGateway
             throw new MagpieException('authentication_failed');
         }
 
+        $models = match ($profile->slot) {
+            'image' => $this->parseImageCatalog($response),
+            'embedding' => $this->parseEmbeddingCatalog($response),
+            default => $this->parseChatCatalog($response),
+        };
+
+        // An edit or authorization change during discovery cannot repopulate this profile's current catalog.
+        $scope->currentProfile();
+        $catalog = ['version' => $version, 'models' => $models, 'pinned_ip' => $ip];
+        Cache::put($key, $catalog, 30);
+        Cache::put($uiKey, ['version' => $version, 'models' => $models], 600);
+
+        return $catalog;
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function parseChatCatalog(Response $response): array
+    {
+        $rows = $response->json('data');
+        if (! $response->ok() || ! is_array($rows) || ! array_is_list($rows)) {
+            throw new MagpieException('invalid_catalog');
+        }
+        $models = [];
+        $owners = [];
+        $seen = [];
+        $visionOwners = [];
+
+        foreach ($rows as $row) {
+            if (! is_array($row) || ! ModelConnectionProfile::validModelId($row['id'] ?? null)) {
+                throw new MagpieException('invalid_catalog');
+            }
+            if (! $this->isChatCatalogEntry($row)) {
+                continue;
+            }
+            $id = $row['id'];
+            if (isset($seen[$id])) {
+                throw new MagpieException('invalid_catalog');
+            }
+            $seen[$id] = true;
+            $imageInput = $this->detectImageInput($row);
+            $owner = $this->extractOwner($row, $id);
+            if ($imageInput === true && $owner !== null) {
+                $visionOwners[$owner] = true;
+            }
+            $models[] = [
+                'id' => $id,
+                'display_name' => ModelConnectionProfile::validModelId($row['display_name'] ?? null) ? $row['display_name'] : $id,
+                'image_input' => $imageInput,
+                // The gateway catalog does not advertise JSON response format support.
+                'json_object' => null,
+                'json_schema' => null,
+            ];
+            $owners[] = $owner;
+        }
+
+        if ($models === []) {
+            throw new MagpieException('empty_catalog');
+        }
+
+        // For auto / <provider>/auto routing groups whose metadata omits input modalities,
+        // infer image_input = true if at least one concrete sibling model under the same owner supports vision.
+        foreach ($models as $idx => $entry) {
+            if ($entry['image_input'] !== null) {
+                continue;
+            }
+            $id = $entry['id'];
+            $isAutoGroup = $id === 'auto' || str_ends_with($id, '/auto');
+            if (! $isAutoGroup) {
+                continue;
+            }
+            if ($id === 'auto' && $visionOwners !== []) {
+                $models[$idx]['image_input'] = true;
+            } elseif ($owners[$idx] !== null && isset($visionOwners[$owners[$idx]])) {
+                $models[$idx]['image_input'] = true;
+            }
+        }
+
+        return $models;
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function parseImageCatalog(Response $response): array
+    {
+        $rows = $response->ok() ? $response->json('data') : null;
+        if (! $response->ok() && in_array($response->status(), [400, 404, 422, 501], true)) {
+            // Older Magpie versions without ?kind=image still accept /v1/images/generations with model=auto.
+            return [$this->autoImageModelEntry()];
+        }
+        if (! $response->ok() || ! is_array($rows) || ! array_is_list($rows)) {
+            throw new MagpieException('invalid_catalog');
+        }
+        $models = [];
+        $seen = [];
+        foreach ($rows as $row) {
+            if (! is_array($row) || ! ModelConnectionProfile::validModelId($row['id'] ?? null)) {
+                throw new MagpieException('invalid_catalog');
+            }
+            $id = $row['id'];
+            if ($id === self::IMAGE_AUTO_MODEL || isset($seen[$id])) {
+                continue;
+            }
+            $kind = $row['kind'] ?? null;
+            if (is_string($kind) && $kind !== '' && $kind !== 'image') {
+                continue;
+            }
+            $seen[$id] = true;
+            $models[] = [
+                'id' => $id,
+                'display_name' => ModelConnectionProfile::validModelId($row['display_name'] ?? null) ? $row['display_name'] : $id,
+                'image_generation' => true,
+                'auto' => false,
+                'owned_by' => $this->extractOwner($row, $id),
+            ];
+        }
+        if ($models === []) {
+            throw new MagpieException('empty_image_catalog');
+        }
+
+        array_unshift($models, $this->autoImageModelEntry());
+
+        return $models;
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function parseEmbeddingCatalog(Response $response): array
+    {
         $rows = $response->json('data');
         if (! $response->ok() || ! is_array($rows) || ! array_is_list($rows)) {
             throw new MagpieException('invalid_catalog');
@@ -102,7 +423,8 @@ final class MagpieGateway
             if (! is_array($row) || ! ModelConnectionProfile::validModelId($row['id'] ?? null)) {
                 throw new MagpieException('invalid_catalog');
             }
-            if (! in_array($row['kind'] ?? 'chat', ['chat', 'model'], true)) {
+            $kind = $row['kind'] ?? null;
+            if (is_string($kind) && $kind !== '' && $kind !== 'embedding') {
                 continue;
             }
             $id = $row['id'];
@@ -110,26 +432,151 @@ final class MagpieGateway
                 throw new MagpieException('invalid_catalog');
             }
             $seen[$id] = true;
-            $input = is_array($row['modalities'] ?? null) ? ($row['modalities']['input'] ?? null) : null;
             $models[] = [
                 'id' => $id,
                 'display_name' => ModelConnectionProfile::validModelId($row['display_name'] ?? null) ? $row['display_name'] : $id,
-                'image_input' => is_array($input) && array_is_list($input) ? in_array('image', $input, true) : null,
-                // The gateway catalog does not advertise JSON response format support.
-                'json_object' => null,
-                'json_schema' => null,
+                'embedding' => true,
             ];
         }
-
         if ($models === []) {
-            throw new MagpieException('empty_catalog');
+            throw new MagpieException('empty_embedding_catalog');
         }
-        // An edit or authorization change during discovery cannot repopulate this profile's current catalog.
-        $scope->currentProfile();
-        $catalog = ['version' => $version, 'models' => $models, 'pinned_ip' => $ip];
-        Cache::put($key, $catalog, 30);
 
-        return $catalog;
+        return $models;
+    }
+
+    private function autoImageModelEntry(): array
+    {
+        return [
+            'id' => self::IMAGE_AUTO_MODEL,
+            'display_name' => 'auto（自动路由生图模型）',
+            'image_generation' => true,
+            'auto' => true,
+            'owned_by' => null,
+        ];
+    }
+
+    private function isChatCatalogEntry(array $row): bool
+    {
+        if (! in_array($row['kind'] ?? 'chat', ['chat', 'model'], true)) {
+            return false;
+        }
+        $output = is_array($row['modalities'] ?? null) ? ($row['modalities']['output'] ?? null) : null;
+        if (! is_array($output)) {
+            $output = is_array($row['output_modalities'] ?? null) ? $row['output_modalities'] : null;
+        }
+        if (is_array($output) && array_is_list($output) && $output !== [] && ! in_array('text', $output, true)) {
+            return false;
+        }
+        $endpoints = $row['supported_endpoint_types'] ?? null;
+        if (is_array($endpoints) && array_is_list($endpoints) && $endpoints !== []) {
+            $hasChatEndpoint = false;
+            foreach ($endpoints as $ep) {
+                if (is_string($ep) && preg_match('/chat|message|response|openai|anthropic|gemini/i', $ep) === 1
+                    && ! str_contains(strtolower($ep), 'image') && ! str_contains(strtolower($ep), 'embed')) {
+                    $hasChatEndpoint = true;
+                    break;
+                }
+            }
+            if (! $hasChatEndpoint) {
+                return false;
+            }
+        }
+        $id = strtolower((string) ($row['id'] ?? ''));
+        $bare = str_contains($id, '/') ? substr($id, strrpos($id, '/') + 1) : $id;
+        foreach (self::NON_CHAT_PREFIXES as $prefix) {
+            if (str_starts_with($bare, $prefix)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private function detectImageInput(array $row): ?bool
+    {
+        $input = is_array($row['modalities'] ?? null) ? ($row['modalities']['input'] ?? null) : null;
+        if (is_array($input) && array_is_list($input)) {
+            return in_array('image', $input, true);
+        }
+        $inputModalities = $row['input_modalities'] ?? null;
+        if (is_array($inputModalities) && array_is_list($inputModalities)) {
+            return in_array('image', $inputModalities, true);
+        }
+        $visionCap = is_array($row['capabilities'] ?? null) ? ($row['capabilities']['vision'] ?? null) : null;
+        if (is_bool($visionCap)) {
+            return $visionCap;
+        }
+
+        return null;
+    }
+
+    private function extractOwner(array $row, string $id): ?string
+    {
+        if (is_string($row['owned_by'] ?? null) && trim($row['owned_by']) !== '') {
+            return trim($row['owned_by']);
+        }
+        $slash = strpos($id, '/');
+        if ($slash !== false && $slash > 0) {
+            return substr($id, 0, $slash);
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $models
+     */
+    private function pickFallbackImageModel(array $models, ?string $preferredOwner): ?string
+    {
+        $concrete = array_values(array_filter(
+            $models,
+            static fn (array $m): bool => is_string($m['id'] ?? null) && $m['id'] !== self::IMAGE_AUTO_MODEL,
+        ));
+        if ($concrete === []) {
+            return null;
+        }
+        $groups = [$concrete];
+        if ($preferredOwner !== null && $preferredOwner !== '') {
+            $ownerMatches = array_values(array_filter(
+                $concrete,
+                static fn (array $m): bool => ($m['owned_by'] ?? null) === $preferredOwner
+                    || str_starts_with((string) $m['id'], $preferredOwner.'/'),
+            ));
+            if ($ownerMatches !== []) {
+                array_unshift($groups, $ownerMatches);
+            }
+        }
+        foreach ($groups as $pool) {
+            foreach (self::PREFERRED_IMAGE_FALLBACKS as $preferred) {
+                foreach ($pool as $entry) {
+                    $id = (string) $entry['id'];
+                    $bare = str_contains($id, '/') ? substr($id, strrpos($id, '/') + 1) : $id;
+                    if (strcasecmp($bare, $preferred) === 0 || strcasecmp($id, $preferred) === 0) {
+                        return $id;
+                    }
+                }
+            }
+            if ($pool !== []) {
+                return (string) $pool[0]['id'];
+            }
+        }
+
+        return null;
+    }
+
+    private function catalogCacheKey(ModelConnectionProfile $profile, MagpieTarget $target): string
+    {
+        return 'magpie.catalog.'.hash('sha256', serialize([
+            $profile->tenant_id, $profile->id, $profile->slot, $profile->revision, $target->revision, $target->baseUrl,
+        ]));
+    }
+
+    private function uiCacheKey(ModelConnectionProfile $profile, MagpieTarget $target): string
+    {
+        return 'magpie.catalog.ui.'.hash('sha256', serialize([
+            $profile->tenant_id, $profile->id, $profile->slot, $profile->revision, $target->revision, $target->baseUrl,
+        ]));
     }
 
     private function selected(ModelConnectionProfile $profile, array $catalog): array
@@ -141,14 +588,14 @@ final class MagpieGateway
             if ($model['id'] !== $profile->model) {
                 continue;
             }
-            if ($profile->slot === 'vision' && $model['image_input'] !== true) {
-                throw new MagpieException($model['image_input'] === false ? 'image_unsupported' : 'image_unconfirmed');
+            if ($profile->slot === 'vision' && ($model['image_input'] ?? null) !== true) {
+                throw new MagpieException(($model['image_input'] ?? null) === false ? 'image_unsupported' : 'image_unconfirmed');
             }
 
             return $model;
         }
 
-        throw new MagpieException('model_unavailable');
+        throw new MagpieException($profile->slot === 'image' ? 'image_model_unavailable' : 'model_unavailable');
     }
 
     private function request(
@@ -161,6 +608,8 @@ final class MagpieGateway
             (int) config('geo.outbound_max_bytes', 50 * 1024 * 1024));
         if ($scope->url() === $scope->target->origin.'/api/hello') {
             $maxBytes = min($maxBytes, 16384);
+        } elseif ($scope->url() === $scope->target->origin.'/v1/images/generations') {
+            $maxBytes = min(25 * 1024 * 1024, (int) config('geo.outbound_max_bytes', 50 * 1024 * 1024));
         }
         $request = $this->http->acceptJson()->asJson()->connectTimeout(5)->timeout($timeout)
             ->withHeaders(['User-Agent' => 'Yanji']);

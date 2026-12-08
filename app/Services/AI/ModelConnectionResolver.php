@@ -3,6 +3,7 @@
 namespace App\Services\AI;
 
 use App\Models\ModelConnectionProfile;
+use App\Models\ModelSlotBinding;
 use App\Models\SkillExecution;
 use App\Support\TenantContext;
 
@@ -24,7 +25,7 @@ final class ModelConnectionResolver
             throw new ModelConnectionUnavailable($snapshot['error']);
         }
 
-        $binding = ($tenantId > 0 && in_array($slot, ['text', 'vision'], true)) ? $this->sources->selection($slot, $tenantId) : null;
+        $binding = ($tenantId > 0 && in_array($slot, ModelSlotBinding::SLOTS, true)) ? $this->sources->selection($slot, $tenantId) : null;
         $connection = match ($binding?->source_type ?? 'legacy') {
             'profile' => $this->boundProfile($slot, $tenantId, $binding->profile_id),
             'legacy' => $this->legacyConnection($slot, $tenantId),
@@ -69,7 +70,7 @@ final class ModelConnectionResolver
     public function capabilities(ResolvedModelConnection $connection, bool $requiresImage = false): array
     {
         $model = $connection->profile === null
-            ? ['image_input' => $connection->slot === 'vision', 'json_object' => $connection->jsonObject]
+            ? ['image_input' => $connection->slot === 'vision', 'image_generation' => $connection->slot === 'image', 'json_object' => $connection->jsonObject]
             : $this->magpie->model($connection->profile);
         if ($requiresImage && ($model['image_input'] ?? null) !== true) {
             throw new ModelConnectionUnavailable(($model['image_input'] ?? null) === false
@@ -164,6 +165,7 @@ final class ModelConnectionResolver
             'vision' => '视觉模型',
             'embedding' => '向量模型',
             'visibility' => '豆包监测模型',
+            'image' => '文生图模型',
             default => '文本模型',
         };
     }

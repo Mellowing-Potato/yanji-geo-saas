@@ -221,6 +221,125 @@ final class MagpieModelSourcesTest extends TestCase
         $this->assertDatabaseCount('model_slot_bindings', 0);
     }
 
+    public function test_dynamic_local_port_discovery_reads_settings_json_and_rejects_symlinks(): void
+    {
+        $dir = sys_get_temp_dir().'/yanji-magpie-port-'.bin2hex(random_bytes(4));
+        mkdir($dir, 0700, true);
+        $settings = $dir.'/settings.json';
+        $link = $dir.'/link.json';
+        try {
+            $this->assertSame(3425, \App\Support\LocalMagpieAuthorization::discoverLocalPort($settings));
+            file_put_contents($settings, json_encode(['port' => 4567], JSON_THROW_ON_ERROR));
+            $this->assertSame(4567, \App\Support\LocalMagpieAuthorization::discoverLocalPort($settings));
+            symlink($settings, $link);
+            $this->assertSame(3425, \App\Support\LocalMagpieAuthorization::discoverLocalPort($link));
+            file_put_contents($settings, '{"port": 99999}');
+            $this->assertSame(3425, \App\Support\LocalMagpieAuthorization::discoverLocalPort($settings));
+        } finally {
+            @unlink($link);
+            @unlink($settings);
+            @rmdir($dir);
+        }
+    }
+
+    public function test_auto_vision_inference_non_chat_filtering_and_apply_all_respect_existing_direct_keys(): void
+    {
+        $multimodalTransport = new class implements OutboundTransport
+        {
+            public array $requests = [];
+
+            public function send(PendingRequest $request, string $method, ResolvedOutboundTarget $target,
+                array $data, int $maxBytes, bool $crossOrigin = false): Response
+            {
+                $path = parse_url($target->url, PHP_URL_PATH);
+                $query = (string) parse_url($target->url, PHP_URL_QUERY);
+                $full = $query !== '' ? $path.'?'.$query : $path;
+                $this->requests[] = [$method, $full];
+                $body = match ($full) {
+                    '/api/hello' => ['name' => 'magpie', 'version' => '0.1.5588'],
+                    '/v1/models' => ['data' => [
+                        ['id' => 'qwen-token-plan/auto', 'owned_by' => 'qwen-token-plan'],
+                        ['id' => 'qwen-token-plan/qwen3.7-plus', 'owned_by' => 'qwen-token-plan', 'modalities' => ['input' => ['text', 'image'], 'output' => ['text']]],
+                        ['id' => 'qwen-token-plan/qwen-image-3.0-pro', 'owned_by' => 'qwen-token-plan', 'output_modalities' => ['image']],
+                        ['id' => 'unknown-plain-model'],
+                    ]],
+                    '/v1/models?kind=image' => ['data' => [
+                        ['id' => 'qwen-token-plan/qwen-image-3.0-pro', 'kind' => 'image', 'owned_by' => 'qwen-token-plan'],
+                        ['id' => 'qwen-token-plan/wan2.7-image-pro', 'kind' => 'image', 'owned_by' => 'qwen-token-plan'],
+                    ]],
+                    default => throw new \LogicException('Unexpected request: '.$full),
+                };
+
+                return new Response(new PsrResponse(200, ['Content-Type' => 'application/json'], json_encode($body, JSON_THROW_ON_ERROR)));
+            }
+        };
+        $this->app->instance(OutboundTransport::class, $multimodalTransport);
+
+        // Pre-configure an active direct vision key; apply-all must preserve it by default while binding text + image.
+        $this->legacy('vision');
+
+        $applied = $this->postJson(self::API.'/apply-all', [
+            'target_alias' => 'magpie-loopback',
+            'model' => 'qwen-token-plan/auto',
+            'sync_slots' => ['vision', 'image'],
+        ])->assertOk();
+
+        $applied->assertJsonPath('applied', ['text', 'image']);
+        $applied->assertJsonPath('bindings.text.source_type', 'profile');
+        $applied->assertJsonPath('bindings.vision.source_type', 'legacy');
+        $applied->assertJsonPath('bindings.image.source_type', 'profile');
+
+        $textProfileId = (string) $applied->json('bindings.text.profile_id');
+        $imageProfileId = (string) $applied->json('bindings.image.profile_id');
+        $requestsBeforeGet = count($multimodalTransport->requests);
+
+        // Subsequent GET listing hydrates cached_catalogs with zero outbound network calls.
+        $listed = $this->getJson(self::API)->assertOk();
+        $this->assertCount($requestsBeforeGet, $multimodalTransport->requests);
+        $chatModels = $listed->json("cached_catalogs.{$textProfileId}.models");
+        $this->assertIsArray($chatModels);
+        $byId = collect($chatModels)->keyBy('id');
+        $this->assertFalse($byId->has('qwen-token-plan/qwen-image-3.0-pro'), 'Non-chat image model must be excluded from chat catalog.');
+        $this->assertTrue($byId->get('qwen-token-plan/auto')['image_input'], 'Provider auto group must infer vision from vision-capable sibling.');
+        $this->assertNull($byId->get('unknown-plain-model')['image_input'], 'Non-auto model without metadata must stay unconfirmed.');
+
+        $imageModels = $listed->json("cached_catalogs.{$imageProfileId}.models");
+        $this->assertSame('auto', $imageModels[0]['id']);
+        $this->assertSame('qwen-token-plan/qwen-image-3.0-pro', $imageModels[1]['id']);
+    }
+
+    public function test_third_party_slot_can_reuse_active_text_key_only_for_matching_provider_and_base_url(): void
+    {
+        $this->postJson('/api/v1/ai-keys', [
+            'slot' => 'text',
+            'provider' => 'dashscope',
+            'base_url' => 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+            'model' => 'qwen-plus',
+            'api_key' => 'sk-test-shared-text-key',
+        ])->assertCreated();
+
+        $reused = $this->postJson('/api/v1/ai-keys', [
+            'slot' => 'image',
+            'provider' => 'dashscope',
+            'base_url' => 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+            'model' => 'qwen-image-plus',
+            'api_key' => '',
+            'reuse_slot' => 'text',
+        ])->assertCreated();
+        $this->assertStringNotContainsString('sk-test-shared-text-key', $reused->getContent());
+        $this->assertSame('sk-test-shared-text-key', app(ModelConfiguration::class)->active('image', $this->tenant->id)->getDecryptedKey());
+
+        // Different endpoint must refuse to reuse text key.
+        $this->postJson('/api/v1/ai-keys', [
+            'slot' => 'vision',
+            'provider' => 'openai',
+            'base_url' => 'https://api.openai.com/v1',
+            'model' => 'gpt-4o-mini',
+            'api_key' => '',
+            'reuse_slot' => 'text',
+        ])->assertUnprocessable()->assertJsonValidationErrors('api_key');
+    }
+
     private function target(string $origin, string $authMode = 'gateway_key'): array
     {
         return ['origin' => $origin, 'tenant_ids' => [$this->tenant->id],

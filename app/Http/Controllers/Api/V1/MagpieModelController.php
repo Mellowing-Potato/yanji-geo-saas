@@ -124,6 +124,19 @@ final class MagpieModelController extends Controller
         });
     }
 
+    public function applyAll(Request $request): JsonResponse
+    {
+        return $this->respond(function () use ($request): JsonResponse {
+            $result = $this->sources->applyAll($request->all());
+            $this->auditSensitive('model_source.bulk_applied', $request->user(), [
+                'applied' => $result['applied'] ?? [],
+                'skipped' => array_keys($result['skipped'] ?? []),
+            ]);
+
+            return response()->json($result + ['local_connect_available' => PortableDesktopAccess::enabled()]);
+        });
+    }
+
     public function destroy(int $profile): JsonResponse
     {
         $deleted = $this->sources->delete($profile);

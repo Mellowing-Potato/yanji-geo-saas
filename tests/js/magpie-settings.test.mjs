@@ -38,7 +38,8 @@ function sectionFor(slot, desktop = false) {
     nodes['magpie-local-connect'] = new Element();
     nodes['magpie-local-connect'].disabled = true;
   }
-  const actions = Object.fromEntries(['save', 'directory', 'activate', 'toggle'].map(action => {
+  const actionNames = slot === 'text' ? ['save', 'directory', 'activate', 'apply-all', 'toggle'] : ['save', 'directory', 'activate', 'toggle'];
+  const actions = Object.fromEntries(actionNames.map(action => {
     const button = new Element();
     button.dataset.magpieAction = action;
     return [action, button];
@@ -408,4 +409,70 @@ await currentSettings;
 assert(delayedProfile.calls.every(call => !call.path.endsWith('/directory')), 'A late profile response must not start a catalog request for a previous workspace.');
 assert.equal(delayedProfile.text.fields.model.children.length, 1);
 
-console.log('Magpie settings: sources, safe credentials, dynamic capabilities, local one-click catalogs, draft preservation, shared guards, errors and stale replies passed.');
+// Cached catalog hydration + one-click save-and-activate + apply-all bulk activation
+const cachedDesktop = desktopFixture();
+await hydrate(cachedDesktop, {
+  targets: [local],
+  profiles: [{ ...localTextProfile, model: 'qwen-token-plan/auto' }],
+  bindings: { text: legacy, vision: legacy },
+  cached_catalogs: {
+    [String(localTextProfile.id)]: {
+      version: '0.1.5588',
+      models: [
+        { id: 'qwen-token-plan/auto', display_name: 'qwen-token-plan/auto', image_input: true },
+        { id: 'qwen-token-plan/qwen3.7-plus', display_name: 'qwen-token-plan/qwen3.7-plus', image_input: true },
+      ],
+    },
+  },
+  local_connect_available: true,
+});
+assert.equal(cachedDesktop.calls.length, 1, 'Cached catalog hydration must not trigger extra network calls.');
+assert.equal(cachedDesktop.text.fields.model.disabled, false, 'Cached catalog must immediately enable model selector.');
+assert.equal(cachedDesktop.text.fields.model.value, 'qwen-token-plan/auto');
+assert.equal(cachedDesktop.text.actions['apply-all'].hidden, false, 'Text slot with valid model must expose apply-all button.');
+
+// Selecting another model from cached catalog enables one-click save-and-activate via activate button.
+cachedDesktop.text.fields.model.value = 'qwen-token-plan/qwen3.7-plus';
+cachedDesktop.text.fields.model.trigger('change');
+assert.equal(cachedDesktop.text.actions.activate.hidden, false);
+assert.equal(cachedDesktop.text.actions.activate.disabled, false);
+assert.match(cachedDesktop.text.actions.activate.textContent, /保存并设为文本模型/);
+const oneClick = cachedDesktop.text.actions.activate.click();
+assert.equal(cachedDesktop.calls.at(-1).method, 'PATCH');
+assert.deepEqual(cachedDesktop.calls.at(-1).body, { target_alias: local.alias, revision: 1, model: 'qwen-token-plan/qwen3.7-plus' });
+cachedDesktop.reply(`/profiles/${localTextProfile.id}`, { ...localTextProfile, revision: 2, model: 'qwen-token-plan/qwen3.7-plus' }, 'PATCH');
+await tick();
+assert.equal(cachedDesktop.calls.at(-1).method, 'PUT');
+assert.equal(cachedDesktop.calls.at(-1).path, backend + '/bindings/text');
+cachedDesktop.reply('/bindings/text', { source_type: 'profile', profile_id: localTextProfile.id }, 'PUT');
+await oneClick;
+assert.match(cachedDesktop.text.nodes['active-model-source'].textContent, /当前使用 Magpie/);
+
+// Apply-all activates text + vision + image in one request.
+const bulkApplying = cachedDesktop.text.actions['apply-all'].click();
+assert.equal(cachedDesktop.calls.at(-1).path, backend + '/apply-all');
+assert.deepEqual(cachedDesktop.calls.at(-1).body, {
+  target_alias: local.alias,
+  model: 'qwen-token-plan/qwen3.7-plus',
+  sync_slots: ['vision', 'image'],
+});
+cachedDesktop.reply('/apply-all', {
+  targets: [local],
+  profiles: [
+    { ...localTextProfile, revision: 3, model: 'qwen-token-plan/qwen3.7-plus' },
+    { ...localTextProfile, id: 72, slot: 'vision', revision: 1, model: 'qwen-token-plan/qwen3.7-plus' },
+  ],
+  bindings: {
+    text: { source_type: 'profile', profile_id: localTextProfile.id },
+    vision: { source_type: 'profile', profile_id: 72 },
+  },
+  applied: ['text', 'vision', 'image'],
+  skipped: {},
+  message: '已启用 Magpie 作为文本、识图、生图模型。',
+  local_connect_available: true,
+}, 'POST');
+await bulkApplying;
+assert.match(cachedDesktop.vision.nodes['active-model-source'].textContent, /当前使用 Magpie/);
+assert.match(cachedDesktop.text.nodes['magpie-message'].textContent, /文本、识图、生图/);
+
+console.log('Magpie settings: sources, safe credentials, dynamic capabilities, local one-click catalogs, cached hydration, one-click activate, apply-all, draft preservation, shared guards, errors and stale replies passed.');

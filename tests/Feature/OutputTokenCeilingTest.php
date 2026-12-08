@@ -26,4 +26,22 @@ class OutputTokenCeilingTest extends TestCase
             $this->assertArrayNotHasKey('model_max_tokens', $preset);
         }
     }
+
+    public function test_direct_provider_400_on_max_tokens_or_temperature_retries_once_without_rejected_param(): void
+    {
+        $this->useWorkspaceModels();
+        Http::fake([
+            '*/chat/completions' => Http::sequence()
+                ->push(['error' => ['message' => 'max_tokens exceeds model limit (must be <= 8192)']], 400)
+                ->push(['choices' => [['message' => ['content' => 'unbounded-ok']]]], 200),
+        ]);
+
+        $result = app(AiProviderServiceImpl::class)->generate('test');
+        $this->assertTrue($result->success);
+        $this->assertSame('unbounded-ok', $result->content);
+        Http::assertSentCount(2);
+        $recorded = Http::recorded();
+        $this->assertArrayHasKey('max_tokens', $recorded[0][0]->data());
+        $this->assertArrayNotHasKey('max_tokens', $recorded[1][0]->data());
+    }
 }

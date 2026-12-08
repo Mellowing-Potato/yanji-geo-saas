@@ -734,7 +734,29 @@ body.geo-app .geo-account-panel[data-workspace-view="personal-settings"] h3 { fo
 }
 .materials-panel > .view-title { margin-bottom: 0; }
 .materials-panel #matMessage { margin-inline: var(--md-space-5); }
-#materialsPanel:has(> .mat-form-panel:not([hidden])) .view-title :is(#matAddButton, #matGenerateButton) { display: none; }
+#materialsPanel:has(> .mat-form-panel:not([hidden])) .view-title :is(#matAddButton, #matGenerateButton, #matImageGenerateButton) { display: none; }
+.mat-image-gen-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--md-space-2); }
+.mat-image-gen-preview { margin-top: var(--md-space-3); padding: var(--md-space-3); border: 1px solid var(--md-border-subtle); border-radius: var(--md-radius-md); background: var(--md-surface); }
+.mat-image-gen-figure { margin: 0; display: flex; flex-direction: column; gap: var(--md-space-2); align-items: flex-start; }
+.mat-image-gen-img { max-width: 100%; max-height: 360px; border-radius: var(--md-radius-sm); border: 1px solid var(--md-border-subtle); object-fit: contain; }
+
+/* Stage drawer recent reports, Markdown report formatting & collapsible skill optional inputs */
+.stage-results-block { margin-top: var(--md-space-4); padding-top: var(--md-space-3); border-top: 1px solid var(--md-border-subtle); display: flex; flex-direction: column; gap: var(--md-space-2); }
+.stage-results-heading { margin: 0; font: var(--md-type-subheading); color: var(--md-text-heading); }
+.stage-results-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--md-space-2); }
+.stage-result-item { display: flex; align-items: center; justify-content: space-between; gap: var(--md-space-3); padding: var(--md-space-2) var(--md-space-3); border: 1px solid var(--md-border-subtle); border-radius: var(--md-radius-sm); background: var(--md-surface); }
+.stage-result-meta { display: flex; flex-direction: column; gap: var(--md-space-hair); min-width: 0; }
+.stage-result-meta strong { font: var(--md-type-label); color: var(--md-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stage-result-meta span { font: var(--md-type-caption); }
+.report-markdown-doc { display: flex; flex-direction: column; gap: var(--md-space-3); line-height: var(--md-leading-body); color: var(--md-text); }
+.report-markdown-doc :is(h2, h3, h4) { margin: var(--md-space-3) 0 var(--md-space-1); font-weight: var(--md-weight-semibold); color: var(--md-text-heading); }
+.report-markdown-doc p { margin: 0; }
+.report-md-list { margin: 0; padding-left: var(--md-space-5); display: flex; flex-direction: column; gap: var(--md-space-1); }
+.report-md-quote { margin: 0; padding: var(--md-space-2) var(--md-space-3); border-left: 3px solid var(--md-border-strong); background: var(--md-bg-subtle); border-radius: var(--md-radius-xs); color: var(--md-text-secondary); }
+.skill-beginner-tip { margin: 0; padding: var(--md-space-2) var(--md-space-3); border-radius: var(--md-radius-sm); background: var(--md-bg-subtle); color: var(--md-text-secondary); font: var(--md-type-ui); }
+.skill-optional-details { border: 1px solid var(--md-border-subtle); border-radius: var(--md-radius-md); padding: var(--md-space-2) var(--md-space-3); background: var(--md-surface); }
+.skill-optional-summary { cursor: pointer; font: var(--md-type-label); color: var(--md-text-secondary); list-style: none; }
+.skill-optional-body { margin-top: var(--md-space-3); }
 
 /* EXEC-13 C / §6 裁定2：URL 导入的两张面板与记录内详情小节。 */
 .url-imports-panel.md-app {

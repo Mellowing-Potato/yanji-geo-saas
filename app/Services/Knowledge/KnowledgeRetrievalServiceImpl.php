@@ -48,8 +48,8 @@ class KnowledgeRetrievalServiceImpl implements KnowledgeRetrievalContract
             return [];
         }
 
-        $embeddingKey = app(\App\Services\AI\ModelConfiguration::class)->active('embedding', $tenantId);
-        if (! $embeddingKey) {
+        $embeddingIdentity = app(\App\Services\AI\ModelConfiguration::class)->activeEmbeddingIdentity($tenantId);
+        if ($embeddingIdentity === null) {
             if (KnowledgeDocument::where('tenant_id', $tenantId)->where('project_id', $projectId)->exists()) {
                 throw new \RuntimeException('未配置向量模型');
             }
@@ -171,8 +171,8 @@ class KnowledgeRetrievalServiceImpl implements KnowledgeRetrievalContract
         }
         $this->lastEmbeddingDim = count($queryVector);
         $embeddingIdentity = EmbeddingModelPolicy::identity(
-            $embedResult['provider'] ?? $savedReceipt['provider'] ?? $embeddingKey->provider,
-            $embedResult['model'] ?? $savedReceipt['model'] ?? $embeddingKey->metadata['model'],
+            $embedResult['provider'] ?? $savedReceipt['provider'] ?? $embeddingIdentity['provider'],
+            $embedResult['model'] ?? $savedReceipt['model'] ?? $embeddingIdentity['model'],
         );
 
         // 2. Find nearest neighbors strictly within the active generation and model identity

@@ -35,7 +35,7 @@
                                     <span class="onboarding-step-ix" aria-hidden="true">02</span>
                                     <div class="onboarding-step-body">
                                         <strong>建立第一个项目</strong>
-                                        <p>填项目名称、品牌与目标市场即可创建，官网与竞品可在项目设置里随时补全。</p>
+                                        <p>填项目名、品牌与一句话简介就能创建，关键词和竞品可在建好后由 AI 推荐。</p>
                                     </div>
                                 </li>
                                 <li class="onboarding-step" id="onboardingStepSkill" data-step-state="todo">
@@ -50,12 +50,12 @@
                         <div class="pj-lead pj-lead-fresh">
                             <p class="md-eyebrow md-eyebrow--lead">第 2 步</p>
                             <h2>建立你的第一个项目</h2>
-                            <p>先填核心信息即可创建，之后的诊断、内容和分发都会围绕这份档案展开。</p>
+                            <p>先填基础信息即可创建，之后的诊断、写作和监测都会自动带上这份项目档案。</p>
                         </div>
                         <div class="pj-lead pj-lead-new">
                             <p class="md-eyebrow md-eyebrow--lead">新建项目</p>
                             <h2>填一张项目档案</h2>
-                            <p>先填核心信息即可创建，其余诊断输入可稍后在项目设置里补充。</p>
+                            <p>先填基础信息即可创建；关键词、竞品与优化方向可在建好后去「项目设置」补充或让 AI 推荐。</p>
                         </div>
                         <div class="stage-rail pj-create-rail rail-ghost" id="pjCreateRail" aria-hidden="true" hidden>
                             <div class="stage-node"><i></i><b>研究</b></div>
@@ -67,47 +67,28 @@
                         </div>
                         <div class="rail-caption" id="pjCreateRailCaption" hidden>创建后，项目会沿这条工作流推进</div>
 <form class="pj-formbody" id="createProjectForm">
-                            <div class="md-legend pj-legend">核心信息<small>填完这几项就能创建项目并开始诊断。</small></div>
+                            <div class="md-legend pj-legend">基础信息<small>只需填写项目名称就能创建，其余信息随时可补。</small></div>
                             <div class="pj-field">
                                 <label class="md-field-label" for="createProject-name">项目名称 <span class="req">*</span></label>
-                                <div class="md-field"><input id="createProject-name" aria-describedby="createProject-name-help" class="md-input" name="name" required maxlength="255" placeholder="例如：2026 AI 搜索可见性增长"><div class="md-field-hint" id="createProject-name-help">用于在工作台里区分不同品牌或优化阶段。</div></div>
+                                <div class="md-field"><input id="createProject-name" aria-describedby="createProject-name-help" class="md-input" name="name" required maxlength="255" placeholder="例如：2026 Q2 品牌推广项目"><div class="md-field-hint" id="createProject-name-help">仅用于工作台里区分不同项目，随时可修改。</div></div>
                             </div>
                             <div class="pj-field">
-                                <label class="md-field-label" for="createProject-brand_name">品牌名称</label>
-                                <div class="md-field"><input id="createProject-brand_name" aria-describedby="createProject-brand_name-help" class="md-input" name="brand_name" maxlength="255" placeholder="例如：言及"><div class="md-field-hint" id="createProject-brand_name-help">希望在 AI 回答中被提及和推荐的品牌或产品名。</div></div>
+                                <label class="md-field-label" for="createProject-brand_name">品牌 / 产品名</label>
+                                <div class="md-field"><input id="createProject-brand_name" aria-describedby="createProject-brand_name-help" class="md-input" name="brand_name" maxlength="255" placeholder="例如：云杉协作"><div class="md-field-hint" id="createProject-brand_name-help">希望在 AI 回答中被提及和推荐的品牌或产品名称。</div></div>
                             </div>
                             <div class="pj-field">
-                                <label class="md-field-label" for="createProject-target_market">目标市场</label>
-                                <div class="md-field"><input id="createProject-target_market" aria-describedby="createProject-target_market-help" class="md-input" name="target_market" maxlength="255" placeholder="例如：国内 B2B SaaS 企业 / 华东制造业"><div class="md-field-hint" id="createProject-target_market-help">填写目标客户群、所在行业或主要服务地区。</div></div>
+                                <label class="md-field-label" for="createProject-brand_url">官网地址（选填）</label>
+                                <div class="md-field"><input id="createProject-brand_url" aria-describedby="createProject-brand_url-help" class="md-input" name="brand_url" type="url" maxlength="500" autocomplete="off" placeholder="https://example.com"><div class="md-field-hint" id="createProject-brand_url-help">填写公开可访问的官网链接后，可用于官网可抓取性体检和页面分析；暂时没有可留空。</div></div>
                             </div>
                             <div class="pj-field">
-                                <label class="md-field-label" for="createProject-product_description">产品说明</label>
-                                <div class="md-field"><textarea id="createProject-product_description" class="md-textarea" name="product_description" maxlength="2000" rows="2" placeholder="一句话说明产品解决什么问题、核心功能和服务对象"></textarea></div>
+                                <label class="md-field-label" for="createProject-target_market">目标客户 / 行业</label>
+                                <div class="md-field"><input id="createProject-target_market" aria-describedby="createProject-target_market-help" class="md-input" name="target_market" maxlength="255" placeholder="例如：国内 B2B 企业、科研人员、华东制造业"><div class="md-field-hint" id="createProject-target_market-help">填写主要服务的客户群体、所在行业或地区。</div></div>
                             </div>
-                            <details class="pj-more-fields" id="createProjectMoreFields">
-                                <summary class="pj-more-summary">
-                                    <span class="pj-more-title">更多诊断输入（选填 · 官网 / 关键词 / 竞品 / 目标）</span>
-                                    <span class="pj-more-hint">建好项目后也可在「项目设置」里补充或用 AI 推荐</span>
-                                </summary>
-                                <div class="pj-more-body">
-                                    <div class="pj-field">
-                                        <label class="md-field-label" for="createProject-brand_url">官网地址（可选）</label>
-                                        <div class="md-field"><input id="createProject-brand_url" aria-describedby="createProject-brand_url-help" class="md-input" name="brand_url" type="url" maxlength="500" autocomplete="off" placeholder="https://example.com"><div class="md-field-hint" id="createProject-brand_url-help">没有正式官网可留空，请勿填写测试地址。</div></div>
-                                    </div>
-                                    <div class="pj-field">
-                                        <label class="md-field-label" for="createProject-target_keywords">目标关键词</label>
-                                        <div class="md-field"><textarea id="createProject-target_keywords" aria-describedby="createProject-target_keywords-help" class="md-textarea" name="target_keywords" rows="3" placeholder="AI 搜索优化&#10;GEO 内容诊断"></textarea><div class="md-field-hint" id="createProject-target_keywords-help">每行填写一个目标问题或关键词。</div></div>
-                                    </div>
-                                    <div class="pj-field">
-                                        <label class="md-field-label" for="createProject-competitors">竞品</label>
-                                        <div class="md-field"><textarea id="createProject-competitors" aria-describedby="createProject-competitors-help" class="md-textarea" name="competitors" rows="3" placeholder="竞品品牌名或官网地址"></textarea><div class="md-field-hint" id="createProject-competitors-help">每行填写一个主要竞品，便于做对比诊断。</div></div>
-                                    </div>
-                                    <div class="pj-field">
-                                        <label class="md-field-label" for="createProject-goals">目标</label>
-                                        <div class="md-field"><textarea id="createProject-goals" class="md-textarea" name="goals" maxlength="2000" rows="2" placeholder="例如：提升核心场景问答里的品牌提及率与引用准确率"></textarea></div>
-                                    </div>
-                                </div>
-                            </details>
+                            <div class="pj-field">
+                                <label class="md-field-label" for="createProject-product_description">产品介绍</label>
+                                <div class="md-field"><textarea id="createProject-product_description" aria-describedby="createProject-product_description-help" class="md-textarea" name="product_description" maxlength="2000" rows="2" placeholder="一句话说明产品解决什么问题、核心功能和服务对象"></textarea><div class="md-field-hint" id="createProject-product_description-help">会作为固定背景自动带入后续 AI 诊断和内容生成。</div></div>
+                            </div>
+                            <p class="md-note pj-create-later-note" id="createProjectLaterNote">关键词、竞品与优化方向不用现在手填——建好项目后，可在「项目设置」里补充，或直接让 AI 一键推荐。</p>
                             <div class="md-formfoot pj-formfoot">
                                 <button class="md-btn md-btn--primary" type="submit">创建项目</button>
                                 <button class="md-btn md-btn--secondary" id="cancelCreateProjectButton" type="button">取消</button>
@@ -724,39 +705,39 @@
                             <dl class="dossier" id="pjDossier"></dl>
                             <div class="settings-wrap" id="settingsWrap" hidden>
 <form class="pj-formbody settings-form" id="settingsForm">
-                                    <div class="md-legend pj-legend">项目与品牌</div>
+                                    <div class="md-legend pj-legend">基础档案</div>
                                     <div class="pj-field">
                                         <label class="md-field-label" for="settingsProject-name">项目名称 <span class="req">*</span></label>
                                         <div class="md-field"><input id="settingsProject-name" class="md-input" name="name" required maxlength="255" placeholder="请输入项目名称"></div>
                                     </div>
                                     <div class="pj-field">
-                                        <label class="md-field-label" for="settingsProject-brand_name">品牌名称</label>
-                                        <div class="md-field"><input id="settingsProject-brand_name" class="md-input" name="brand_name" maxlength="255" placeholder="请输入要分析的品牌名称"></div>
+                                        <label class="md-field-label" for="settingsProject-brand_name">品牌 / 产品名</label>
+                                        <div class="md-field"><input id="settingsProject-brand_name" class="md-input" name="brand_name" maxlength="255" placeholder="希望在 AI 回答中被提及和推荐的品牌或产品名称"></div>
                                     </div>
                                     <div class="pj-field">
-                                        <label class="md-field-label" for="settingsProject-brand_url">官网地址（可选）</label>
-                                        <div class="md-field"><input id="settingsProject-brand_url" class="md-input" name="brand_url" type="url" maxlength="500" autocomplete="off" placeholder="没有官网可留空；补真实官网后可重新分析"></div>
+                                        <label class="md-field-label" for="settingsProject-brand_url">官网地址（选填）</label>
+                                        <div class="md-field"><input id="settingsProject-brand_url" aria-describedby="settingsProject-brand_url-help" class="md-input" name="brand_url" type="url" maxlength="500" autocomplete="off" placeholder="https://example.com"><div class="md-field-hint" id="settingsProject-brand_url-help">填写公开可访问的官网链接，用于官网技术体检与页面分析；暂时没有可留空。</div></div>
                                     </div>
                                     <div class="pj-field">
-                                        <label class="md-field-label" for="settingsProject-target_market">目标市场</label>
-                                        <div class="md-field"><input id="settingsProject-target_market" class="md-input" name="target_market" maxlength="255" placeholder="请输入目标客户、行业或地区"></div>
-                                    </div>
-                                    <div class="md-legend pj-legend">给 AI 诊断的输入</div>
-                                    <div class="pj-field">
-                                        <label class="md-field-label" for="settingsProject-product_description">产品说明</label>
-                                        <div class="md-field"><textarea id="settingsProject-product_description" class="md-textarea" name="product_description" maxlength="2000" rows="3" placeholder="请说明产品解决的问题、核心功能和服务对象"></textarea></div>
+                                        <label class="md-field-label" for="settingsProject-target_market">目标客户 / 行业</label>
+                                        <div class="md-field"><input id="settingsProject-target_market" class="md-input" name="target_market" maxlength="255" placeholder="例如：国内 B2B 企业、科研人员、华东制造业"></div>
                                     </div>
                                     <div class="pj-field">
-                                        <label class="md-field-label" for="settingsProject-target_keywords">目标关键词</label>
-                                        <div class="md-field"><textarea id="settingsProject-target_keywords" class="md-textarea" name="target_keywords" rows="3" placeholder="每行一个目标关键词"></textarea></div>
+                                        <label class="md-field-label" for="settingsProject-product_description">产品介绍</label>
+                                        <div class="md-field"><textarea id="settingsProject-product_description" aria-describedby="settingsProject-product_description-help" class="md-textarea" name="product_description" maxlength="2000" rows="3" placeholder="一句话说明产品解决什么问题、核心功能和服务对象"></textarea><div class="md-field-hint" id="settingsProject-product_description-help">会作为固定背景自动带入后续 AI 诊断和内容生成。</div></div>
+                                    </div>
+                                    <div class="md-legend pj-legend">AI 分析与内容参考（选填）</div>
+                                    <div class="pj-field">
+                                        <label class="md-field-label" for="settingsProject-target_keywords">客户常搜的词或问题</label>
+                                        <div class="md-field"><textarea id="settingsProject-target_keywords" aria-describedby="settingsProject-target_keywords-help" class="md-textarea" name="target_keywords" rows="3" placeholder="每行一条，填写客户搜索或问 AI 时常用的词或问题"></textarea><div class="md-field-hint" id="settingsProject-target_keywords-help">用于意图挖掘、内容选题与发布标签同步，也可直接用下方「AI 推荐关键词」生成。</div></div>
                                     </div>
                                     <div class="pj-field">
-                                        <label class="md-field-label" for="settingsProject-competitors">竞品</label>
-                                        <div class="md-field"><textarea id="settingsProject-competitors" class="md-textarea" name="competitors" rows="3" placeholder="每行一个竞品名称或网址"></textarea></div>
+                                        <label class="md-field-label" for="settingsProject-competitors">主要竞品</label>
+                                        <div class="md-field"><textarea id="settingsProject-competitors" aria-describedby="settingsProject-competitors-help" class="md-textarea" name="competitors" rows="3" placeholder="每行一个同行品牌名"></textarea><div class="md-field-hint" id="settingsProject-competitors-help">用于综合诊断和回答声量对比，也可直接用下方「AI 推荐竞品」生成。</div></div>
                                     </div>
                                     <div class="pj-field">
-                                        <label class="md-field-label" for="settingsProject-goals">目标</label>
-                                        <div class="md-field"><textarea id="settingsProject-goals" class="md-textarea" name="goals" maxlength="2000" rows="2" placeholder="请描述希望通过内容优化改善的业务目标"></textarea></div>
+                                        <label class="md-field-label" for="settingsProject-goals">重点优化方向</label>
+                                        <div class="md-field"><textarea id="settingsProject-goals" aria-describedby="settingsProject-goals-help" class="md-textarea" name="goals" maxlength="2000" rows="2" placeholder="例如：希望用户在 AI 询问选型推荐时更常提到我们的核心功能"></textarea><div class="md-field-hint" id="settingsProject-goals-help">选填；留空时系统会自动使用默认的品牌可见度与引用率目标。</div></div>
                                     </div>
                                     <div class="md-formfoot pj-formfoot">
                                         <button class="md-btn md-btn--primary md-btn--sm" type="submit">保存设置</button>

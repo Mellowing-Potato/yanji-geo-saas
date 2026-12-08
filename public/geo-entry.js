@@ -2227,7 +2227,7 @@
       }
       if (!parsed) return `<h4>正文</h4>${brokenBodyNotice(candidate)}`;
     }
-    return text ? `<h4>正文</h4><pre class="execution-output">${escapeHtml(text)}</pre>` : `<p class="muted">暂时没有正文。</p>`;
+    return text ? `<h4>正文</h4>${typeof globalThis.GEO?.renderMarkdownReportHtml === "function" ? globalThis.GEO.renderMarkdownReportHtml(text) : `<pre class="execution-output">${escapeHtml(text)}</pre>`}` : `<p class="muted">暂时没有正文。</p>`;
   }
 
   // 生成被截断（写到一半停了）和纯格式错误要分开说：截断时"再生成一次"多半还是截断，
@@ -3722,12 +3722,14 @@
 
   function renderAiKeys(resetSlot = null) {
     if (!elements.aikeyList) return;
+    const activeTextKey = state.aiKeys.find((row) => row.slot === "text" && row.is_active);
     elements.aikeyList.querySelectorAll("[data-model-slot]").forEach((form) => {
       // A saved slot must not erase Keys or connection proofs being edited elsewhere.
       if (typeof resetSlot === "string" && form.dataset.modelSlot !== resetSlot) return;
       const key = state.aiKeys.find((row) => row.slot === form.dataset.modelSlot);
       form.reset();
       delete form.dataset.verificationToken;
+      delete form.dataset.reuseSlot;
       if (key) form.elements.provider.value = key.provider;
       const preset = state.aiPresets[form.elements.provider.value] || {};
       form.elements.base_url.value = key?.base_url || preset.base_url || "";
@@ -3742,13 +3744,19 @@
         button.dataset.keyId = key?.id || "";
         if (button.dataset.aikeyAction === "toggle") button.textContent = key?.is_active ? "停用" : "启用";
       });
+      const reuseBtn = form.querySelector("[data-reuse-text-key]");
+      if (reuseBtn) {
+        const canReuse = Boolean(activeTextKey && form.dataset.modelSlot !== "text"
+          && [...form.elements.provider.options].some((opt) => opt.value === activeTextKey.provider));
+        reuseBtn.hidden = !canReuse;
+      }
     });
     globalThis.GEO?.syncModelConfigUi?.();
   }
 
   function modelConfigurationPayload(form) {
     const data = new FormData(form);
-    return {
+    const payload = {
       slot: form.dataset.modelSlot,
       label: String(data.get("label") || "").trim(),
       provider: String(data.get("provider") || ""),
@@ -3758,6 +3766,10 @@
       json_mode: data.get("json_mode") === "on",
       verification_token: form.dataset.verificationToken || null,
     };
+    if (!payload.api_key && form.dataset.reuseSlot === "text") {
+      payload.reuse_slot = "text";
+    }
+    return payload;
   }
 
   async function createAiKey(event) {
@@ -4470,14 +4482,28 @@
     showState("connectingState");
     try {
       await workspaceModulesReady;
-      const response = await fetch(config.sessionLoginEndpoint || "/api/v1/auth/session-login", {
+      let response = await fetch(config.sessionLoginEndpoint || "/api/v1/auth/session-login", {
         method: "POST",
         credentials: "include",
         signal: AbortSignal.timeout(15000),
         headers: { Accept: "application/json" },
       });
 
-      if (response.status === 401 || response.status === 419) {
+      if ((response.status === 401 || response.status === 419) && config.desktopMode === true) {
+        // 本机便携单人模式：停留在 #connectingState 直接通过回环同源 local-start 建会话，
+        // 避免首访无 Cookie 时闪现 /login -> /local-start 页面后再跳回首页。
+        response = await fetch(config.localStartEndpoint || "/api/v1/auth/local-start", {
+          method: "POST",
+          credentials: "same-origin",
+          cache: "no-store",
+          referrerPolicy: "no-referrer",
+          signal: AbortSignal.timeout(15000),
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: "{}",
+        });
+      }
+
+      if (response.status === 401 || response.status === 419 || (config.desktopMode === true && response.status === 403)) {
         // An anonymous visit is normal, including returning from the login page
         // without signing in. The account page waits for user input, so this
         // redirect cannot create an automatic redirect loop on its own.
@@ -4817,12 +4843,24 @@
     form.querySelector("[data-test-model]").addEventListener("click", () => submitModelConfiguration(form, true));
     form.addEventListener("input", () => { delete form.dataset.verificationToken; });
     form.elements.provider.addEventListener("change", () => {
+      delete form.dataset.reuseSlot;
       const preset = state.aiPresets[form.elements.provider.value] || {};
       form.elements.base_url.value = preset.base_url || "";
       form.elements.api_key.value = "";
       form.elements.model.value = "";
       form.elements.json_mode.checked = !!preset.json_mode;
       form.querySelector("[data-custom-json]").hidden = form.elements.provider.value !== "custom";
+    });
+    form.querySelector("[data-reuse-text-key]")?.addEventListener("click", () => {
+      const textKey = state.aiKeys.find((row) => row.slot === "text" && row.is_active);
+      if (!textKey) return;
+      form.elements.provider.value = textKey.provider;
+      form.elements.base_url.value = textKey.base_url || "";
+      form.elements.api_key.value = "";
+      form.elements.json_mode.checked = Boolean(textKey.json_mode);
+      form.querySelector("[data-custom-json]").hidden = form.elements.provider.value !== "custom";
+      form.dataset.reuseSlot = "text";
+      setMessage(form.querySelector("[data-model-message]"), `已填入文本模型的供应商与地址（${textKey.key_preview}），填写目标模型名后即可直接保存或测试。`, "success");
     });
     form.querySelectorAll("[data-aikey-action]").forEach((button) => {
       button.addEventListener("click", () => handleAiKeyAction(button.dataset.aikeyAction, Number(button.dataset.keyId)));
@@ -5029,6 +5067,9 @@
     },
     viewExtrasFor(view) {
       return (this.extraLoaders[view] || []).slice();
+    },
+    renderMarkdownReportHtml(text) {
+      return `<pre class="execution-output">${escapeHtml(text)}</pre>`;
     },
   };
   window.GEO = GEO;

@@ -15,4 +15,51 @@ store.set('geo_auth_redirect_at',String(Date.now()));redirected='';await bootstr
 status=200;await bootstrap();assert.equal(visible,'workspaceState');assert(!store.has('geo_auth_redirect_at'));
 status=503;redirected='';await bootstrap();assert.equal(visible,'errorState');assert.equal(redirected,'');
 store.clear();status=419;await bootstrap();assert(redirected);
-console.log('Anonymous redirect, deep-link return, repeat entry and stale guard recovery, connected session and service error checks passed.');
+
+// Desktop portable mode: fresh browser (401 on session-login) exchanges loopback
+// session directly in-place on #connectingState without flashing /login -> /local-start.
+{
+  const fetchCalls = [];
+  let desktopRedirected = '';
+  let desktopVisible = '';
+  let desktopResponses = [
+    { status: 401, ok: false, json: async () => ({}) },
+    { status: 200, ok: true, json: async () => ({ token: 'loopback-ok', user: { id: 1 }, tenant: { id: 1 } }) },
+  ];
+  const desktopDeps = {
+    ...deps,
+    window: { location: { href: 'http://127.0.0.1:8001/', replace: url => { desktopRedirected = url; } } },
+    config: { desktopMode: true, accountLoginUrl: 'http://127.0.0.1:8001/login' },
+    fetch: async (url, opts) => {
+      fetchCalls.push({ url, opts });
+      return desktopResponses.shift();
+    },
+    showState: s => { desktopVisible = s; },
+  };
+  const desktopBootstrap = new Function(
+    ...Object.keys(desktopDeps),
+    'let bootstrapPending=false, projectsReady=false;' + extract('accountLoginUrl') + extract('bootstrap') + ';return bootstrap;',
+  )(...Object.values(desktopDeps));
+
+  await desktopBootstrap();
+  assert.equal(desktopRedirected, '', 'Desktop mode must enter workspace in-place without flashing /login -> /local-start');
+  assert.equal(desktopVisible, 'workspaceState');
+  assert.equal(fetchCalls.length, 2);
+  assert.equal(fetchCalls[0].url, '/api/v1/auth/session-login');
+  assert.equal(fetchCalls[1].url, '/api/v1/auth/local-start');
+  assert.equal(fetchCalls[1].opts.body, '{}');
+  assert.equal(fetchCalls[1].opts.headers['Content-Type'], 'application/json');
+
+  // If loopback exchange is rejected (e.g. 403 proxy_detected), fall back to /login -> /local-start help page.
+  fetchCalls.length = 0;
+  desktopRedirected = '';
+  desktopVisible = '';
+  desktopResponses = [
+    { status: 401, ok: false, json: async () => ({}) },
+    { status: 403, ok: false, json: async () => ({ error_code: 'proxy_detected' }) },
+  ];
+  await desktopBootstrap();
+  assert.match(desktopRedirected, /\/login\?redirect_to=/, 'Desktop mode 403 proxy_detected must fall back to /login -> /local-start help screen');
+}
+
+console.log('Anonymous redirect, deep-link return, repeat entry and stale guard recovery, connected session, desktop in-place local-start and service error checks passed.');

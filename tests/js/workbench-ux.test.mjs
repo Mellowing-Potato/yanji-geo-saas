@@ -1,0 +1,223 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+
+const welcomeBlade = readFileSync(new URL('../../resources/views/welcome.blade.php', import.meta.url), 'utf8');
+const uxScript = readFileSync(new URL('../../public/geo-workbench-ux.js', import.meta.url), 'utf8');
+const skillsScript = readFileSync(new URL('../../public/geo-entry-skills.js', import.meta.url), 'utf8');
+
+function escapeHtml(val) {
+  return String(val ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+class FakeNode {
+  constructor(tag = 'div', id = '') {
+    this.tagName = tag.toUpperCase();
+    this.id = id;
+    this.className = '';
+    this.textContent = '';
+    this.placeholder = '';
+    this.value = '';
+    this.open = false;
+    this.type = '';
+    this.dataset = {};
+    this.children = [];
+    this.parentNode = null;
+    this.listeners = new Map();
+    this.classList = {
+      contains: (cls) => this.className.split(/\s+/).includes(cls),
+    };
+  }
+  get firstChild() { return this.children[0] || null; }
+  appendChild(child) {
+    if (child.parentNode) {
+      const idx = child.parentNode.children.indexOf(child);
+      if (idx >= 0) child.parentNode.children.splice(idx, 1);
+    }
+    child.parentNode = this;
+    this.children.push(child);
+    return child;
+  }
+  append(...nodes) { for (const n of nodes) this.appendChild(n); }
+  prepend(node) {
+    node.parentNode = this;
+    this.children.unshift(node);
+  }
+  insertBefore(node, ref) {
+    node.parentNode = this;
+    const idx = this.children.indexOf(ref);
+    if (idx < 0) this.children.push(node);
+    else this.children.splice(idx, 0, node);
+  }
+  remove() {
+    if (!this.parentNode) return;
+    const idx = this.parentNode.children.indexOf(this);
+    if (idx >= 0) this.parentNode.children.splice(idx, 1);
+    this.parentNode = null;
+  }
+  addEventListener(type, fn) { this.listeners.set(type, fn); }
+  querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+  querySelectorAll(sel) {
+    const out = [];
+    const walk = (node) => {
+      for (const ch of node.children) {
+        if (matches(ch, sel)) out.push(ch);
+        walk(ch);
+      }
+    };
+    walk(this);
+    return out;
+  }
+}
+
+function matches(node, sel) {
+  for (const part of sel.split(',').map((s) => s.trim())) {
+    if (part.startsWith('#') && node.id === part.slice(1)) return true;
+    if (part.startsWith('.') && node.classList.contains(part.slice(1))) return true;
+    if (part === '[required]' && node.required) return true;
+    if (part === '[name="seed_keywords"]' && node.name === 'seed_keywords') return true;
+    if (part.toUpperCase() === node.tagName) return true;
+    if (part === '.stage-times dd' && node.tagName === 'DD') return true;
+    if (part === '.stage-times dt' && node.tagName === 'DT') return true;
+  }
+  return false;
+}
+
+function createHarness() {
+  const drawerBody = new FakeNode('div', 'projectStageDrawerBody');
+  const times = new FakeNode('dl');
+  times.className = 'stage-times';
+  const dt1 = Object.assign(new FakeNode('dt'), { textContent: '开始时间' });
+  const dd1 = Object.assign(new FakeNode('dd'), { textContent: '2026/12/07 14:41:57' });
+  const dt2 = Object.assign(new FakeNode('dt'), { textContent: '完成时间' });
+  const dd2 = Object.assign(new FakeNode('dd'), { textContent: '尚无记录' });
+  times.append(dt1, dd1, dt2, dd2);
+  drawerBody.appendChild(times);
+
+  const form = new FakeNode('form', 'skillBriefForm');
+  const reqLabel = new FakeNode('label');
+  reqLabel.textContent = '业务领域（必填）';
+  const reqInput = Object.assign(new FakeNode('input'), { required: true, value: '医学科研工具' });
+  reqLabel.appendChild(reqInput);
+
+  const seedLabel = new FakeNode('label');
+  seedLabel.textContent = '种子关键词（可选）';
+  const seedInput = Object.assign(new FakeNode('textarea'), { name: 'seed_keywords', placeholder: '每行一个关键词' });
+  seedLabel.appendChild(seedInput);
+
+  const queryLabel = new FakeNode('label');
+  queryLabel.textContent = '补充说明（可选）';
+  const queryInput = Object.assign(new FakeNode('textarea', 'skillBriefQuery'), { placeholder: '补充背景、偏好或执行要求' });
+  queryLabel.appendChild(queryInput);
+
+  const actions = new FakeNode('div');
+  actions.className = 'form-actions';
+  form.append(reqLabel, seedLabel, queryLabel, actions);
+
+  const nodes = {
+    projectStageDrawerBody: drawerBody,
+    skillBriefForm: form,
+    skillBriefQuery: queryInput,
+  };
+  const GEO = {
+    state: { selectedProject: { id: 1 } },
+    escapeHtml,
+    async api() { return []; },
+  };
+  const document = {
+    getElementById: (id) => nodes[id] || null,
+    createElement: (tag) => new FakeNode(tag),
+  };
+  vm.runInNewContext(uxScript, { window: { GEO }, document, Date, Array, Number, String });
+  return { GEO, drawerBody, form, dt2, dd2, seedInput, queryInput };
+}
+
+test('welcome.blade.php loads versioned geo-workbench-ux.js', () => {
+  assert.match(welcomeBlade, /\/geo-workbench-ux\.js\?v=\{\{\s*\\App\\Support\\PublicAssetVersion::for\('geo-workbench-ux\.js'\)\s*\}\}/);
+});
+
+test('renderMarkdownReportHtml renders GFM tables, headings, lists and blocks XSS', () => {
+  const { GEO } = createHarness();
+  const md = [
+    '# 意图挖掘报告',
+    '',
+    '| 关键词 | 意图 | 备注 |',
+    '| --- | --- | --- |',
+    '| **医学AI** | 选型 | <script>alert(1)</script> |',
+    '',
+    '- 要点一',
+    '- 要点二',
+  ].join('\n');
+  const html = GEO.renderMarkdownReportHtml(md);
+  assert.match(html, /<h2 class="report-md-h1">意图挖掘报告<\/h2>/);
+  assert.match(html, /<table class="report-table"><thead><tr><th>关键词<\/th><th>意图<\/th><th>备注<\/th><\/tr><\/thead>/);
+  assert.match(html, /<td><strong>医学AI<\/strong><\/td>/);
+  assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+  assert.doesNotMatch(html, /<script>/);
+  assert.match(html, /<ul class="report-md-list"><li>要点一<\/li><li>要点二<\/li><\/ul>/);
+});
+
+test('stage drawer renders completed stage reports and replaces empty completed_at with latest output time', () => {
+  const { GEO, drawerBody, dt2, dd2 } = createHarness();
+  GEO.enhanceStageDrawerWithResults(0, [{
+    stage_index: 0,
+    completed_at: null,
+    latest_execution_at: '2026-12-07T06:43:18.000Z',
+    recent_results: [{
+      execution_id: 2,
+      skill_id: 'yao-geo-intent-miner',
+      skill_name: '意图挖掘',
+      article_id: 1,
+      title: '品牌 AI 搜索意图挖掘分析',
+      completed_at: '2026-12-07T06:43:18.000Z',
+    }],
+  }]);
+
+  assert.equal(dt2.textContent, '最近产出时间');
+  assert.notEqual(dd2.textContent, '尚无记录');
+  const btn = drawerBody.querySelector('button');
+  assert.ok(btn, 'Stage drawer must render a button to open the completed report.');
+  assert.equal(btn.dataset.stageOpenResult, '1');
+});
+
+test('enhanceSkillBriefForm adds reassurance tip, improves placeholders, and collapses empty optional inputs', () => {
+  const { form, seedInput, queryInput } = createHarness();
+  const tip = form.querySelector('.skill-beginner-tip');
+  assert.ok(tip);
+  assert.match(tip.textContent, /选填项全部留空即可直接点/);
+  assert.notEqual(seedInput.placeholder, '每行一个关键词');
+  assert.notEqual(queryInput.placeholder, '补充背景、偏好或执行要求');
+  const details = form.querySelector('.skill-optional-details');
+  assert.ok(details, 'Optional inputs must be wrapped in collapsible details.');
+  assert.equal(details.open, false, 'Empty optional inputs start collapsed.');
+});
+
+test('running skill with prepared checkpoint shows normal progress instead of alarming pending-verification warning', () => {
+  const fnMatch = skillsScript.match(/function skillExecutionBillingLine\(execution\)\s*\{[\s\S]*?\n  \}/);
+  assert.ok(fnMatch);
+  const billingLine = new Function(
+    'escapeHtml', 'formatNumber', 'isExecutionInFlight',
+    `${fnMatch[0]}; return skillExecutionBillingLine;`,
+  )(escapeHtml, (n) => String(n || 0), (s) => ['pending', 'running'].includes(String(s || '').toLowerCase()));
+
+  const runningText = billingLine({
+    status: 'running',
+    token_usage: 0,
+    billing: { model_call_count: 0, recovery_stage: 'model_attempt_prepared' },
+  });
+  assert.match(runningText, /模型正在思考并生成结果/);
+  assert.doesNotMatch(runningText, /原模型请求待核验/);
+
+  const unknownText = billingLine({
+    status: 'failed',
+    token_usage: 0,
+    billing: { model_call_count: 1, recovery_stage: 'model_attempt_unknown' },
+  });
+  assert.match(unknownText, /原模型请求待核验/);
+});

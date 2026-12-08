@@ -115,7 +115,7 @@ final class OpenAiResponsesVisibilityAdapter implements VisibilityProviderAdapte
                     'include' => ['web_search_call.action.sources'],
                     'stream' => true,
                     'store' => true,
-                    'max_output_tokens' => $maxOutputTokens ?? (int) config('geo.visibility.max_output_tokens', 8192),
+                    'max_output_tokens' => $maxOutputTokens ?? (int) config('geo.visibility.max_output_tokens', 32768),
                 ],
                 $this->config->maxBytes(),
             );

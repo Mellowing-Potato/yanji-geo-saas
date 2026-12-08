@@ -8,6 +8,7 @@ use App\Models\ImageLibrary;
 use App\Models\KeywordLibrary;
 use App\Models\Project;
 use App\Models\TitleLibrary;
+use App\Services\AI\ImageGenerationService;
 use App\Services\Billing\AssistUsageRecorder;
 use App\Services\Api\IdempotencyService;
 use App\Services\Content\MaterialLibraryService;
@@ -19,6 +20,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 /**
  * 素材库控制器（阶段 1.1）
@@ -55,7 +58,7 @@ class MaterialController extends Controller
             'title' => 'nullable|string|max:255',
             'alt' => 'nullable|string|max:255',
             'source' => 'nullable|string|max:120',
-            'storage' => 'nullable|string|max:60',
+            'storage' => 'nullable|string|max:255',
         ],
         'author' => [
             'name' => 'required|string|max:255',
@@ -270,9 +273,87 @@ class MaterialController extends Controller
     public function destroyImage(ImageLibrary $image): JsonResponse
     {
         $this->ensureOwns($image);
+        $localPath = $this->localGeneratedImagePath($image);
         $this->materials->delete('image', $image->id);
+        if ($localPath !== null) {
+            Storage::disk('local')->delete($localPath);
+        }
 
         return response()->json(['message' => '图片素材已删除。']);
+    }
+
+    public function generateImage(Request $request, ImageGenerationService $generator): JsonResponse
+    {
+        $validated = $request->validate([
+            'prompt' => 'required|string|min:2|max:2000',
+            'size' => 'nullable|string|in:'.implode(',', ImageGenerationService::ALLOWED_SIZES),
+            'title' => 'nullable|string|max:255',
+            'alt' => 'nullable|string|max:255',
+            'article_id' => 'nullable|integer|min:1',
+            'project_id' => 'nullable|integer|min:1',
+        ]);
+
+        $result = $generator->generate(
+            (int) TenantContext::id(),
+            (int) $request->user()->id,
+            $validated,
+        );
+
+        if (! ($result['success'] ?? false)) {
+            return response()->json([
+                'message' => $result['message'] ?? '生图失败，请稍后重试。',
+                'code' => $result['code'] ?? 'image_generation_failed',
+                'status' => $result['status'] ?? 'failed',
+            ], (int) ($result['http_status'] ?? 422));
+        }
+
+        /** @var ImageLibrary $image */
+        $image = $result['image'];
+
+        return response()->json([
+            'object' => 'image',
+            'data' => $image->toArray(),
+            'provider' => $result['provider'],
+            'model' => $result['model'],
+            'revised_prompt' => $result['revised_prompt'],
+            'attached_article_id' => $result['attached_article_id'],
+            'message' => 'AI 配图已生成并保存到图片库。',
+        ], 201);
+    }
+
+    public function serveImageFile(ImageLibrary $image): HttpResponse
+    {
+        $this->ensureOwns($image);
+        $localPath = $this->localGeneratedImagePath($image);
+        if ($localPath === null || ! Storage::disk('local')->exists($localPath)) {
+            abort(404);
+        }
+        $bytes = Storage::disk('local')->get($localPath);
+        $mime = (new \finfo(FILEINFO_MIME_TYPE))->buffer($bytes);
+        if (! is_string($mime) || ! in_array($mime, ['image/png', 'image/jpeg', 'image/webp'], true)) {
+            abort(404);
+        }
+
+        return response($bytes, 200, [
+            'Content-Type' => $mime,
+            'Cache-Control' => 'private, max-age=3600',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    private function localGeneratedImagePath(ImageLibrary $image): ?string
+    {
+        $storage = (string) ($image->storage ?? '');
+        $prefix = 'local:generated-images/tenant-'.(int) $image->tenant_id.'/';
+        if (! str_starts_with($storage, $prefix)) {
+            return null;
+        }
+        $relative = substr($storage, strlen('local:'));
+        if ($relative === '' || str_contains($relative, '..') || str_contains($relative, '\\')) {
+            return null;
+        }
+
+        return $relative;
     }
 
     // ─── 作者库 ───

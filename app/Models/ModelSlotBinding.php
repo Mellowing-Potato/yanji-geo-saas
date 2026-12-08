@@ -9,7 +9,7 @@ final class ModelSlotBinding extends Model
 {
     use BelongsToTenant;
 
-    public const SLOTS = ['text', 'vision'];
+    public const SLOTS = ['text', 'vision', 'embedding', 'image'];
 
     protected $fillable = ['tenant_id', 'slot', 'source_type', 'profile_id'];
 }

@@ -376,15 +376,15 @@
     const data = GEO.resultReportData?.(article);
     const questions = Array.isArray(data?.question_bank) ? data.question_bank : [];
     const choose = questions.length ? `<label>选择要回答的问题 <select data-report-question-select><option value="">请先选问题</option>${questions.map(row => `<option value="${escapeHtml(row.question_id || "")}">${escapeHtml(`${row.question_id || ""} · ${row.question || ""}`)}</option>`).join("")}</select></label>`
-      : '<p class="hint">这份旧报告没有可解析的问题清单，请在写作表单中明确填写主题。</p>';
+      : '<p class="hint">可直接从上方报告里挑一个高价值客户问题，点击下方按钮生成一篇能被 AI 搜索引用的品牌文章。</p>';
     return `<div class="report-continuation">
-      <p>用这份报告准备内容，或回看当前项目已生成的文章。</p>
+      <p>下一步推荐：把报告里的高意向问题转成可发布的 GEO 内容</p>
       ${choose}
       <div class="work-resume-links">
         <button class="button secondary small" type="button" data-report-write="${Number(article.id)}" data-writing-skill="yao-geo-explainer-builder">生成解释型文章</button>
         <button class="format-link" type="button" data-report-write="${Number(article.id)}">选择其他内容类型</button>
         <button class="format-link" type="button" data-open-existing-articles>查看已有文章</button>
-      </div><p class="hint">报告是选题参考；平台尚未采样时，监测计划不能当作观测结果。确认问题与事实来源后再执行。</p>
+      </div><p class="hint">提示：报告用于选题规划，写文章前请核对产品参数与官方事实来源。</p>
     </div>`;
   }
 
@@ -1529,7 +1529,10 @@
     if (!usage || typeof usage !== "object") return "";
     const calls = Math.max(0, Number(usage.model_call_count) || 0);
     const stage = String(usage.recovery_stage || "");
-    const note = stage === "known_chunk_identity_conflict" ? "请求身份冲突，需核对已保存结果；继续恢复可能产生新的模型调用。"
+    const inFlightPrepared = (stage === "model_attempt_prepared" || stage === "embedding_attempt_prepared")
+      && isExecutionInFlight(execution?.status);
+    const note = inFlightPrepared ? "模型正在思考并生成结果（长报告通常需要 30–120 秒），完成后会自动展示，请勿重复提交。"
+      : stage === "known_chunk_identity_conflict" ? "请求身份冲突，需核对已保存结果；继续恢复可能产生新的模型调用。"
       : stage === "model_result_recorded" ? "模型结果已保存，正在恢复交付，不会重新调用模型。"
       : stage === "model_result_unrecorded" ? "模型响应已收到，本地用量待恢复；报告尚未交付。"
       : stage ? "原模型请求待核验，尚未交付；请勿重复发起。" : "";

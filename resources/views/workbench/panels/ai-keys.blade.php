@@ -23,24 +23,35 @@
                 'title' => '文本模型（必填）',
                 'required' => true,
                 'supportsMagpie' => true,
+                'slotLabel' => '文本',
                 'summary' => '驱动意图挖掘、综合诊断与文章生成；完成此项即可开始使用工作台。',
             ],
-            'embedding' => [
-                'title' => '向量模型（使用知识库时必填）',
+            'image' => [
+                'title' => '文生图模型（文章配图 · 可选）',
                 'required' => false,
-                'supportsMagpie' => false,
-                'summary' => '导入知识库文档与检索切片时使用，仅接受 1024 维向量。',
+                'supportsMagpie' => true,
+                'slotLabel' => '文生图',
+                'summary' => '在素材图片库中直接生成文章配图；支持本机 Magpie（含 Qwen 生图等）或第三方 OpenAI 兼容生图 API。',
             ],
             'vision' => [
                 'title' => '视觉模型（可选）',
                 'required' => false,
                 'supportsMagpie' => true,
+                'slotLabel' => '视觉',
                 'summary' => '识别图片素材内容；未配置时图片材料标记为“未识别”。',
+            ],
+            'embedding' => [
+                'title' => '向量模型（使用知识库时必填）',
+                'required' => false,
+                'supportsMagpie' => true,
+                'slotLabel' => '向量',
+                'summary' => '导入知识库文档与检索切片时使用，仅接受 1024 维向量。',
             ],
             'visibility' => [
                 'title' => '豆包监测',
                 'required' => false,
                 'supportsMagpie' => false,
+                'slotLabel' => '监测',
                 'summary' => '运行豆包联网搜索可见性监测时使用，费用按火山方舟账户计算。',
             ],
         ];
@@ -55,7 +66,7 @@
             @php($optionalStarted = true)
             <div class="model-optional-header">
                 <h3>可选能力（按需配置）</h3>
-                <p class="muted">初次上手可以先跳过，等用到知识库、图片识别或豆包监测时再展开填写。</p>
+                <p class="muted">初次上手可以先跳过，等用到文章配图、图片识别、知识库或豆包监测时再展开填写；若已配置文本模型，也可一键复用供应商与 Key。</p>
             </div>
             <div class="model-optional-group">
         @endif
@@ -105,6 +116,8 @@
             @if ($slot === 'embedding')
                 <p>首次配置可直接保存；工作区已有入库材料时，填写目标模型配置（自定义模型请先点击「测试连接」）后点击「更换向量模型并重建索引」，即可保留全部已有材料。</p>
                 <p class="muted">知识库只接受 1024 维向量。影子重建完成并原子切换前，在线检索继续只使用原模型与原代际向量，绝不混用。</p>
+            @elseif ($slot === 'image')
+                <p class="muted">填写 OpenAI 兼容的文生图接口（<code>/images/generations</code>）与生图模型名称；使用本机 Magpie 时可切换到上方“本机 Magpie”标签页。</p>
             @elseif ($slot === 'visibility')
                 <p class="muted">联网搜索费用按你的火山方舟账户计算。</p>
             @endif
@@ -137,6 +150,9 @@
                 <div class="model-config-actions">
                     <button class="button primary small" type="submit">保存配置</button>
                     <button class="button secondary small" type="button" data-test-model>测试连接</button>
+                    @if (in_array($slot, ['image', 'vision', 'embedding'], true))
+                        <button class="button secondary small" type="button" data-reuse-text-key hidden>复用文本模型的供应商与 Key</button>
+                    @endif
                     @if ($slot === 'embedding')
                         <button class="button secondary small" type="button" id="embeddingReindexOpenButton" data-embedding-reindex-open>更换向量模型并重建索引</button>
                     @endif
@@ -205,7 +221,13 @@
                     <div class="model-config-actions">
                         <button class="button primary small" type="submit" data-magpie-action="save">保存 Magpie 配置</button>
                         <button class="button secondary small" type="button" data-magpie-action="directory" disabled>检测服务并读取目录</button>
-                        <button class="button primary small" type="button" data-magpie-action="activate" hidden>设为{{ $slot === 'text' ? '文本' : '视觉' }}模型</button>
+                        @if ($slot === 'embedding')
+                            <button class="button secondary small" type="button" data-magpie-action="test" hidden>测试 1024 维连接</button>
+                        @endif
+                        <button class="button primary small" type="button" data-magpie-action="activate" hidden>设为{{ $meta['slotLabel'] }}模型</button>
+                        @if ($slot === 'text')
+                            <button class="button secondary small" type="button" data-magpie-action="apply-all" hidden>一键启用文本 + 识图 + 生图</button>
+                        @endif
                         <button class="button secondary small" type="button" data-magpie-action="toggle" hidden>停用 Magpie 连接</button>
                     </div>
                 </form>

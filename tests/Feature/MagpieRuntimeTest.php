@@ -397,6 +397,53 @@ final class MagpieRuntimeTest extends TestCase
         $this->assertCount($calls, $this->transport->calls);
     }
 
+    public function test_auto_route_omits_temperature_and_explicit_400_unsupported_param_retries_once_without_it(): void
+    {
+        $this->transport->models = [
+            ['id' => 'qwen-token-plan/auto'],
+            ['id' => 'qwen-token-plan/reasoning-strict'],
+        ];
+
+        // 1. */auto omits temperature up front so it succeeds in 1 chat call.
+        $this->activate('text', 'qwen-token-plan/auto');
+        $seenPayloads = [];
+        $this->transport->onChat = function (array $data) use (&$seenPayloads): Response {
+            $seenPayloads[] = $data;
+            $this->assertArrayNotHasKey('temperature', $data, 'Auto routing group must omit temperature before sending.');
+            $this->assertArrayNotHasKey('max_tokens', $data, 'Magpie chat requests must not impose artificial max_tokens ceilings.');
+
+            return $this->transport->chat('auto-ok');
+        };
+        $autoResult = app(AiProvider::class)->generate('Hello', options: ['temperature' => 0.7, 'max_tokens' => 512]);
+        $this->assertTrue($autoResult->success);
+        $this->assertSame('auto-ok', $autoResult->content);
+        $this->assertCount(1, $seenPayloads);
+
+        // 2. A concrete model rejecting temperature with HTTP 400 retries once without temperature and also has no max_tokens cap.
+        $profile = ModelConnectionProfile::query()->where('slot', 'text')->firstOrFail();
+        $updated = app(ModelSources::class)->save(['model' => 'qwen-token-plan/reasoning-strict'], $profile->id);
+        app(ModelSources::class)->bind('text', ['source_type' => 'profile', 'profile_id' => $updated->id]);
+
+        $strictPayloads = [];
+        $this->transport->onChat = function (array $data) use (&$strictPayloads): Response {
+            $strictPayloads[] = $data;
+            $this->assertArrayNotHasKey('max_tokens', $data, 'Magpie chat requests must not impose artificial max_tokens ceilings.');
+            if (array_key_exists('temperature', $data)) {
+                return $this->transport->response([
+                    'error' => ['code' => 'invalid_parameter_error', 'message' => 'Model does not support parameter(s): temperature'],
+                ], 400);
+            }
+
+            return $this->transport->chat('strict-ok');
+        };
+        $strictResult = app(AiProvider::class)->generate('Hello', options: ['temperature' => 0.5, 'max_tokens' => 512]);
+        $this->assertTrue($strictResult->success);
+        $this->assertSame('strict-ok', $strictResult->content);
+        $this->assertCount(2, $strictPayloads);
+        $this->assertArrayHasKey('temperature', $strictPayloads[0]);
+        $this->assertArrayNotHasKey('temperature', $strictPayloads[1]);
+    }
+
     private function activate(string $slot, string $model): ModelConnectionProfile
     {
         $sources = app(ModelSources::class);
