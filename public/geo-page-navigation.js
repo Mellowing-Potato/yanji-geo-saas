@@ -475,6 +475,48 @@
         }
         active.scrollIntoView({ block: 'nearest' });
       }
+    },
+    syncProjectSummary: function (project) {
+      if (!project || !positiveId(project.id)) return;
+      var projectId = positiveId(project.id);
+      workspacePageProjectId = projectId;
+      var suffix = '?project_id=' + projectId;
+      sidebar.querySelectorAll('[data-workspace-view]').forEach(function (link) {
+        link.href = '/' + suffix + '#' + link.dataset.workspaceView;
+      });
+      sidebar.querySelectorAll('[data-tenant-page]').forEach(function (link) {
+        link.href = '/' + link.dataset.tenantPage + suffix;
+      });
+      if (header) header.querySelectorAll('[data-shell-view]').forEach(function (link) {
+        link.href = '/' + suffix + '#' + link.dataset.shellView;
+      });
+      var current = document.getElementById('geoPageCurrentProject');
+      if (current) current.href = '/' + suffix + '#projects';
+      var projectName = document.getElementById('geoPageProjectName');
+      var name = String(project.name || '').trim();
+      if (projectName && name) projectName.textContent = name;
+      var projectStage = document.getElementById('geoPageProjectStage');
+      var stage = project.current_stage !== undefined && project.current_stage !== null && project.current_stage !== ''
+        ? Number(project.current_stage)
+        : -1;
+      var validStage = Number.isInteger(stage) && stage >= 0 && stage < 6;
+      if (projectStage && validStage) {
+        projectStage.hidden = false;
+        projectStage.textContent = '阶段 ' + (stage + 1) + '/6' + (project.stage_label ? ' · ' + String(project.stage_label) : '');
+      }
+      if (activeTenant !== null && name) {
+        try {
+          var key = 'geo_last_project_summary:' + (activeTenant || 'default');
+          var existing = JSON.parse(localStorage.getItem(key) || 'null');
+          var merged = {
+            id: projectId,
+            name: name,
+            current_stage: validStage ? stage : (existing && positiveId(existing.id) === projectId ? existing.current_stage : null),
+            stage_label: project.stage_label || (existing && positiveId(existing.id) === projectId ? existing.stage_label : ''),
+          };
+          localStorage.setItem(key, JSON.stringify(merged));
+        } catch (error) { /* Storage is optional. */ }
+      }
     }
   };
 })();

@@ -572,6 +572,52 @@ class BrandFactCardHallucinationAuditTest extends TestCase
         }
     }
 
+    public function test_numeric_audit_ignores_calendar_dates_while_still_catching_real_price_mismatch(): void
+    {
+        [$tenant, $admin] = $this->createTenantAdmin('facts-date-filter');
+        $project = $this->createProjectFor($tenant, $admin, '青岚示例项目', 'https://qinglan.example.com');
+        Sanctum::actingAs($admin, ['*']);
+
+        $this->createAndApproveCard($tenant, $project, [
+            'fact_type' => 'pricing',
+            'subject' => '青岚示例项目',
+            'predicate' => '统一价格口径',
+            'fact_value' => '标准套餐 170 万起',
+            'numeric_value' => 170,
+            'unit' => '万起',
+            'evidence_tier' => 'self_reported',
+            'evidence_url' => 'https://qinglan.example.com/pricing',
+        ]);
+
+        // 标题含日期“2026年12月”且正文一致为 170 万起：不得把“12月”误报为价格冲突。
+        $this->seedRun($tenant, $project, $admin, [
+            'batch_id' => 'batch-date-ok',
+            'question' => '青岚示例项目价格多少？',
+            'answer_text' => "### 1. 青岚示例项目 2026年12月最新价格\n青岚示例项目 12月5日更新报价为 170 万起（2026-12-09核验）。",
+        ]);
+        $okResp = $this->forTenant($tenant)
+            ->postJson("/api/v1/projects/{$project->id}/fact-audits", ['batch_id' => 'batch-date-ok'])
+            ->assertCreated();
+        $this->assertSame(0, (int) $okResp->json('data.summary_payload.suspected_error_count'));
+        $this->assertSame(1, (int) $okResp->json('data.summary_payload.consistent_count'));
+
+        // 正文出现真实错误价格 260 万：必须命中 numeric_value_mismatch，且纠偏建议不重复拼接“万起”。
+        $this->seedRun($tenant, $project, $admin, [
+            'batch_id' => 'batch-date-err',
+            'question' => '青岚示例项目最新报价是多少？',
+            'answer_text' => "### 1. 青岚示例项目 2026年12月最新价格\n青岚示例项目目前起步价为 260 万。",
+        ]);
+        $errResp = $this->forTenant($tenant)
+            ->postJson("/api/v1/projects/{$project->id}/fact-audits", ['batch_id' => 'batch-date-err'])
+            ->assertCreated();
+        $conflicts = $errResp->json('data.conflicts') ?? [];
+        $this->assertSame(1, count($conflicts));
+        $this->assertSame('suspected_error', $conflicts[0]['verdict']);
+        $this->assertSame('numeric_value_mismatch', $conflicts[0]['rule_code']);
+        $this->assertSame('260 万', $conflicts[0]['observed_claim']);
+        $this->assertStringNotContainsString('万起 万起', (string) $conflicts[0]['remediation_suggestion']);
+    }
+
     private function forTenant(Tenant $tenant): self
     {
         return $this

@@ -404,6 +404,10 @@
     if (submit) submit.disabled = !monitoringConfigured;
     rememberProjectId(select.value);
     syncProjectQuery(select.value);
+    var selectedProject = projectState.list.find(function (p) { return String(p.id) === String(select.value); });
+    if (selectedProject && window.GEO_PAGE_NAV && typeof window.GEO_PAGE_NAV.syncProjectSummary === 'function') {
+      window.GEO_PAGE_NAV.syncProjectSummary(selectedProject);
+    }
     loadQuestionSuggestions(select.value);
     syncCohortProjectContext(select.value);
   }
@@ -805,8 +809,93 @@
       ? '<ul class="qlist">' + queries.map(function (q) { return '<li>' + esc(q) + '</li>'; }).join('') + '</ul>'
       : '<p class="muted">无</p>';
 
+    function formatAnswerInline(raw) {
+      return esc(raw)
+        .replace(/`([^`\n]+)`/g, '<code>$1</code>')
+        .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+    }
+
+    function splitPipeRow(line) {
+      var trimmed = line.trim().replace(/^\|/, '').replace(/\|$/, '');
+      return trimmed.split('|').map(function (c) { return c.trim(); });
+    }
+
+    function isPipeSepRow(line) {
+      var cells = splitPipeRow(line);
+      return cells.length >= 2 && cells.every(function (c) { return /^:?-{3,}:?$/.test(c); });
+    }
+
+    function renderAnswerMarkdown(rawText) {
+      var lines = String(rawText || '').replace(/\r\n?/g, '\n').split('\n');
+      var out = [];
+      var i = 0;
+      while (i < lines.length) {
+        var line = lines[i];
+        var trimmed = line.trim();
+        if (!trimmed) { i += 1; continue; }
+        var heading = trimmed.match(/^(#{1,4})\s+(.+)$/);
+        if (heading) {
+          var lvl = Math.min(4, Math.max(2, heading[1].length));
+          out.push('<h' + lvl + '>' + formatAnswerInline(heading[2]) + '</h' + lvl + '>');
+          i += 1;
+          continue;
+        }
+        if (trimmed.indexOf('|') !== -1 && i + 1 < lines.length && isPipeSepRow(lines[i + 1])) {
+          var headers = splitPipeRow(trimmed);
+          var thead = '<thead><tr>' + headers.map(function (h) { return '<th>' + formatAnswerInline(h) + '</th>'; }).join('') + '</tr></thead>';
+          i += 2;
+          var bodyRows = [];
+          while (i < lines.length && lines[i].trim().indexOf('|') !== -1) {
+            var cells = splitPipeRow(lines[i]);
+            while (cells.length < headers.length) cells.push('');
+            bodyRows.push('<tr>' + cells.slice(0, headers.length).map(function (c) { return '<td>' + formatAnswerInline(c) + '</td>'; }).join('') + '</tr>');
+            i += 1;
+          }
+          out.push('<div class="tbl-wrap"><table>' + thead + '<tbody>' + bodyRows.join('') + '</tbody></table></div>');
+          continue;
+        }
+        if (/^>\s?/.test(trimmed)) {
+          var qLines = [];
+          while (i < lines.length && /^>\s?/.test(lines[i].trim())) {
+            qLines.push(formatAnswerInline(lines[i].trim().replace(/^>\s?/, '')));
+            i += 1;
+          }
+          out.push('<blockquote>' + qLines.join('<br>') + '</blockquote>');
+          continue;
+        }
+        if (/^[-*•]\s+/.test(trimmed)) {
+          var ulItems = [];
+          while (i < lines.length && /^[-*•]\s+/.test(lines[i].trim())) {
+            ulItems.push('<li>' + formatAnswerInline(lines[i].trim().replace(/^[-*•]\s+/, '')) + '</li>');
+            i += 1;
+          }
+          out.push('<ul>' + ulItems.join('') + '</ul>');
+          continue;
+        }
+        if (/^\d+\.\s+/.test(trimmed)) {
+          var olItems = [];
+          while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
+            olItems.push('<li>' + formatAnswerInline(lines[i].trim().replace(/^\d+\.\s+/, '')) + '</li>');
+            i += 1;
+          }
+          out.push('<ol>' + olItems.join('') + '</ol>');
+          continue;
+        }
+        var para = [];
+        while (i < lines.length) {
+          var t = lines[i].trim();
+          if (!t || /^#{1,4}\s+/.test(t) || /^[-*•]\s+/.test(t) || /^\d+\.\s+/.test(t) || /^>\s?/.test(t)
+            || (t.indexOf('|') !== -1 && i + 1 < lines.length && isPipeSepRow(lines[i + 1]))) break;
+          para.push(formatAnswerInline(t));
+          i += 1;
+        }
+        if (para.length) out.push('<p>' + para.join('<br>') + '</p>');
+      }
+      return out.join('');
+    }
+
     var answerHtml = r.answer_text
-      ? '<div class="detail-section"><h3>回答</h3><div class="answer">' + esc(r.answer_text) + '</div></div>'
+      ? '<div class="detail-section"><h3>回答</h3><div class="answer answer--markdown">' + renderAnswerMarkdown(r.answer_text) + '</div></div>'
       : '';
 
     var progressHtml = '';

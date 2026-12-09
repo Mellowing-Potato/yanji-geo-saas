@@ -17,6 +17,10 @@ final class ClientPeriodicReportExporter
 {
     public const HTML_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src 'none'; script-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
+    // frame-ancestors is enforced via HTTP Content-Security-Policy header only;
+    // browsers ignore it inside <meta http-equiv="Content-Security-Policy"> and log a console error.
+    public const HTML_META_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src 'none'; script-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
+
     /**
      * 生成与冻结快照同源的干净 JSON 数组（不含任何凭据或内部敏感字段）。
      *
@@ -324,7 +328,7 @@ final class ClientPeriodicReportExporter
         $html[] = '<meta charset="utf-8">';
         $html[] = '<meta name="viewport" content="width=device-width, initial-scale=1">';
         $html[] = '<meta name="robots" content="noindex, nofollow">';
-        $html[] = '<meta http-equiv="Content-Security-Policy" content="'.$this->esc(self::HTML_CSP).'">';
+        $html[] = '<meta http-equiv="Content-Security-Policy" content="'.$this->esc(self::HTML_META_CSP).'">';
         $html[] = '<title>'.$this->esc($report->title).' · 客户周期战报 #'.$this->esc($report->id).'</title>';
         $html[] = '<style>'.$this->inlineStyles().'</style>';
         $html[] = '</head>';

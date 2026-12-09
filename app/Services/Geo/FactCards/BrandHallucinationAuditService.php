@@ -964,7 +964,7 @@ final class BrandHallucinationAuditService
 
     private function buildRemediationSuggestion(ProjectBrandFactCard $fact, string $observed, ?string $targetUrl): string
     {
-        $expected = trim($fact->fact_value.($fact->unit ? ' '.$fact->unit : ''));
+        $expected = $this->formatFactValueWithUnit((string) $fact->fact_value, $fact->unit);
         $targetHint = $targetUrl !== null
             ? sprintf('建议在客户公开页面（%s）及对应说明段落中', $targetUrl)
             : '建议在客户官网核心说明页及已公开文档对应段落中';
@@ -978,6 +978,20 @@ final class BrandHallucinationAuditService
             (int) $fact->version_number,
             $observed,
         );
+    }
+
+    private function formatFactValueWithUnit(string $value, ?string $unit): string
+    {
+        $trimmedValue = trim($value);
+        $trimmedUnit = trim((string) $unit);
+        if ($trimmedUnit === '' || $trimmedValue === '') {
+            return $trimmedValue;
+        }
+        if (mb_stripos($trimmedValue, $trimmedUnit, 0, 'UTF-8') !== false) {
+            return $trimmedValue;
+        }
+
+        return $trimmedValue.' '.$trimmedUnit;
     }
 
     /**
@@ -1162,12 +1176,26 @@ final class BrandHallucinationAuditService
      */
     private function extractNumericCandidates(string $sentence, ?string $expectedUnit): array
     {
-        $matches = [];
-        if (! preg_match_all('/(\d+(?:,\d{3})*(?:\.\d+)?)\s*(万|亿|%|元(?:\/[年月天次])?|¥|￥|USD|RMB|美元|天|年|月|小时|维|GB|MB|KB|项|个)?/u', $sentence, $all, PREG_SET_ORDER)) {
+        $unitLower = $expectedUnit !== null ? mb_strtolower(trim($expectedUnit), 'UTF-8') : '';
+        $isDateOrTimeUnit = $unitLower !== ''
+            && preg_match('/^(?:年|月|日|天|周|季度|小时|分钟|秒|days?|months?|years?|hours?)$/u', $unitLower) === 1;
+
+        $sanitized = $sentence;
+        // 剥离行首 Markdown 标题序号与列表序号（如 "### 1. " / "2、"），避免序号被误判为数值声明。
+        $sanitized = preg_replace('/^\s*#{1,6}\s*\d+\s*[\.、\)）]\s*/u', ' ', $sanitized) ?? $sanitized;
+        $sanitized = preg_replace('/(?:^|\s)\d+\s*[\.、]\s+/u', ' ', $sanitized) ?? $sanitized;
+        if (! $isDateOrTimeUnit) {
+            // 跳过完整日期与中文日历日期（如 2026-12-09、2026年12月、12月5日、12月），防止把发布/统计日期误判为价格或参数。
+            $sanitized = preg_replace('/(?<![A-Za-z0-9.])(?:19|20)\d{2}[-\/.](?:0?[1-9]|1[0-2])(?:[-\/.](?:0?[1-9]|[12]\d|3[01]))?(?![A-Za-z0-9.])/u', ' ', $sanitized) ?? $sanitized;
+            $sanitized = preg_replace('/(?:19|20)\d{2}\s*年(?:\s*(?:0?[1-9]|1[0-2])\s*月(?:\s*(?:0?[1-9]|[12]\d|3[01])\s*[日号])?)?/u', ' ', $sanitized) ?? $sanitized;
+            $sanitized = preg_replace('/(?<![0-9.])(?:0?[1-9]|1[0-2])\s*月(?:\s*(?:0?[1-9]|[12]\d|3[01])\s*[日号])?/u', ' ', $sanitized) ?? $sanitized;
+            $sanitized = preg_replace('/(?<![0-9.])(?:0?[1-9]|[12]\d|3[01])\s*[日号](?![A-Za-z0-9])/u', ' ', $sanitized) ?? $sanitized;
+        }
+
+        if (! preg_match_all('/(\d+(?:,\d{3})*(?:\.\d+)?)\s*(万|亿|%|元(?:\/[年月天次])?|¥|￥|USD|RMB|美元|天|年|月|小时|维|GB|MB|KB|项|个)?/u', $sanitized, $all, PREG_SET_ORDER)) {
             return [];
         }
 
-        $unitLower = $expectedUnit !== null ? mb_strtolower(trim($expectedUnit), 'UTF-8') : '';
         $preferred = [];
         $fallback = [];
 

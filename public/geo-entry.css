@@ -2953,6 +2953,9 @@ body.cl-drawer-open .cl-drawer { transform: translateX(0); }
 .cl2-doc .cl2-markdown li { margin: 0.2em 0; }
 .cl2-doc .cl2-markdown a { text-decoration: underline; overflow-wrap: anywhere; }
 .cl2-doc .cl2-markdown blockquote { border-left: 3px solid var(--md-border-subtle); padding-left: 0.85em; margin-left: 0; }
+.cl2-doc .cl2-markdown table { width: 100%; border-collapse: collapse; margin: var(--md-space-3) 0 var(--md-space-4); font-size: var(--md-fs-xs); line-height: var(--md-leading-ui); display: block; overflow-x: auto; }
+.cl2-doc .cl2-markdown th, .cl2-doc .cl2-markdown td { border: 1px solid var(--md-border); padding: var(--md-space-2) var(--md-space-3); text-align: left; vertical-align: top; }
+.cl2-doc .cl2-markdown th { background: var(--md-surface-soft); color: var(--md-text-strong); font-weight: var(--md-weight-semibold); white-space: nowrap; }
 .cl2-more { margin-top: var(--md-space-3); font-size: var(--md-fs-xs); color: var(--md-text-faint); }
 
 .cl2-note { padding: var(--md-space-3) var(--md-space-4); border-radius: var(--md-radius-sm); background: var(--md-bg-subtle); border: 1px solid var(--md-border-subtle); }

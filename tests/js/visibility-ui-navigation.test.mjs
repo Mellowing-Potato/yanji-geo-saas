@@ -58,4 +58,22 @@ win.location.hash = '#sec-new';
 openDetail(991, { background: true });
 await Promise.resolve();
 assert.equal(win.location.hash, '#sec-new');
-console.log('Monitoring navigation preserves mounted form/progress and legacy anchors; background detail polling does not change views.');
+
+// Visibility detail renders Markdown headings, lists, and GFM tables safely without allowing raw HTML injection.
+const detailFnStart = source.indexOf('    function formatAnswerInline(');
+const detailFnEnd = source.indexOf('    var answerHtml =', detailFnStart);
+assert.ok(detailFnStart > 0 && detailFnEnd > detailFnStart, 'renderAnswerMarkdown helper must exist');
+const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const renderAnswerMarkdown = new Function('esc', `${source.slice(detailFnStart, detailFnEnd)}; return renderAnswerMarkdown;`)(esc);
+const mdHtml = renderAnswerMarkdown('### 一、核心对比\n\n| 项目 | 价格 |\n| :--- | :--- |\n| **甲** | 170万起 |\n\n- 要点 <script>alert(1)</script>');
+assert.match(mdHtml, /<h3>一、核心对比<\/h3>/);
+assert.match(mdHtml, /<table><thead><tr><th>项目<\/th><th>价格<\/th><\/tr><\/thead><tbody><tr><td><strong>甲<\/strong><\/td><td>170万起<\/td><\/tr><\/tbody><\/table>/);
+assert.doesNotMatch(mdHtml, /<script>/);
+assert.match(mdHtml, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+
+// Standalone page nav exposes syncProjectSummary and visibility page updates sidebar cache from live projects.
+const navSource = readFileSync(new URL('../../public/geo-page-navigation.js', import.meta.url), 'utf8');
+assert.match(navSource, /syncProjectSummary:\s*function\s*\(project\)/);
+assert.match(source, /window\.GEO_PAGE_NAV\.syncProjectSummary\(selectedProject\)/);
+
+console.log('Monitoring navigation preserves mounted form/progress and legacy anchors; detail Markdown rendering and sidebar sync verified.');

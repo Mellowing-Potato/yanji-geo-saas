@@ -266,11 +266,19 @@
       return;
     }
 
+    function formatFactValueWithUnit(value, unit) {
+      const val = String(value || "").trim();
+      const u = String(unit || "").trim();
+      if (!u || !val) return esc(val);
+      if (val.toLowerCase().includes(u.toLowerCase())) return esc(val);
+      return `${esc(val)} ${esc(u)}`;
+    }
+
     if (emptyState) emptyState.hidden = true;
     if (listWrap) {
       listWrap.hidden = false;
       listWrap.innerHTML = visible.map((card) => {
-        const valueDisplay = `${esc(card.fact_value)}${card.unit ? ` ${esc(card.unit)}` : ""}`;
+        const valueDisplay = formatFactValueWithUnit(card.fact_value, card.unit);
         const evidenceParts = [];
         if (card.evidence_url) {
           evidenceParts.push(`公开链接：${renderSafeLink(card.evidence_url)}`);
@@ -402,7 +410,11 @@
           </div>
           <span class="fc-hint">${esc(runInfo.engine_label || runInfo.provider || "监测回答")} · #${esc(c.visibility_run_id || "—")}</span>
         </div>
-        <div class="fc-card-claim"><strong>事实依据：</strong>${esc(snap.subject || "")} · ${esc(snap.predicate || "")} = ${esc(snap.fact_value || "")}${snap.unit ? ` ${esc(snap.unit)}` : ""}</div>
+        <div class="fc-card-claim"><strong>事实依据：</strong>${esc(snap.subject || "")} · ${esc(snap.predicate || "")} = ${(() => {
+          const v = String(snap.fact_value || "").trim();
+          const u = String(snap.unit || "").trim();
+          return !u || !v || v.toLowerCase().includes(u.toLowerCase()) ? esc(v) : `${esc(v)} ${esc(u)}`;
+        })()}</div>
         ${runInfo.question ? `<div class="fc-card-meta">提问：${esc(runInfo.question)}</div>` : ""}
         ${c.answer_excerpt ? `<blockquote class="fc-excerpt">${esc(c.answer_excerpt)}</blockquote>` : ""}
         ${c.observed_claim ? `<div class="fc-card-meta">命中表述：<code>${esc(c.observed_claim)}</code></div>` : ""}
