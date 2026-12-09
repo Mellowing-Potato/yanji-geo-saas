@@ -1,5 +1,19 @@
 # 版本变化
 
+## v0.3.1（发行准备，未发布）— 多引擎自动适配默认模型、百炼主力模型升级、文章抽屉配图缩略图、Markdown 渲染与统一导出前缀
+
+目标版本号已更新至 [VERSION](VERSION)（`0.3.1`，尚未打标签发布）；在 `v0.3.1` 四平台正式资产与公开入口验收完成前，线上正式下载入口与 `portable/release-pin.json` 保持已发布的 `v0.3.0`（清单 SHA-256 `c0162aa16586ee1407bc815a039b9de2db41157d05e8af40d0b30ceffb3b9d1e`）：
+
+- **Magpie 筛选排序与全槽位默认配置体验优化（PR #60 · `b0ac895`、`b2b60ba`）**：过滤 Magpie 对话目录中的视频、语音、重排与向量等非对话项并对 `auto` 与旗舰模型做确定性推荐排序；本机连接 Magpie 后按零推理调用自动启用文本、识图、生图及已发现的 1024 维向量模型（保留已有第三方直连与已停用槽位）；为全厂商与 5 类槽位补充官方默认模型预填（含更新火山方舟默认模型为 `doubao-seed-2-0-lite-260428`），已保存密钥框采用安全掩码并在未改动/未填 Key 时禁用提交与测试按钮。
+- **多引擎监测默认模型自动适配、阿里云百炼主力模型升级与上游错误脱敏透出（PR #61 · `e6e8e43`）**：新增/编辑官方联网监测连接时 `model` 与 `base_url` 改为可选，支持「仅选厂商 + 填 API Key」直接保存并自动适配默认模型与官方 HTTPS 地址（保留分供应商主机白名单、非法模型格式 422 校验及改地址强制新 Key 边界）；对齐千问官方文档将 `dashscope` 默认模型升级至 `qwen3.7-plus`（文本/识图/联网监测）、`qwen-image-3.0-pro`（生图）与 `qwen3.7-text-embedding`（1024 维向量，同步纳入 `ModelSources` 白名单并保留 `text-embedding-v4/v3` 兼容）；修复 `DashScopeResponsesVisibilityAdapter` 与 `OpenAiResponsesVisibilityAdapter` 吞掉上游 `error.code/message` 与 `incomplete_details.reason=max_output_tokens` 的问题，经 `OperationalTextRedactor` 脱敏透出。
+- **代理 Fake-IP 拦截提示与上游 4xx 错误翻译（PR #60 · `b230a9a`）**：保持 `app/Services/Outbound/` 对 `198.18.0.0/15` 等保留网段的严格拦截不变，检测到本机代理 TUN 解析为 `198.18.x.x` Fake-IP 时附带可操作中文排障提示；在 `ModelEndpointClient` 中将上游 4xx 错误码翻译为脱敏中文提示。
+- **阅读抽屉 AI 配图缩略图、Markdown 渲染与核查/路由修复（PR #60 · `2bfdcd4`、`8ea551b`；PR #61 · `b12bb69`、`45314e9`、`1693521`）**：文章正文升级为安全 GFM 表格渲染并清洗多引擎并排对比摘要中的原始 Markdown 标记；文章阅读抽屉经共享 `GEO.renderDrawerImageGrid` / `hydratePrivateImageElements` 渲染私有鉴权 AI 配图缩略图并支持点击查看原图；价格类事实卡核查前剥离日历日期与标题序号消除误报，离线战报 `<meta>` CSP 移除 `frame-ancestors` 消除控制台警告；补齐 `manual-publications/{id}` 数字路由约束；修复便携版排名文章无可选 PDF 引擎时的优雅降级与结构化表格转换。
+- **全模块导出文件名统一 `yanji-geo-` 前缀（PR #61 · `c71b2f2`）**：新增 `App\Services\Reports\ExportFilename`，将文章导出、周期战报、站点体检、可见性批次、事实卡、技能产出包及前端独立下载回退文件名统一为 `yanji-geo-` 前缀（保留 `llms.txt` 协议文件名不变）。
+
+**本轮已跑：** PR #60 与 PR #61 均已通过 GitHub Actions 双架构 `Tests`（PR #61 见 [Run #48335646098](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/48335646098)，Linux amd64/arm64 SQLite + PostgreSQL 全量 PHPUnit 与完整 `npm run test:js`）、3/3 `Portable Runtime Verification`（[Run #48335646367](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/48335646367)，含双架构 Linux 11 技能验证与 Windows x64 原生冷装/恢复验收）及 `PR Body Check`；macOS Apple Silicon 本机隔离预览已配合本机 Magpie、火山方舟豆包与阿里云百炼 `qwen3.7-plus` 实测通过：AI 实景配图（`qwen-image-3.0-pro`）私有鉴权访问与阅读抽屉缩略图渲染、仅填百炼 Key 自动适配保存、豆包 vs 百炼 3 题（6/6）真实联网并排对比及摘要 Markdown 清洗、两轮同口径豆包趋势复测与含上期基线的第 2 期离线 HTML 战报零 CSP 报错。
+
+**未跑 / 待验收：** `v0.3.1` 正式标签发行流（四平台免 Docker 便携打包、双架构镜像与公开标准入口验收）；Windows / Linux 实机桌面手工点击流程与特定智能体产品现场交付；OpenAI Responses 真实付费联网调用；全模块 `yanji-geo-` 导出按钮在真实浏览器中的逐一点击下载复验；以及历史待验收的 Linux amd64 Docker 完整手工业务流程与未验收外部发布渠道。
+
 ## v0.3.0（2026-12-08，已发布）— 品牌事实卡与幻觉核查、趋势纠偏与发布后漂移复核、Magpie 多模态协议升级、AI 文生图与工作台体验优化
 
 已通过 [GitHub Release v0.3.0](https://github.com/Mellowing-Potato/yanji-geo-saas/releases/tag/v0.3.0) 正式发布，对应构建源 `c0a2b721db4e441ece8105fc729f472cc7dacadf`，统一 `SHA256SUMS` 摘要为 `c0162aa16586ee1407bc815a039b9de2db41157d05e8af40d0b30ceffb3b9d1e`；`v0.2.0`、`v0.1.3`、`v0.1.2`、`v0.1.1` 与 `v0.1.0` 的历史标签与资产保持不变。
