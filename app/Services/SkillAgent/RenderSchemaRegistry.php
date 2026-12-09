@@ -865,7 +865,7 @@ class RenderSchemaRegistry
     {
         return [
             'required' => [
-                'output_stem' => 'string — 文件名基础（如 "yao-geo-title-optimizer-report-xxx"）',
+                'output_stem' => 'string — 文件名基础（如 "yanji-geo-title-optimizer-report-xxx"）',
                 'report_title' => 'string — 报告标题',
                 'generated_at' => 'string — ISO 日期时间',
                 'project' => 'object — 包含 name, module, priority, project_date, region, audience, target_platforms(list), article_types(list)',

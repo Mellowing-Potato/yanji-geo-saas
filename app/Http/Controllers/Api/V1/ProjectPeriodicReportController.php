@@ -7,6 +7,7 @@ use App\Models\Project;
 use App\Models\ProjectPeriodicReport;
 use App\Services\Reports\ClientPeriodicReportExporter;
 use App\Services\Reports\ClientPeriodicReportService;
+use App\Services\Reports\ExportFilename;
 use App\Support\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -104,7 +105,7 @@ class ProjectPeriodicReportController extends Controller
 
         $periodStart = $report->period_start?->format('Y-m-d') ?? 'start';
         $periodEnd = $report->period_end?->format('Y-m-d') ?? 'end';
-        $baseFilename = sprintf('periodic-report-%d-%s-to-%s', $report->id, $periodStart, $periodEnd);
+        $baseFilename = ExportFilename::prefixed(sprintf('periodic-report-%d-%s-to-%s', $report->id, $periodStart, $periodEnd));
 
         if ($format === 'html') {
             $html = $this->exporter->toHtml($report);

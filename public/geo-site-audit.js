@@ -817,10 +817,10 @@
     });
 
     byId("siteAuditExportMdButton")?.addEventListener("click", () => {
-      void downloadAuditExport("markdown", `site-audit-${selectedAudit?.id || "report"}.md`);
+      void downloadAuditExport("markdown", `yanji-geo-site-audit-${selectedAudit?.id || "report"}.md`);
     });
     byId("siteAuditExportJsonButton")?.addEventListener("click", () => {
-      void downloadAuditExport("json", `site-audit-${selectedAudit?.id || "snapshot"}.json`);
+      void downloadAuditExport("json", `yanji-geo-site-audit-${selectedAudit?.id || "snapshot"}.json`);
     });
 
     byId("siteAuditCopyJsonLdButton")?.addEventListener("click", () => {
@@ -828,7 +828,7 @@
       void copyTextSafely(code, byId("siteAuditCopyJsonLdStatus"), "已复制 JSON-LD 修复代码片段，请交由网站管理员核对后部署。");
     });
     byId("siteAuditDownloadJsonLdButton")?.addEventListener("click", () => {
-      void downloadAuditExport("jsonld", `schema-${selectedAudit?.id || "snippet"}.jsonld.html`);
+      void downloadAuditExport("jsonld", `yanji-geo-schema-${selectedAudit?.id || "snippet"}.jsonld.html`);
     });
 
     byId("siteAuditFillAuditedUrlButton")?.addEventListener("click", fillAuditedPublicUrlIntoLlmsInput);

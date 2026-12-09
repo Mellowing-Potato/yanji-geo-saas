@@ -20,6 +20,7 @@ use App\Services\DTOs\SkillBrief;
 use App\Services\DTOs\SkillExecutionResult;
 use App\Services\Enums\ExecutionStatus;
 use App\Services\Geo\GeoAnalysisSummaryExtractor;
+use App\Services\Reports\ExportFilename;
 use App\Services\Reports\ReportAssetService;
 use App\Services\Reports\ReportStorage;
 use App\Support\ModelTierLabel;
@@ -254,7 +255,11 @@ class GeoAnalysisController extends Controller
             abort(404, 'File not found in storage.');
         }
         if (isset($outputData[$format]) && ReportStorage::readDisk($outputData[$format])->exists($outputData[$format])) {
-            $filename = basename($outputData[$format]);
+            $filename = ExportFilename::normalize(
+                $outputData[$format],
+                sprintf('analysis-%d-%d', $project->id, $analysis->id),
+                $format === 'markdown' ? 'md' : $format,
+            );
             $mimeType = match ($format) {
                 'html' => 'text/html; charset=UTF-8',
                 'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -269,7 +274,7 @@ class GeoAnalysisController extends Controller
             ]);
         }
 
-        $filename = sprintf('geo-analysis-%d-%d.md', $project->id, $analysis->id);
+        $filename = ExportFilename::prefixed(sprintf('analysis-%d-%d', $project->id, $analysis->id), 'md');
 
         return response($this->analysisMarkdown($analysis), 200, [
             'Content-Type' => 'text/markdown; charset=UTF-8',

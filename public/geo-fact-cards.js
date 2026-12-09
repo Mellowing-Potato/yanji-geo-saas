@@ -747,7 +747,7 @@
       const disposition = response.headers?.get?.("content-disposition") || "";
       const match = disposition.match(/filename="([^"]+)"/i);
       const ext = format === "markdown" ? "md" : "json";
-      const filename = match?.[1] || `brand-fact-cards-project-${projectId}.${ext}`;
+      const filename = match?.[1] || `yanji-geo-brand-fact-cards-project-${projectId}.${ext}`;
       const blob = await response.blob();
 
       if (isStaleScope(scope, reqId, exportRequestId)) return false;

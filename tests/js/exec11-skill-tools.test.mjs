@@ -172,7 +172,7 @@ for (const status of ['completed', 'failed', 'running']) {
   assert.equal(calls.copies[0], '原样结果');
   assert.equal(elements.skillMessage.textContent, '技能结果已复制。', 'copy acknowledgement is preserved');
   context.downloadSkillExecution({ id: 71 }, '原样结果');
-  assert.deepEqual(calls.downloads, [{ name: 'skill-execution-71.md', text: '原样结果' }]);
+  assert.deepEqual(calls.downloads, [{ name: 'yanji-geo-skill-execution-71.md', text: '原样结果' }]);
   assert.equal(elements.skillMessage.textContent, '技能结果已下载。', 'download acknowledgement is preserved');
 }
 console.log('EXEC-11 C / §6 ruling 4: original renderers retain one primary action, useful messages, category and result routes.');

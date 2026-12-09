@@ -6,6 +6,7 @@ use App\Models\KnowledgeDocument;
 use App\Models\Project;
 use App\Models\ProjectBrandFactCard;
 use App\Services\Geo\AiVisibility\AiVisibilityEntityConfigService;
+use App\Services\Reports\ExportFilename;
 use App\Support\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -371,7 +372,7 @@ final class BrandFactCardService
             return [
                 'content' => implode("\n", $lines)."\n",
                 'content_type' => 'text/markdown; charset=UTF-8',
-                'filename' => sprintf('brand-fact-cards-project-%d-%s.md', $project->id, $dateTag),
+                'filename' => ExportFilename::prefixed(sprintf('brand-fact-cards-project-%d-%s', $project->id, $dateTag), 'md'),
                 'exported_count' => count($publicItems),
             ];
         }
@@ -379,7 +380,7 @@ final class BrandFactCardService
         return [
             'content' => json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT)."\n",
             'content_type' => 'application/json; charset=UTF-8',
-            'filename' => sprintf('brand-fact-cards-project-%d-%s.json', $project->id, $dateTag),
+            'filename' => ExportFilename::prefixed(sprintf('brand-fact-cards-project-%d-%s', $project->id, $dateTag), 'json'),
             'exported_count' => count($publicItems),
         ];
     }

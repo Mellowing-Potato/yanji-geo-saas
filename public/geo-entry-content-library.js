@@ -614,7 +614,7 @@
   async function clDownload(article, kind) {
     const wechat = kind === "wechat";
     const url = `/api/v1/articles/${article.id}/export/${wechat ? "wechat" : "docx"}`;
-    const filename = articleDisplayTitle(article).replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-").trim() || `文章-${article.id}`;
+    const filename = ((s) => (/^yanji-geo-/i.test(s) ? s : `yanji-geo-${s}`))(articleDisplayTitle(article).replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-").trim().replace(/^yao[-_]geo[-_]+/i, "") || `文章-${article.id}`);
     try {
       const response = await fetch(url, { credentials: "include", headers: authHeaders({ Accept: wechat ? "application/json" : "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }) });
       if (!response.ok) throw new Error("下载失败。");

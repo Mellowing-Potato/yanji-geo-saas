@@ -203,7 +203,7 @@
     const downloadLink = document.createElement("a");
     downloadLink.className = "md-btn md-btn--secondary md-btn--sm";
     downloadLink.href = displayUrl;
-    downloadLink.download = `yanji-image-${result.data.id || "generated"}.png`;
+    downloadLink.download = `yanji-geo-image-${result.data.id || "generated"}.png`;
     downloadLink.textContent = "下载原图";
     figure.appendChild(img);
     figure.appendChild(caption);

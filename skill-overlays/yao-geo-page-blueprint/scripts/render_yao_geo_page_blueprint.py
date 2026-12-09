@@ -63,7 +63,11 @@ SOFT_BREAK = "\u200b"
 
 
 def slugify(value: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "-", value.lower()).strip("-") or "yao-geo-page-blueprint"
+    cleaned = re.sub(r"[^a-z0-9]+", "-", value.lower()).strip("-")
+    cleaned = re.sub(r"(?:^|-+)yao-geo(?:-+|$)", "-", cleaned).strip("-")
+    cleaned = re.sub(r"^yanji-geo(?:-+|$)", "", cleaned).strip("-")
+    cleaned = re.sub(r"-{2,}", "-", cleaned).strip("-")
+    return f"yanji-geo-{cleaned}" if cleaned else "yanji-geo-page-blueprint"
 
 
 def load_data(path: Path) -> dict[str, Any]:

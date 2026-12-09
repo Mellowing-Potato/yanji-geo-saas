@@ -30,13 +30,13 @@ assert.equal(requests.at(-1).url, '/api/v1/articles/31/export/docx');
 assert.equal(requests.at(-1).options.credentials, 'include');
 assert.equal(requests.at(-1).options.headers.Authorization, 'Bearer test-token');
 assert.equal(requests.at(-1).options.headers['X-Tenant'], 'test-tenant');
-assert.equal(downloads.at(-1).filename, '中文 -标题-.docx');
+assert.equal(downloads.at(-1).filename, 'yanji-geo-中文 -标题-.docx');
 assert.deepEqual(new Uint8Array(await downloads.at(-1).blob.arrayBuffer()), new Uint8Array([80, 75, 3, 4, 5]));
 
 response = Response.json({ object: 'wechat_article_export', html: '<section><h1>正文标题</h1><p><strong>真实正文</strong></p></section>', plain_text: '正文标题\n真实正文' });
 await clDownload(article, 'wechat');
 assert.equal(requests.at(-1).url, '/api/v1/articles/31/export/wechat');
-assert.equal(downloads.at(-1).filename, '中文 -标题-.html');
+assert.equal(downloads.at(-1).filename, 'yanji-geo-中文 -标题-.html');
 const html = await downloads.at(-1).blob.text();
 assert.ok(html.startsWith('<!doctype html>'));
 assert.ok(html.includes('<meta charset="utf-8">'));
@@ -46,8 +46,16 @@ assert.ok(!html.includes('wechat_article_export'));
 
 response = Response.json({ html: '', plain_text: '纯文本正文 & 备用内容' });
 await clDownload(article, 'wechat');
-assert.equal(downloads.at(-1).filename, '中文 -标题-.txt');
+assert.equal(downloads.at(-1).filename, 'yanji-geo-中文 -标题-.txt');
 assert.equal(await downloads.at(-1).blob.text(), '纯文本正文 & 备用内容');
+
+response = new Response(new Uint8Array([80, 75, 3, 4]), { headers: { 'Content-Type': mime } });
+await clDownload({ id: 32, title: 'yao-geo-旧前缀报告' }, 'docx');
+assert.equal(downloads.at(-1).filename, 'yanji-geo-旧前缀报告.docx');
+
+response = new Response(new Uint8Array([80, 75, 3, 4]), { headers: { 'Content-Type': mime } });
+await clDownload({ id: 33, title: 'yanji-geo-已带前缀报告' }, 'docx');
+assert.equal(downloads.at(-1).filename, 'yanji-geo-已带前缀报告.docx');
 
 const count = downloads.length;
 response = Response.json({ error: 'not a document' });
