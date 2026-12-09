@@ -225,9 +225,9 @@ test('article reading drawer hydrates private thumbnails via authorized blob URL
   assert.equal(drawerImg.hidden, false, 'Hydrated drawer thumbnail must be revealed.');
   assert.equal(placeholder.hidden, true, 'Fallback placeholder must be hidden once thumbnail hydrates.');
 
-  // Content library script must wire clRenderDrawerImages to hydratePrivateImageElements + safe URL checks.
+  // Content library script must wire clRenderDrawerImages to GEO.renderDrawerImageGrid.
   const clScript = readFileSync(new URL('../../public/geo-entry-content-library.js', import.meta.url), 'utf8');
-  assert.match(clScript, /clSafeDrawerImageUrl/);
-  assert.match(clScript, /class="cl2-img-thumb"/);
-  assert.match(clScript, /GEO\.hydratePrivateImageElements\(grid,\s*"img\.cl2-img-thumb"\)/);
+  assert.match(clScript, /GEO\.renderDrawerImageGrid\(grid,\s*images,\s*escapeHtml\)/);
+  assert.match(script, /safeDrawerImageUrl/);
+  assert.match(script, /class="cl2-img-thumb"/);
 });

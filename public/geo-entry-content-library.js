@@ -1543,68 +1543,16 @@
     } catch (e) { sec.hidden = true; }
   }
 
-  function clSafeDrawerImageUrl(rawUrl) {
-    const trimmed = String(rawUrl || "").trim();
-    if (!trimmed) return null;
-    if (/^\/api\/v1\/materials\/images\/\d+\/file$/.test(trimmed)) {
-      return { kind: "private", url: trimmed };
-    }
-    try {
-      const parsed = new URL(trimmed);
-      if (!["https:", "http:"].includes(parsed.protocol) || parsed.username || parsed.password) return null;
-      return { kind: "external", url: parsed.href };
-    } catch (_) {
-      return null;
-    }
-  }
-
   async function clRenderDrawerImages(full) {
     const sec = document.getElementById("clImgSec");
     if (!sec) return;
-    const scopeTenant = state.session?.tenant?.id ?? "";
-    const scopeUser = state.session?.user?.id ?? "";
     try {
       const iBody = await api(`/api/v1/articles/${full.id}/images`);
-      if (!sec.isConnected || String(state.clDrawerArticle?.id) !== String(full.id)) return;
-      if ((state.session?.tenant?.id ?? "") !== scopeTenant || (state.session?.user?.id ?? "") !== scopeUser) return;
       const images = iBody.data || iBody || [];
-      if (!images.length) { sec.hidden = true; return; }
-      sec.hidden = false;
-      const grid = document.getElementById("clImgGrid");
-      if (!grid) return;
-      grid.innerHTML = images.map((img) => {
-        const label = img.title || img.alt || "配图";
-        const alt = img.alt || img.title || "文章配图";
-        const cap = escapeHtml(img.title || img.alt || "");
-        const safe = clSafeDrawerImageUrl(img.url);
-        let media = `<div class="cl2-img-ph">${escapeHtml(label)}</div>`;
-        if (safe?.kind === "private") {
-          media = `<a class="cl2-img-link" href="${escapeHtml(safe.url)}" data-private-image-url="${escapeHtml(safe.url)}" target="_blank" rel="noopener">`
-            + `<img class="cl2-img-thumb" data-private-image-url="${escapeHtml(safe.url)}" alt="${escapeHtml(alt)}" loading="lazy" hidden>`
-            + `<div class="cl2-img-ph">${escapeHtml(label)}</div></a>`;
-        } else if (safe?.kind === "external") {
-          media = `<a class="cl2-img-link" href="${escapeHtml(safe.url)}" target="_blank" rel="noopener noreferrer">`
-            + `<img class="cl2-img-thumb" src="${escapeHtml(safe.url)}" alt="${escapeHtml(alt)}" loading="lazy"></a>`;
-        }
-        return `<div class="cl2-img">${media}<div class="cl2-img-cap">${cap}</div></div>`;
-      }).join("");
-
-      grid.onclick = (event) => {
-        const link = event.target?.closest?.("a.cl2-img-link[data-private-image-url]");
-        if (!link) return;
-        const href = link.dataset?.privateImageUrl || link.getAttribute?.("href") || "";
-        if (!/^\/api\/v1\/materials\/images\/\d+\/file$/.test(href)) return;
-        event.preventDefault();
-        if (typeof GEO.fetchAuthorizedImageBlobUrl === "function") {
-          void GEO.fetchAuthorizedImageBlobUrl(href).then((blobUrl) => {
-            if (blobUrl) window.open?.(blobUrl, "_blank", "noopener");
-          });
-        }
-      };
-
-      if (typeof GEO.hydratePrivateImageElements === "function") {
-        await GEO.hydratePrivateImageElements(grid, "img.cl2-img-thumb");
-      }
+      if (!sec.isConnected || String(state.clDrawerArticle?.id) !== String(full.id) || !images.length) { sec.hidden = true; return; }
+      const grid = (sec.hidden = false, document.getElementById("clImgGrid"));
+      if (grid && typeof GEO.renderDrawerImageGrid === "function") await GEO.renderDrawerImageGrid(grid, images, escapeHtml);
+      else if (grid) grid.innerHTML = images.map((img) => `<div class="cl2-img"><div class="cl2-img-ph">${escapeHtml(img.title || img.alt || "配图")}</div><div class="cl2-img-cap">${escapeHtml(img.title || img.alt || "")}</div></div>`).join("");
     } catch (e) { sec.hidden = true; }
   }
 

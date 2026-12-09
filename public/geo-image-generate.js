@@ -107,6 +107,53 @@
     }));
   }
 
+  function safeDrawerImageUrl(rawUrl) {
+    const trimmed = String(rawUrl || "").trim();
+    if (!trimmed) return null;
+    if (isPrivateMaterialImageUrl(trimmed)) return { kind: "private", url: trimmed };
+    try {
+      const parsed = new URL(trimmed);
+      if (!["https:", "http:"].includes(parsed.protocol) || parsed.username || parsed.password) return null;
+      return { kind: "external", url: parsed.href };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  async function renderDrawerImageGrid(grid, images, escapeHtml) {
+    if (!grid) return;
+    const esc = typeof escapeHtml === "function" ? escapeHtml : (v) => String(v ?? "");
+    grid.innerHTML = images.map((img) => {
+      const label = img.title || img.alt || "配图";
+      const alt = img.alt || img.title || "文章配图";
+      const cap = esc(img.title || img.alt || "");
+      const safe = safeDrawerImageUrl(img.url);
+      let media = `<div class="cl2-img-ph">${esc(label)}</div>`;
+      if (safe?.kind === "private") {
+        media = `<a class="cl2-img-link" href="${esc(safe.url)}" data-private-image-url="${esc(safe.url)}" target="_blank" rel="noopener">`
+          + `<img class="cl2-img-thumb" data-private-image-url="${esc(safe.url)}" alt="${esc(alt)}" loading="lazy" hidden>`
+          + `<div class="cl2-img-ph">${esc(label)}</div></a>`;
+      } else if (safe?.kind === "external") {
+        media = `<a class="cl2-img-link" href="${esc(safe.url)}" target="_blank" rel="noopener noreferrer">`
+          + `<img class="cl2-img-thumb" src="${esc(safe.url)}" alt="${esc(alt)}" loading="lazy"></a>`;
+      }
+      return `<div class="cl2-img">${media}<div class="cl2-img-cap">${cap}</div></div>`;
+    }).join("");
+
+    grid.onclick = (event) => {
+      const link = event.target?.closest?.("a.cl2-img-link[data-private-image-url]");
+      if (!link) return;
+      const href = link.dataset?.privateImageUrl || link.getAttribute?.("href") || "";
+      if (!isPrivateMaterialImageUrl(href)) return;
+      event.preventDefault();
+      void fetchAuthorizedImageBlobUrl(href).then((blobUrl) => {
+        if (blobUrl) window.open?.(blobUrl, "_blank", "noopener");
+      });
+    };
+
+    await hydratePrivateImageElements(grid, "img.cl2-img-thumb");
+  }
+
   async function hydratePrivateMaterialImages() {
     if (state.materialsType !== "image") return;
     const rows = document.getElementById("matRows");
@@ -292,6 +339,7 @@
     isPrivateMaterialImageUrl,
     fetchAuthorizedImageBlobUrl,
     hydratePrivateImageElements,
+    renderDrawerImageGrid,
     hydratePrivateMaterialImages,
   });
 })();
