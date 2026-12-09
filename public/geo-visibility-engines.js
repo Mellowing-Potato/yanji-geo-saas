@@ -808,6 +808,29 @@
     return '<span class="pill bad">失败</span>';
   }
 
+  function formatExcerptPlainText(raw) {
+    var s = String(raw == null ? '' : raw);
+    if (!s) return '';
+    s = s.replace(/!\[([^\]]*)\]\([^)]+\)/g, '$1');
+    s = s.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
+    s = s.replace(/(?:\|\s*:?-{2,}:?\s*)+\|?/g, ' ');
+    s = s.replace(/\|\s*\|/g, '；');
+    s = s.replace(/^\s*\|+|\|+\s*$/g, '');
+    s = s.replace(/\s*\|\s*/g, ' · ');
+    s = s.replace(/(?:^|\s)(?:-{3,}|\*{3,}|_{3,})(?=\s|$)/g, ' ');
+    s = s.replace(/(?:^|\s)#{1,6}\s+/g, ' ');
+    s = s.replace(/(?:^|\n)\s*>\s?/g, ' ');
+    s = s.replace(/`([^`]+)`/g, '$1');
+    s = s.replace(/~~([^~]+)~~/g, '$1');
+    s = s.replace(/\*\*|__/g, '');
+    s = s.replace(/(^|\s)\*([^*\s][^*]*?)\*(?=\s|$|[，。！？、：；,.!?;:])/g, '$1$2');
+    s = s.replace(/\s+-\s+(?=\S)/g, ' · ');
+    s = s.replace(/(?:[；·]\s*){2,}/g, '；');
+    s = s.replace(/^[；·\s]+|[·\s]+$/g, '');
+    s = s.replace(/\s{2,}/g, ' ').trim();
+    return s;
+  }
+
   function renderComparisonCell(cell) {
     var searchLine = cell.search_performed === true
       ? ('是（检索 ' + fmtInt(cell.search_call_count || 0) + ' 次）')
@@ -835,7 +858,7 @@
       : ('<div class="muted">正文引用 — · 检索参考 ' + fmtInt(cell.retrieval_source_count || 0) + ' 条</div>');
 
     var bodyHtml = cell.qualified_completed && cell.answer_excerpt
-      ? ('<div class="gv-cmp-excerpt">' + esc(cell.answer_excerpt) + '</div>')
+      ? ('<div class="gv-cmp-excerpt">' + esc(formatExcerptPlainText(cell.answer_excerpt)) + '</div>')
       : ('<div class="gv-cmp-excerpt">' + esc(cell.missing_reason || '暂无可用回答内容') + '</div>');
 
     var detailBtn = cell.run_id

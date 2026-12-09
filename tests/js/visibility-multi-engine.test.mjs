@@ -335,7 +335,7 @@ function createHarness({ mutatedEnginesSource = null } = {}) {
               search_performed: true,
               search_call_count: 1,
               completed_at: '2026-11-30T10:01:00+08:00',
-              answer_excerpt: brandMarker + '支持多引擎 BYOK 联网可见性采样与证据归档。',
+              answer_excerpt: '--- ### ' + brandMarker + '核心优势 | 指标 | 详情 | |---|---| | **多引擎** | 支持 BYOK 联网采样 | <script>x</script>',
               brand_mentioned: true,
               matched_brand_terms: [brandMarker],
               competitors_mentioned: ['友商甲'],
@@ -739,6 +739,15 @@ check('并排对比同时展示已完成引擎（正文引用 1 条 / 检索参�
   && cmpHtml.includes('阿里云百炼千问')
   && cmpHtml.includes('待核对（未知不重发）')
   && cmpHtml.includes('缺失/异常样本不判定「品牌未提及」'));
+check('并排对比回答摘要预览框自动清洗原始 Markdown 标记并保持 HTML 安全转义',
+  cmpHtml.includes('言及科技P11核心优势')
+  && cmpHtml.includes('多引擎')
+  && cmpHtml.includes('支持 BYOK 联网采样')
+  && !cmpHtml.includes('### ')
+  && !cmpHtml.includes('**多引擎**')
+  && !cmpHtml.includes('|---|')
+  && !cmpHtml.includes('<script>')
+  && cmpHtml.includes('&lt;script&gt;'));
 
 // ── 5. 切项目、切账号与编辑连接表单时的迟到响应守卫 ──
 h.setHoldComparison(11);
