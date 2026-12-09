@@ -200,3 +200,34 @@ test('switching workspace discards late image generation response', async () => 
   assert.equal(h.nodes.matImageGeneratePreview.hidden, true, 'Late response from previous workspace must be discarded.');
   assert.equal(h.loadMaterialsCalls, 0);
 });
+
+test('article reading drawer hydrates private thumbnails via authorized blob URL and hides placeholder', async () => {
+  const h = createHarness();
+  const drawerImg = new FakeEl('img');
+  drawerImg.className = 'cl2-img-thumb';
+  drawerImg.hidden = true;
+  drawerImg.dataset = { privateImageUrl: '/api/v1/materials/images/12/file' };
+  const placeholder = new FakeEl('div');
+  placeholder.className = 'cl2-img-ph';
+  placeholder.classList = { contains: (c) => c === 'cl2-img-ph' };
+  placeholder.hidden = false;
+  drawerImg.nextElementSibling = placeholder;
+
+  const drawerGrid = new FakeEl('div', 'clImgGrid');
+  drawerGrid.querySelectorAll = (sel) => (sel === 'img.cl2-img-thumb' ? [drawerImg] : []);
+
+  await h.GEO.hydratePrivateImageElements(drawerGrid, 'img.cl2-img-thumb');
+
+  assert.equal(h.fetchCalls.length, 1);
+  assert.equal(h.fetchCalls[0].url, '/api/v1/materials/images/12/file');
+  assert.equal(h.fetchCalls[0].opts.headers.Authorization, 'Bearer test-token');
+  assert.match(drawerImg.src, /^blob:/, 'Drawer thumbnail must hydrate to authorized blob URL.');
+  assert.equal(drawerImg.hidden, false, 'Hydrated drawer thumbnail must be revealed.');
+  assert.equal(placeholder.hidden, true, 'Fallback placeholder must be hidden once thumbnail hydrates.');
+
+  // Content library script must wire clRenderDrawerImages to hydratePrivateImageElements + safe URL checks.
+  const clScript = readFileSync(new URL('../../public/geo-entry-content-library.js', import.meta.url), 'utf8');
+  assert.match(clScript, /clSafeDrawerImageUrl/);
+  assert.match(clScript, /class="cl2-img-thumb"/);
+  assert.match(clScript, /GEO\.hydratePrivateImageElements\(grid,\s*"img\.cl2-img-thumb"\)/);
+});

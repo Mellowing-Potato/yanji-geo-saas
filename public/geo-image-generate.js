@@ -83,12 +83,10 @@
     return objectUrl;
   }
 
-  async function hydratePrivateMaterialImages() {
-    if (state.materialsType !== "image") return;
-    const rows = document.getElementById("matRows");
-    if (!rows || typeof rows.querySelectorAll !== "function") return;
+  async function hydratePrivateImageElements(container, selector = "img.mat-thumb") {
+    if (!container || typeof container.querySelectorAll !== "function") return;
     const scope = ensureBlobScope();
-    const imgs = [...rows.querySelectorAll("img.mat-thumb")];
+    const imgs = [...container.querySelectorAll(selector)];
     await Promise.all(imgs.map(async (img) => {
       const rawUrl = img.dataset?.privateImageUrl || img.getAttribute?.("src") || img.src || "";
       if (!isPrivateMaterialImageUrl(rawUrl)) return;
@@ -97,11 +95,22 @@
         const blobUrl = await fetchAuthorizedImageBlobUrl(rawUrl);
         if (blobUrl && currentScope() === scope) {
           img.src = blobUrl;
+          if ("hidden" in img) img.hidden = false;
+          const fallback = img.nextElementSibling;
+          if (fallback && fallback.classList?.contains?.("cl2-img-ph")) {
+            fallback.hidden = true;
+          }
         }
       } catch (_) {
-        // Keep alt text when image cannot be read.
+        // Keep alt text or fallback placeholder when image cannot be read.
       }
     }));
+  }
+
+  async function hydratePrivateMaterialImages() {
+    if (state.materialsType !== "image") return;
+    const rows = document.getElementById("matRows");
+    await hydratePrivateImageElements(rows, "img.mat-thumb");
   }
 
   function setBusy(busy) {
@@ -280,6 +289,9 @@
     toggleImageGeneratePanel: togglePanel,
     submitImageGeneration,
     syncImageGenerateAvailability,
+    isPrivateMaterialImageUrl,
+    fetchAuthorizedImageBlobUrl,
+    hydratePrivateImageElements,
     hydratePrivateMaterialImages,
   });
 })();
