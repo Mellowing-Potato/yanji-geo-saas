@@ -42,9 +42,9 @@ const state = {
       base_url: 'https://dashscope.example.test/v1',
       json_mode: true,
       embeddings: true,
-      embedding_models: ['text-embedding-v4', 'text-embedding-v3'],
-      default_embedding_model: 'text-embedding-v4',
-      default_models: { text: 'qwen3.5-plus', vision: 'qwen-vl-max', image: 'qwen-image-plus', embedding: 'text-embedding-v4', visibility: 'qwen3.5-plus' },
+      embedding_models: ['qwen3.7-text-embedding', 'qwen3.7-text-embedding-flash', 'text-embedding-v4', 'text-embedding-v3'],
+      default_embedding_model: 'qwen3.7-text-embedding',
+      default_models: { text: 'qwen3.7-plus', vision: 'qwen3.7-plus', image: 'qwen-image-3.0-pro', embedding: 'qwen3.7-text-embedding', visibility: 'qwen3.7-plus' },
     },
     volces: {
       base_url: 'https://ark.example.test/api/v3',
@@ -133,8 +133,8 @@ assert.equal(calls.filter(call => call.path.endsWith('/test')).length, 1);
 fields.provider.value = 'dashscope';
 fields.model.value = '';
 handlers.syncProviderModelSuggestion(form, null);
-assert.equal(fields.model.value, 'text-embedding-v4', 'Unconfigured dashscope embedding must auto-fill text-embedding-v4.');
-assert.match(nameHelp.textContent, /text-embedding-v4.*text-embedding-v3/);
+assert.equal(fields.model.value, 'qwen3.7-text-embedding', 'Unconfigured dashscope embedding must auto-fill qwen3.7-text-embedding.');
+assert.match(nameHelp.textContent, /qwen3\.7-text-embedding.*text-embedding-v4/);
 fields.model.value = 'text-embedding-v3';
 handlers.syncProviderModelSuggestion(form, { model: 'text-embedding-v3' });
 assert.equal(fields.model.value, 'text-embedding-v3', 'Saved embedding model must not be overwritten by default suggestion.');
@@ -149,9 +149,9 @@ assert.match(nameHelp.textContent, /doubao-embedding-vision-251215.*测试连接
 otherFields.provider.value = 'dashscope';
 otherFields.model.value = '';
 handlers.syncProviderModelSuggestion(otherForm, null);
-assert.equal(otherFields.model.value, 'qwen3.5-plus', 'Unconfigured text slot must auto-fill provider official default model.');
+assert.equal(otherFields.model.value, 'qwen3.7-plus', 'Unconfigured text slot must auto-fill provider official default model.');
 
-for (const [slot, expected] of [['vision', 'qwen-vl-max'], ['image', 'qwen-image-plus'], ['visibility', 'doubao-seed-2-0-lite-260428']]) {
+for (const [slot, expected] of [['vision', 'qwen3.7-plus'], ['image', 'qwen-image-3.0-pro'], ['visibility', 'doubao-seed-2-0-lite-260428']]) {
   const slotFields = { provider: { value: slot === 'visibility' ? 'volces' : 'dashscope' }, model: { value: '' } };
   const slotHelp = { textContent: '' };
   handlers.syncProviderModelSuggestion({

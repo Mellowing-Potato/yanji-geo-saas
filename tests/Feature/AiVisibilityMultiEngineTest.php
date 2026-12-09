@@ -800,6 +800,92 @@ class AiVisibilityMultiEngineTest extends TestCase
         ))->assertStatus(404);
     }
 
+    public function test_connection_create_and_update_auto_adapt_default_model_and_base_url_when_omitted(): void
+    {
+        [$tenant, $admin] = $this->createTenantAdmin('auto-adapt-defaults');
+        Sanctum::actingAs($admin, ['*']);
+
+        $indexResp = $this->forTenant($tenant)->getJson('/api/v1/visibility/connections')
+            ->assertOk();
+        $providersByKey = collect($indexResp->json('providers'))->keyBy('provider');
+        $this->assertSame('qwen3.7-plus', $providersByKey['dashscope']['default_model'] ?? null);
+        $this->assertSame('doubao-seed-2-0-lite-260428', $providersByKey['volces']['default_model'] ?? null);
+        $this->assertSame('gpt-4.1-mini', $providersByKey['openai']['default_model'] ?? null);
+
+        $dashCreated = $this->forTenant($tenant)->postJson('/api/v1/visibility/connections', [
+            'provider' => 'dashscope',
+            'api_key' => 'sk-test-dashscope-auto-1111',
+            'is_active' => false,
+        ])->assertCreated();
+
+        $this->assertSame('qwen3.7-plus', $dashCreated->json('data.model'));
+        $this->assertSame('https://dashscope.aliyuncs.com/compatible-mode/v1', $dashCreated->json('data.base_url'));
+        $this->assertSame('阿里云百炼（通义） · qwen3.7-plus', $dashCreated->json('data.label'));
+        $this->assertFalse((bool) $dashCreated->json('data.is_active'));
+        $this->assertSame([], $this->transport->requests, '仅填 Key 自动适配创建连接绝不能自动发起付费联网探针。');
+
+        $connId = (int) $dashCreated->json('data.id');
+
+        // 手动覆写模型后再留空 model，应自动恢复为供应商默认模型并递增 revision
+        $this->forTenant($tenant)->patchJson('/api/v1/visibility/connections/'.$connId, [
+            'model' => 'qwen3-max',
+        ])->assertOk()
+            ->assertJsonPath('data.model', 'qwen3-max')
+            ->assertJsonPath('data.revision', 2);
+
+        $this->forTenant($tenant)->patchJson('/api/v1/visibility/connections/'.$connId, [
+            'model' => '',
+        ])->assertOk()
+            ->assertJsonPath('data.model', 'qwen3.7-plus')
+            ->assertJsonPath('data.revision', 3);
+
+        // 显式传入非法模型格式仍应被 422 拒绝
+        $this->forTenant($tenant)->postJson('/api/v1/visibility/connections', [
+            'provider' => 'dashscope',
+            'model' => 'invalid model with spaces',
+            'api_key' => 'sk-test-invalid-model-2222',
+        ])->assertStatus(422);
+    }
+
+    public function test_dashscope_and_openai_adapters_surface_redacted_upstream_error_and_max_output_tokens(): void
+    {
+        $registry = $this->app->make(VisibilityAdapterRegistry::class);
+
+        $dash = $registry->forProvider('dashscope');
+        $failed = $dash->normalizePayload(
+            question: '测试问题',
+            model: 'qwen3.5-plus',
+            payload: [
+                'id' => 'resp_failed_01',
+                'status' => 'failed',
+                'output' => [],
+                'error' => [
+                    'code' => 'AccessDenied',
+                    'message' => 'Key sk-test-secret-99999999 has no access to web_search.',
+                ],
+            ],
+            durationSeconds: 0.5,
+        );
+        $this->assertFalse($failed->success);
+        $this->assertStringContainsString('[AccessDenied]', (string) $failed->errorMessage);
+        $this->assertStringContainsString('[redacted_secret]', (string) $failed->errorMessage);
+        $this->assertStringNotContainsString('sk-test-secret-99999999', (string) $failed->errorMessage);
+
+        $incomplete = $dash->normalizePayload(
+            question: '测试问题',
+            model: 'qwen3.5-plus',
+            payload: [
+                'id' => 'resp_incomplete_01',
+                'status' => 'incomplete',
+                'output' => [],
+                'incomplete_details' => ['reason' => 'max_output_tokens'],
+            ],
+            durationSeconds: 0.5,
+        );
+        $this->assertFalse($incomplete->success);
+        $this->assertStringContainsString('max_output_tokens', (string) $incomplete->errorMessage);
+    }
+
     /**
      * @return array{0: Tenant, 1: User}
      */

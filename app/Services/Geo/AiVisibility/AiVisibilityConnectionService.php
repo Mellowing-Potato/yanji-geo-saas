@@ -74,8 +74,8 @@ final class AiVisibilityConnectionService
         $validated = Validator::make($input, [
             'provider' => ['required', 'string', Rule::in(AiVisibilityConnection::PROVIDERS)],
             'label' => ['nullable', 'string', 'max:120'],
-            'base_url' => ['required', 'string', 'max:2048'],
-            'model' => ['required', 'string', 'max:120', 'regex:/^[a-zA-Z0-9][a-zA-Z0-9._:\/\-]*$/'],
+            'base_url' => ['nullable', 'string', 'max:2048'],
+            'model' => ['nullable', 'string', 'max:120', 'regex:/^[a-zA-Z0-9][a-zA-Z0-9._:\/\-]*$/'],
             'api_key' => ['required', 'string', 'min:1', 'max:500', 'regex:/^[^\s\x00-\x1f\x7f]+$/'],
             'locale' => ['nullable', 'string', 'max:20'],
             'region' => ['nullable', 'string', 'max:64'],
@@ -83,8 +83,22 @@ final class AiVisibilityConnectionService
         ])->validate();
 
         $provider = strtolower(trim((string) $validated['provider']));
-        $baseUrl = $this->validateSafeBaseUrl($provider, (string) $validated['base_url']);
-        $model = trim((string) $validated['model']);
+        $rawBaseUrl = trim((string) ($validated['base_url'] ?? ''));
+        if ($rawBaseUrl === '') {
+            $rawBaseUrl = $this->config->defaultBaseUrl($provider);
+        }
+        $baseUrl = $this->validateSafeBaseUrl($provider, $rawBaseUrl);
+
+        $model = trim((string) ($validated['model'] ?? ''));
+        if ($model === '') {
+            $model = $this->config->defaultModel($provider);
+        }
+        if ($model === '') {
+            throw ValidationException::withMessages([
+                'model' => '未能为该供应商匹配默认联网模型，请手动指定模型名称。',
+            ]);
+        }
+
         $locale = $this->normalizeLocale($validated['locale'] ?? null);
         $region = $this->cleanNullableString($validated['region'] ?? null, 64);
         $label = $this->cleanNullableString($validated['label'] ?? null, 120)
@@ -119,8 +133,8 @@ final class AiVisibilityConnectionService
         $validated = Validator::make($input, [
             'provider' => ['sometimes', 'required', 'string', Rule::in(AiVisibilityConnection::PROVIDERS)],
             'label' => ['sometimes', 'nullable', 'string', 'max:120'],
-            'base_url' => ['sometimes', 'required', 'string', 'max:2048'],
-            'model' => ['sometimes', 'required', 'string', 'max:120', 'regex:/^[a-zA-Z0-9][a-zA-Z0-9._:\/\-]*$/'],
+            'base_url' => ['sometimes', 'nullable', 'string', 'max:2048'],
+            'model' => ['sometimes', 'nullable', 'string', 'max:120', 'regex:/^[a-zA-Z0-9][a-zA-Z0-9._:\/\-]*$/'],
             'api_key' => ['nullable', 'string', 'min:1', 'max:500', 'regex:/^[^\s\x00-\x1f\x7f]+$/'],
             'locale' => ['sometimes', 'nullable', 'string', 'max:20'],
             'region' => ['sometimes', 'nullable', 'string', 'max:64'],
@@ -138,14 +152,35 @@ final class AiVisibilityConnectionService
                 ? strtolower(trim((string) $validated['provider']))
                 : (string) $connection->provider;
 
-            $rawBaseUrl = array_key_exists('base_url', $validated)
-                ? (string) $validated['base_url']
-                : (string) $connection->base_url;
+            $providerChanged = $nextProvider !== (string) $connection->provider;
+
+            if (array_key_exists('base_url', $validated)) {
+                $rawBaseUrl = trim((string) ($validated['base_url'] ?? ''));
+                if ($rawBaseUrl === '') {
+                    $rawBaseUrl = $this->config->defaultBaseUrl($nextProvider);
+                }
+            } elseif ($providerChanged) {
+                $rawBaseUrl = $this->config->defaultBaseUrl($nextProvider);
+            } else {
+                $rawBaseUrl = (string) $connection->base_url;
+            }
             $nextBaseUrl = $this->validateSafeBaseUrl($nextProvider, $rawBaseUrl);
 
-            $nextModel = array_key_exists('model', $validated)
-                ? trim((string) $validated['model'])
-                : (string) $connection->model;
+            if (array_key_exists('model', $validated)) {
+                $nextModel = trim((string) ($validated['model'] ?? ''));
+                if ($nextModel === '') {
+                    $nextModel = $this->config->defaultModel($nextProvider);
+                }
+            } elseif ($providerChanged) {
+                $nextModel = $this->config->defaultModel($nextProvider);
+            } else {
+                $nextModel = (string) $connection->model;
+            }
+            if ($nextModel === '') {
+                throw ValidationException::withMessages([
+                    'model' => '未能为该供应商匹配默认联网模型，请手动指定模型名称。',
+                ]);
+            }
 
             $nextLocale = array_key_exists('locale', $validated)
                 ? $this->normalizeLocale($validated['locale'])

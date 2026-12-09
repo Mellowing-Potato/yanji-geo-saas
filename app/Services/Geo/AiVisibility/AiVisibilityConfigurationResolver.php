@@ -468,6 +468,22 @@ final class AiVisibilityConfigurationResolver
         };
     }
 
+    public function defaultModel(string $provider): string
+    {
+        $normalized = strtolower(trim($provider));
+        $configured = config("ai-providers.{$normalized}.default_models.visibility");
+        if (is_string($configured) && trim($configured) !== '') {
+            return trim($configured);
+        }
+
+        return match ($normalized) {
+            'volces' => 'doubao-seed-2-0-lite-260428',
+            'dashscope' => 'qwen3.7-plus',
+            'openai' => 'gpt-4.1-mini',
+            default => '',
+        };
+    }
+
     /**
      * @return list<array<string, mixed>>
      */
@@ -478,6 +494,7 @@ final class AiVisibilityConfigurationResolver
                 'provider' => 'volces',
                 'name' => $this->providerLabel('volces'),
                 'default_base_url' => $this->defaultBaseUrl('volces'),
+                'default_model' => $this->defaultModel('volces'),
                 'protocol_version' => $this->defaultProtocolVersion('volces'),
                 'allowed_hosts' => $this->allowedHostsForProvider('volces'),
                 'protocol_note' => '火山方舟 Responses API + web_search 工具（store=true，支持 GET /responses/{id} 恢复）',
@@ -486,6 +503,7 @@ final class AiVisibilityConfigurationResolver
                 'provider' => 'dashscope',
                 'name' => $this->providerLabel('dashscope'),
                 'default_base_url' => $this->defaultBaseUrl('dashscope'),
+                'default_model' => $this->defaultModel('dashscope'),
                 'protocol_version' => $this->defaultProtocolVersion('dashscope'),
                 'allowed_hosts' => $this->allowedHostsForProvider('dashscope'),
                 'protocol_note' => '阿里云百炼 OpenAI 兼容 Responses API + web_search 工具（分离 web_search_call.action.sources 与正文引用）',
@@ -494,6 +512,7 @@ final class AiVisibilityConfigurationResolver
                 'provider' => 'openai',
                 'name' => $this->providerLabel('openai'),
                 'default_base_url' => $this->defaultBaseUrl('openai'),
+                'default_model' => $this->defaultModel('openai'),
                 'protocol_version' => $this->defaultProtocolVersion('openai'),
                 'allowed_hosts' => $this->allowedHostsForProvider('openai'),
                 'protocol_note' => 'OpenAI Responses API + web_search + include=[web_search_call.action.sources]（严格分离检索参考与 url_citation）',

@@ -40,6 +40,9 @@ check('保留兼容标题文案且三份前端模板/脚本零内联 style',
   && !/\bstyle\s*=/.test(blade)
   && !/\bstyle\s*=/.test(enginesSource)
   && !/\.style\b/.test(enginesSource));
+check('模型名称与接入地址输入框不再标记 HTML required，用户只需填厂商 Key 即可保存',
+  !/<input[^>]*id="engineConnModel"[^>]*\brequired\b/.test(blade)
+  && !/<input[^>]*id="engineConnBaseUrl"[^>]*\brequired\b/.test(blade));
 
 function response(body, status = 200) {
   return {
@@ -118,7 +121,7 @@ function createHarness({ mutatedEnginesSource = null } = {}) {
     'engineConnectionsPanel', 'engineConnectionsBadge', 'refreshEngineConnectionsBtn',
     'toggleEngineConnFormBtn', 'engineDailyBudgetBanner', 'engineConnectionMsg',
     'engineConnectionsListHost', 'engineConnectionForm', 'engineConnFormTitle',
-    'cancelEngineConnEditBtn', 'engineConnProvider', 'engineConnLabel', 'engineConnModel',
+    'cancelEngineConnEditBtn', 'engineConnProvider', 'engineConnLabel', 'engineConnModel', 'engineConnModelHelp',
     'engineConnBaseUrl', 'engineConnHostHint', 'engineConnApiKeyLabel', 'engineConnApiKey',
     'engineConnApiKeyHelp', 'engineConnLocale', 'engineConnRegion', 'engineConnIsActive',
     'saveEngineConnBtn', 'cohortEnginePickerHost', 'freeRunEnginePickerHost', 'freeRunBudgetPreview',
@@ -593,12 +596,43 @@ check('首屏加载绝不自动发起付费连接探针',
   !h.requests.some((r) => r.path.endsWith('/test')));
 
 h.nodes.get('#toggleEngineConnFormBtn').trigger('click');
-check('打开新增连接表单时「启用此监测连接」默认未勾选（不自动启用）',
+check('打开新增连接表单时「启用此监测连接」默认未勾选，并自动预填阿里云百炼默认联网模型与地址',
   h.nodes.get('#engineConnectionForm').hidden === false
-  && h.nodes.get('#engineConnIsActive').checked === false);
+  && h.nodes.get('#engineConnIsActive').checked === false
+  && h.nodes.get('#engineConnProvider').value === 'dashscope'
+  && h.nodes.get('#engineConnModel').value === 'qwen3.7-plus'
+  && h.nodes.get('#engineConnBaseUrl').value === 'https://dashscope.aliyuncs.com/compatible-mode/v1');
 
+h.nodes.get('#engineConnProvider').value = 'volces';
+h.nodes.get('#engineConnProvider').trigger('change');
+check('切换供应商为火山方舟时自动适配豆包默认联网模型与地址',
+  h.nodes.get('#engineConnModel').value === 'doubao-seed-2-0-lite-260428'
+  && h.nodes.get('#engineConnBaseUrl').value === 'https://ark.cn-beijing.volces.com/api/v3');
+
+h.nodes.get('#engineConnProvider').value = 'dashscope';
+h.nodes.get('#engineConnProvider').trigger('change');
+// 即便用户清空模型与接入地址，仅填写 API Key 提交也应自动适配并成功保存（不阻塞）
+h.nodes.get('#engineConnModel').value = '';
+h.nodes.get('#engineConnBaseUrl').value = '';
+h.nodes.get('#engineConnApiKey').value = 'sk-test-dashscope-key-only-0001';
+h.nodes.get('#engineConnectionForm').trigger('submit');
+await flushMicrotasks();
+
+const autoAdaptCreateReq = h.requests.find((r) => r.path === '/api/v1/visibility/connections' && r.method === 'POST');
+check('仅填写厂商 API Key（留空模型与地址）提交时自动适配默认模型 qwen3.7-plus 且不发付费探针',
+  Boolean(autoAdaptCreateReq)
+  && autoAdaptCreateReq.body.provider === 'dashscope'
+  && autoAdaptCreateReq.body.model === 'qwen3.7-plus'
+  && autoAdaptCreateReq.body.base_url === 'https://dashscope.aliyuncs.com/compatible-mode/v1'
+  && autoAdaptCreateReq.body.is_active === false
+  && !h.requests.some((r) => r.path.endsWith('/test')));
+
+h.nodes.get('#toggleEngineConnFormBtn').trigger('click');
 h.nodes.get('#engineConnProvider').value = 'openai';
 h.nodes.get('#engineConnProvider').trigger('change');
+check('切换供应商为 OpenAI 时自动适配 gpt-4.1-mini，同时仍支持高级用户手动覆写',
+  h.nodes.get('#engineConnModel').value === 'gpt-4.1-mini'
+  && h.nodes.get('#engineConnBaseUrl').value === 'https://api.openai.com/v1');
 h.nodes.get('#engineConnLabel').value = 'OpenAI 备用连接';
 h.nodes.get('#engineConnModel').value = 'gpt-4.1';
 h.nodes.get('#engineConnBaseUrl').value = 'https://api.openai.com/v1';
@@ -606,9 +640,11 @@ h.nodes.get('#engineConnApiKey').value = 'sk-test-new-openai-0003';
 h.nodes.get('#engineConnectionForm').trigger('submit');
 await flushMicrotasks();
 
-const createReq = h.requests.find((r) => r.path === '/api/v1/visibility/connections' && r.method === 'POST');
-check('保存新连接默认 is_active=false 且不自动发送 /test 探针',
+const createReqs = h.requests.filter((r) => r.path === '/api/v1/visibility/connections' && r.method === 'POST');
+const createReq = createReqs[createReqs.length - 1];
+check('保存新连接默认 is_active=false、保留手动覆写模型 gpt-4.1 且不自动发送 /test 探针',
   Boolean(createReq)
+  && createReq.body.model === 'gpt-4.1'
   && createReq.body.is_active === false
   && !h.requests.some((r) => r.path.endsWith('/test')));
 

@@ -22,14 +22,14 @@ return [
         // v3/v4 support dimensions=1024.
         'name' => '阿里云百炼', 'base_url' => 'https://dashscope.aliyuncs.com/compatible-mode/v1',
         'json_mode' => true, 'embeddings' => true,
-        'embedding_models' => ['text-embedding-v4', 'text-embedding-v3'],
-        'default_embedding_model' => 'text-embedding-v4',
+        'embedding_models' => ['qwen3.7-text-embedding', 'qwen3.7-text-embedding-flash', 'text-embedding-v4', 'text-embedding-v3'],
+        'default_embedding_model' => 'qwen3.7-text-embedding',
         'default_models' => [
-            'text' => 'qwen3.5-plus',
-            'vision' => 'qwen-vl-max',
-            'image' => 'qwen-image-plus',
-            'embedding' => 'text-embedding-v4',
-            'visibility' => 'qwen3.5-plus',
+            'text' => 'qwen3.7-plus',
+            'vision' => 'qwen3.7-plus',
+            'image' => 'qwen-image-3.0-pro',
+            'embedding' => 'qwen3.7-text-embedding',
+            'visibility' => 'qwen3.7-plus',
         ],
     ],
     'volces' => [

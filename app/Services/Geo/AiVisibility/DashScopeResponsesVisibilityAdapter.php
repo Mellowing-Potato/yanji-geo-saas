@@ -6,6 +6,7 @@ use App\Services\Outbound\OutboundRequestBlockedException;
 use App\Services\Outbound\OutboundRequestFailedException;
 use App\Services\Outbound\SafeOutboundHttpClient;
 use App\Services\Outbound\SecureHttpFactory;
+use App\Support\OperationalTextRedactor;
 
 /**
  * Adapter 2 · 阿里云百炼/通义（dashscope）官方 OpenAI 兼容 Responses API 联网搜索适配器。
@@ -261,6 +262,45 @@ final class DashScopeResponsesVisibilityAdapter implements VisibilityProviderAda
 
         if (($status !== '' && $status !== 'completed') || $answerText === '') {
             $receipt['status'] = 'failed';
+            if ($status !== '') {
+                $receipt['upstream_status'] = $status;
+            }
+            $incompleteReason = is_string(data_get($payload, 'incomplete_details.reason'))
+                ? trim((string) data_get($payload, 'incomplete_details.reason'))
+                : '';
+            if ($incompleteReason !== '') {
+                $receipt['incomplete_reason'] = OperationalTextRedactor::redact($incompleteReason);
+            }
+            $upstreamCode = is_scalar(data_get($payload, 'error.code'))
+                ? trim((string) data_get($payload, 'error.code'))
+                : '';
+            $upstreamMsg = is_string(data_get($payload, 'error.message'))
+                ? trim((string) data_get($payload, 'error.message'))
+                : '';
+            if ($upstreamCode !== '') {
+                $receipt['upstream_error_code'] = OperationalTextRedactor::redact($upstreamCode);
+            }
+
+            if ($status !== '' && $status !== 'completed') {
+                if (in_array($incompleteReason, ['length', 'max_output_tokens'], true)) {
+                    $errorMessage = '上游回答达到长度上限（'.$incompleteReason.'），未生成完整结果。';
+                } elseif ($upstreamCode !== '' || $upstreamMsg !== '') {
+                    $parts = [];
+                    if ($upstreamCode !== '') {
+                        $parts[] = '['.(OperationalTextRedactor::redact($upstreamCode) ?? $upstreamCode).']';
+                    }
+                    if ($upstreamMsg !== '') {
+                        $parts[] = (string) (OperationalTextRedactor::redact($upstreamMsg) ?? $upstreamMsg);
+                    }
+                    $errorMessage = '上游未完成本次请求（'.$status.'：'.implode(' ', $parts).'）。';
+                } elseif ($incompleteReason !== '') {
+                    $errorMessage = '上游未完成本次请求（'.$status.'：'.(OperationalTextRedactor::redact($incompleteReason) ?? $incompleteReason).'）。';
+                } else {
+                    $errorMessage = '上游未完成本次请求（'.$status.'）。';
+                }
+            } else {
+                $errorMessage = '上游返回没有可读正文';
+            }
 
             return new AiVisibilityResult(
                 success: false,
@@ -274,11 +314,7 @@ final class DashScopeResponsesVisibilityAdapter implements VisibilityProviderAda
                 searchCallCount: $searchCallCount,
                 searchCountEstimated: false,
                 durationSeconds: $durationSeconds,
-                errorMessage: $status !== '' && $status !== 'completed'
-                    ? (data_get($payload, 'incomplete_details.reason') === 'length'
-                        ? '上游回答达到长度上限，未生成完整结果。'
-                        : '上游未完成本次请求。')
-                    : '上游返回没有可读正文',
+                errorMessage: $errorMessage,
                 finishReason: $status !== '' ? $status : null,
                 gateway: $receipt,
                 searchPerformed: $searchCallCount > 0 || $searchQueries !== [] || $retrievalSources !== [],
