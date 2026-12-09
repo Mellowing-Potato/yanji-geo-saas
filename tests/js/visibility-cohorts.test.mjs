@@ -625,7 +625,7 @@ nodes.get('#cohortsSummaryHost').trigger('click', {
 await flush();
 check('分母导出按钮调用受鉴权批次导出接口并触发文件下载',
   requests.some((r) => r.path === '/api/v1/visibility/batches/batch-p22-r2/export/csv')
-  && downloads.some((d) => d.download === 'ai-visibility-cohort-batch-p22-r2.csv'));
+  && downloads.some((d) => d.download === 'yanji-geo-ai-visibility-cohort-batch-p22-r2.csv'));
 
 // 6. 内存反向对照：移除迟到响应守卫时，旧项目响应确实会污染当前项目概览（证明上述断言非空转）。
 const unguardedSource = instrumented.replace(

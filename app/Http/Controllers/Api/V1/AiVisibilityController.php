@@ -16,6 +16,7 @@ use App\Services\Reports\AiVisibilityAnalyticsFilter;
 use App\Services\Reports\AiVisibilityAnalyticsService;
 use App\Services\Reports\AiVisibilityComparisonService;
 use App\Services\Reports\AiVisibilitySovCitationService;
+use App\Services\Reports\ExportFilename;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -287,7 +288,7 @@ class AiVisibilityController extends Controller
                 200,
                 [
                     'Content-Type' => 'application/json; charset=utf-8',
-                    'Content-Disposition' => 'attachment; filename="ai-visibility-cohort-'.$safeBatch.'.json"',
+                    'Content-Disposition' => 'attachment; filename="'.ExportFilename::prefixed('ai-visibility-cohort-'.$safeBatch, 'json').'"',
                 ],
             );
         }
@@ -301,7 +302,7 @@ class AiVisibilityController extends Controller
             200,
             [
                 'Content-Type' => 'text/csv; charset=utf-8',
-                'Content-Disposition' => 'attachment; filename="ai-visibility-cohort-'.$safeBatch.'.csv"',
+                'Content-Disposition' => 'attachment; filename="'.ExportFilename::prefixed('ai-visibility-cohort-'.$safeBatch, 'csv').'"',
             ],
         );
     }
@@ -404,7 +405,7 @@ class AiVisibilityController extends Controller
             ? $this->service->buildHtmlReport($run)
             : $this->service->buildMarkdownReport($run);
 
-        $filename = 'ai-visibility-report-'.$run->id.'.'.$format;
+        $filename = ExportFilename::prefixed('ai-visibility-report-'.$run->id, $format);
         $contentType = $format === 'html' ? 'text/html; charset=utf-8' : 'text/markdown; charset=utf-8';
 
         return response()->stream(

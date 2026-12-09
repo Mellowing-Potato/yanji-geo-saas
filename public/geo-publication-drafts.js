@@ -40,7 +40,8 @@
     var url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
     var link = node('a');
     link.href = url;
-    link.download = (payload.title.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-').slice(0, 70) || '文章') + '-发布准备.html';
+    var rawTitle = payload.title.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-').trim().replace(/^yao[-_]geo[-_]+/i, '').slice(0, 70) || '文章';
+    link.download = (/^yanji-geo-/i.test(rawTitle) ? rawTitle : 'yanji-geo-' + rawTitle) + '-发布准备.html';
     document.body.appendChild(link);
     link.click();
     link.remove();

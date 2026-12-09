@@ -15,6 +15,7 @@ use App\Services\Content\ArticleTrashService;
 use App\Services\Content\EditorAssetService;
 use App\Services\Content\WeChatArticleExporter;
 use App\Services\Distribution\ExternalTakedownService;
+use App\Services\Reports\ExportFilename;
 use App\Support\OperationalTextRedactor;
 use App\Support\TenantContext;
 use Illuminate\Http\JsonResponse;
@@ -467,10 +468,9 @@ class ArticleController extends Controller
     {
         $this->ensureCurrentTenantArticle($article);
 
-        $filename = sprintf(
-            'geo-report-%d-%d.md',
-            $article->project_id,
-            $article->id,
+        $filename = ExportFilename::prefixed(
+            sprintf('report-%d-%d', $article->project_id, $article->id),
+            'md',
         );
 
         return response(OperationalTextRedactor::redact($article->body_markdown ?? '', truncate: false) ?? '', 200, [
@@ -487,9 +487,11 @@ class ArticleController extends Controller
         $body = OperationalTextRedactor::redact($article->body_markdown ?? '', truncate: false) ?? '';
         $summary = OperationalTextRedactor::redact($article->summary ?? '', truncate: false) ?? '';
 
+        $filename = ExportFilename::prefixed('article-'.$article->id, 'docx');
+
         return response($this->wordExporter->toDocx($title, $body, $summary), 200, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-            'Content-Disposition' => 'attachment; filename="geo-article-'.$article->id.'.docx"',
+            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
         ]);
     }
 

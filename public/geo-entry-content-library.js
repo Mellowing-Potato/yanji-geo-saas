@@ -614,7 +614,7 @@
   async function clDownload(article, kind) {
     const wechat = kind === "wechat";
     const url = `/api/v1/articles/${article.id}/export/${wechat ? "wechat" : "docx"}`;
-    const filename = articleDisplayTitle(article).replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-").trim() || `文章-${article.id}`;
+    const filename = ((s) => (/^yanji-geo-/i.test(s) ? s : `yanji-geo-${s}`))(articleDisplayTitle(article).replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-").trim().replace(/^yao[-_]geo[-_]+/i, "") || `文章-${article.id}`);
     try {
       const response = await fetch(url, { credentials: "include", headers: authHeaders({ Accept: wechat ? "application/json" : "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }) });
       if (!response.ok) throw new Error("下载失败。");
@@ -1549,10 +1549,10 @@
     try {
       const iBody = await api(`/api/v1/articles/${full.id}/images`);
       const images = iBody.data || iBody || [];
-      if (!images.length) { sec.hidden = true; return; }
-      sec.hidden = false;
-      const grid = document.getElementById("clImgGrid");
-      if (grid) grid.innerHTML = images.map((img) => `<div class="cl2-img"><div class="cl2-img-ph">${escapeHtml(img.title || img.alt || "配图")}</div><div class="cl2-img-cap">${escapeHtml(img.title || img.alt || "")}</div></div>`).join("");
+      if (!sec.isConnected || String(state.clDrawerArticle?.id) !== String(full.id) || !images.length) { sec.hidden = true; return; }
+      const grid = (sec.hidden = false, document.getElementById("clImgGrid"));
+      if (grid && typeof GEO.renderDrawerImageGrid === "function") await GEO.renderDrawerImageGrid(grid, images, escapeHtml);
+      else if (grid) grid.innerHTML = images.map((img) => `<div class="cl2-img"><div class="cl2-img-ph">${escapeHtml(img.title || img.alt || "配图")}</div><div class="cl2-img-cap">${escapeHtml(img.title || img.alt || "")}</div></div>`).join("");
     } catch (e) { sec.hidden = true; }
   }
 

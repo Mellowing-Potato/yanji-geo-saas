@@ -18,6 +18,8 @@ use Illuminate\Validation\ValidationException;
 final class ModelSources
 {
     private const KNOWN_1024_EMBEDDING_MODELS = [
+        'qwen3.7-text-embedding',
+        'qwen3.7-text-embedding-flash',
         'text-embedding-v4',
         'text-embedding-v3',
         'embedding-3',

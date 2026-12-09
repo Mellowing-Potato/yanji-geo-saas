@@ -538,7 +538,10 @@ def main() -> None:
     data = load_input(Path(args.input))
     output_dir = Path(args.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
-    base = slug(data.get("slug") or data["brand_name"]) + "-yao-geo-brand-graph"
+    raw_slug = re.sub(r"(?:^|[-_]+)yao[-_]geo(?:[-_]+|$)", "-", slug(data.get("slug") or data["brand_name"]), flags=re.IGNORECASE).strip("-")
+    raw_slug = re.sub(r"^yanji[-_]geo(?:[-_]+|$)", "", raw_slug, flags=re.IGNORECASE).strip("-")
+    raw_slug = re.sub(r"-{2,}", "-", raw_slug).strip("-") or "brand"
+    base = f"yanji-geo-brand-graph-{raw_slug}"
     paths = {
         "markdown": output_dir / f"{base}.md",
         "html": output_dir / f"{base}.html",

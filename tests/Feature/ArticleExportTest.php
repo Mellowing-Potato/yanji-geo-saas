@@ -44,7 +44,7 @@ class ArticleExportTest extends TestCase
             ->assertOk()
             ->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
 
-        $this->assertStringContainsString('.docx', $response->headers->get('Content-Disposition'));
+        $this->assertStringContainsString("yanji-geo-article-{$article->id}.docx", (string) $response->headers->get('Content-Disposition'));
         $this->assertStringStartsWith('PK', $response->getContent());
         $this->assertSame($previousEscaping, Settings::isOutputEscapingEnabled());
         $path = tempnam(sys_get_temp_dir(), 'geo-word-test-');
@@ -84,7 +84,7 @@ class ArticleExportTest extends TestCase
             ->assertOk()
             ->assertHeader('Content-Type', 'text/markdown; charset=UTF-8');
         $this->assertSame($body, $response->getContent());
-        $this->assertStringContainsString('.md', $response->headers->get('Content-Disposition'));
+        $this->assertStringContainsString("yanji-geo-report-{$article->project_id}-{$article->id}.md", (string) $response->headers->get('Content-Disposition'));
     }
 
     public function test_word_export_omits_summary_heading_when_summary_is_empty(): void

@@ -32,7 +32,7 @@
     return;
   }
   const {
-    state, elements, api, escapeHtml, formatDate, formatNumber, setMessage, validationMessage, confirmWorkspaceAction, openWorkspaceView, withBusyButton, showWorkspaceNotice, errorNoText, fillErrorNo, clToast, formatMoneyFen, copyText, downloadBlob, readableText, readableList, firstReadableList, fieldLabel, tryParseJsonValue, buildReportMarkdown, normalizeReport, parseStructuredResultFromText, downloadText, setFormValue, statusLabel, formatLabel, articleDisplayTitle, articleBodyBlock, articleReadableBody, articleSummaryText, clIsArticle, authHeaders, recentProjectStorageKey, runAnalysis, startAnalysisFromProject, openResultPage, renderArticlePublish, shouldUseReadableArticleBody, reportOneLineSummary, glanceFallbackLine, SECTION_LABELS, REPORT_SKIP_KEYS, REPORT_PAIR_KEYS, REPORT_POINT_KEYS, OPEN_SECTION_COUNT, LONG_REPORT_SECTION_THRESHOLD, REPORT_READING_ORDER, REPORT_DL_KEYS, REPORT_TABLE_KEYS, REPORT_OL_KEYS, REPORT_NOTE_KEYS, REPORT_CODE_KEYS, SECONDARY_REPORT_KEYS, REPORT_ZONE_OF, REPORT_ZONE_CARRY, REPORT_ZONE_CHROME_KEYS, RESULT_ZONES,
+    state, elements, api, escapeHtml, formatDate, formatNumber, setMessage, validationMessage, confirmWorkspaceAction, openWorkspaceView, withBusyButton, showWorkspaceNotice, errorNoText, fillErrorNo, clToast, formatMoneyFen, copyText, downloadBlob, resolveDownloadFilename, readableText, readableList, firstReadableList, fieldLabel, tryParseJsonValue, buildReportMarkdown, normalizeReport, parseStructuredResultFromText, downloadText, setFormValue, statusLabel, formatLabel, articleDisplayTitle, articleBodyBlock, articleReadableBody, articleSummaryText, clIsArticle, authHeaders, recentProjectStorageKey, runAnalysis, startAnalysisFromProject, openResultPage, renderArticlePublish, shouldUseReadableArticleBody, reportOneLineSummary, glanceFallbackLine, SECTION_LABELS, REPORT_SKIP_KEYS, REPORT_PAIR_KEYS, REPORT_POINT_KEYS, OPEN_SECTION_COUNT, LONG_REPORT_SECTION_THRESHOLD, REPORT_READING_ORDER, REPORT_DL_KEYS, REPORT_TABLE_KEYS, REPORT_OL_KEYS, REPORT_NOTE_KEYS, REPORT_CODE_KEYS, SECONDARY_REPORT_KEYS, REPORT_ZONE_OF, REPORT_ZONE_CARRY, REPORT_ZONE_CHROME_KEYS, RESULT_ZONES,
   } = GEO;
 
   // 资产视图的请求序号：用来丢弃过期响应（只被这一块使用，随代码一起搬）。
@@ -1069,7 +1069,7 @@
       setMessage(elements.skillMessage, "这次执行暂时没有可下载的文本。", "danger");
       return;
     }
-    downloadText(`skill-execution-${execution.id || "result"}.md`, text);
+    downloadText(`yanji-geo-skill-execution-${execution.id || "result"}.md`, text);
     setMessage(elements.skillMessage, "技能结果已下载。", "success");
   }
 
@@ -1081,7 +1081,7 @@
       });
       if (!response.ok) throw new Error(`暂时没有 ${formatLabel(format)} 文件。`);
       const blob = await response.blob();
-      downloadBlob(`skill-execution-${execution.id}.${format === "markdown" ? "md" : format}`, blob);
+      downloadBlob((resolveDownloadFilename || ((_, f) => f))(response, `yanji-geo-skill-execution-${execution.id}.${format === "markdown" ? "md" : format}`), blob);
       setMessage(elements.skillMessage, `${formatLabel(format)} 已下载。`, "success");
     } catch (error) {
       setMessage(elements.skillMessage, error.message || `无法下载 ${formatLabel(format)}。`, "danger");
@@ -1674,7 +1674,7 @@
   async function downloadArticle(article, messageSlot = elements.assetMessage) {
     const readableBody = articleReadableBody(article);
     if (readableBody && shouldUseReadableArticleBody(article)) {
-      downloadText(`geo-report-${article.project_id}-${article.id}.md`, readableBody);
+      downloadText(`yanji-geo-report-${article.project_id}-${article.id}.md`, readableBody);
       setMessage(messageSlot, "已下载整理后的报告正文。", "success");
       return;
     }
@@ -1686,7 +1686,7 @@
       });
       if (!response.ok) throw new Error(isArticleContentAsset(article) ? "无法下载这份文章。" : "无法下载这份历史报告。");
       const blob = await response.blob();
-      downloadBlob(`geo-report-${article.project_id}-${article.id}.md`, blob);
+      downloadBlob((resolveDownloadFilename || ((_, f) => f))(response, `yanji-geo-report-${article.project_id}-${article.id}.md`), blob);
       setMessage(messageSlot, isArticleContentAsset(article) ? "文章已下载。" : "历史报告已下载。", "success");
     } catch (error) {
       setMessage(messageSlot, error.message || (isArticleContentAsset(article) ? "无法下载这份文章。" : "无法下载这份历史报告。"), "danger");

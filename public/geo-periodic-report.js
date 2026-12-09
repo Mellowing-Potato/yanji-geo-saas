@@ -701,7 +701,7 @@
     const scope = currentScope();
     const reqId = ++exportRequestId;
     const ext = format;
-    const fallbackName = `periodic-report-${reportId}.${ext}`;
+    const fallbackName = `yanji-geo-periodic-report-${reportId}.${ext}`;
     const url = `/api/v1/projects/${encodeURIComponent(projectId)}/periodic-reports/${encodeURIComponent(reportId)}/export/${encodeURIComponent(format)}`;
 
     exportBusy = true;

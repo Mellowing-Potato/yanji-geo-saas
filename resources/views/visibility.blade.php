@@ -239,18 +239,19 @@
                             </select>
                         </label>
                         <label class="fld" for="engineConnLabel">
-                            <span class="fld-label">连接名称</span>
-                            <input type="text" id="engineConnLabel" maxlength="120" placeholder="例如：阿里云百炼千问联网">
+                            <span class="fld-label">连接名称（可选）</span>
+                            <input type="text" id="engineConnLabel" maxlength="120" placeholder="留空将按供应商与模型自动命名">
                         </label>
                         <label class="fld" for="engineConnModel">
-                            <span class="fld-label">模型名称（必填）</span>
-                            <input type="text" id="engineConnModel" maxlength="120" placeholder="例如：doubao-seed-2-0-lite-260215" required>
+                            <span class="fld-label">模型名称（自动适配，可选覆盖）</span>
+                            <input type="text" id="engineConnModel" maxlength="120" placeholder="留空自动使用该供应商默认联网模型">
+                            <span class="fld-help" id="engineConnModelHelp">切换供应商时自动填入官方联网模型，留空同样自动适配。</span>
                         </label>
                     </div>
                     <div class="gv-form-grid">
                         <label class="fld" for="engineConnBaseUrl">
-                            <span class="fld-label">官方 HTTPS 接入地址（必填，严格校验分供应商白名单）</span>
-                            <input type="url" id="engineConnBaseUrl" maxlength="2048" placeholder="https://ark.cn-beijing.volces.com/api/v3" required>
+                            <span class="fld-label">官方 HTTPS 接入地址（自动匹配，严格校验白名单）</span>
+                            <input type="url" id="engineConnBaseUrl" maxlength="2048" placeholder="https://ark.cn-beijing.volces.com/api/v3">
                             <span class="fld-help" id="engineConnHostHint">仅允许对应供应商官方 HTTPS 域名，跨供应商主机将被拒绝。</span>
                         </label>
                         <label class="fld" for="engineConnApiKey">

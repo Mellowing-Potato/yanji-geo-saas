@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\Project;
 use App\Models\ProjectSiteAudit;
+use App\Services\Reports\ExportFilename;
 use App\Services\SiteAudit\ClientSiteTechnicalAuditService;
 use App\Services\SiteAudit\SiteAuditBlockedException;
 use App\Services\SiteAudit\SiteAuditMarkdownExporter;
@@ -176,7 +177,7 @@ class ProjectSiteAuditController extends Controller
 
             return response((string) $payload, 200, [
                 'Content-Type' => 'application/json; charset=UTF-8',
-                'Content-Disposition' => sprintf('attachment; filename="site-audit-%s-%d.json"', $safeHost, $audit->id),
+                'Content-Disposition' => sprintf('attachment; filename="%s"', ExportFilename::prefixed(sprintf('site-audit-%s-%d', $safeHost, $audit->id), 'json')),
             ]);
         }
 
@@ -190,7 +191,7 @@ class ProjectSiteAuditController extends Controller
 
             return response($scriptHtml."\n", 200, [
                 'Content-Type' => 'application/ld+json; charset=UTF-8',
-                'Content-Disposition' => sprintf('attachment; filename="schema-%s-%d.jsonld.html"', $safeHost, $audit->id),
+                'Content-Disposition' => sprintf('attachment; filename="%s"', ExportFilename::prefixed(sprintf('schema-%s-%d', $safeHost, $audit->id), 'jsonld.html')),
             ]);
         }
 
@@ -212,7 +213,7 @@ class ProjectSiteAuditController extends Controller
 
         return response($markdownReport, 200, [
             'Content-Type' => 'text/markdown; charset=UTF-8',
-            'Content-Disposition' => sprintf('attachment; filename="site-audit-%s-%d.md"', $safeHost, $audit->id),
+            'Content-Disposition' => sprintf('attachment; filename="%s"', ExportFilename::prefixed(sprintf('site-audit-%s-%d', $safeHost, $audit->id), 'md')),
         ]);
     }
 

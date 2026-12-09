@@ -24,7 +24,7 @@
     dashscope: {
       name: '阿里云百炼（通义）',
       baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
-      model: 'qwen3.5-plus',
+      model: 'qwen3.7-plus',
       hostHint: '允许主机：dashscope.aliyuncs.com、dashscope-intl.aliyuncs.com、*.maas.aliyuncs.com（HTTPS）'
     },
     openai: {
@@ -439,18 +439,36 @@
   }
 
   /* ---------------- 新增 / 编辑监测连接表单 ---------------- */
+  function providerPreset(provider) {
+    var key = String(provider || 'volces').trim().toLowerCase();
+    var fallback = PROVIDER_DEFAULTS[key] || PROVIDER_DEFAULTS.volces;
+    var remote = (state.providersCatalog || []).find(function (item) {
+      return String(item && item.provider || '').trim().toLowerCase() === key;
+    });
+    return {
+      name: (remote && remote.name) || fallback.name,
+      baseUrl: (remote && remote.default_base_url) || fallback.baseUrl,
+      model: (remote && remote.default_model) || fallback.model,
+      hostHint: fallback.hostHint
+    };
+  }
+
   function syncProviderPresetHints(applyDefaults) {
     var provEl = $('#engineConnProvider');
     var provider = String(provEl ? provEl.value : 'volces');
-    var preset = PROVIDER_DEFAULTS[provider] || PROVIDER_DEFAULTS.volces;
+    var preset = providerPreset(provider);
     var baseEl = $('#engineConnBaseUrl'), modelEl = $('#engineConnModel'), hintEl = $('#engineConnHostHint');
+    var modelHelpEl = $('#engineConnModelHelp');
     if (baseEl) {
       baseEl.placeholder = preset.baseUrl;
       if (applyDefaults) baseEl.value = preset.baseUrl;
     }
     if (modelEl) {
-      modelEl.placeholder = '例如：' + preset.model;
-      if (applyDefaults && !modelEl.value) modelEl.value = '';
+      modelEl.placeholder = '默认自动适配：' + preset.model;
+      if (applyDefaults) modelEl.value = preset.model;
+    }
+    if (modelHelpEl) {
+      modelHelpEl.textContent = '已自动匹配 ' + preset.name + ' 官方联网模型（' + preset.model + '），留空同样自动适配，无需手工填写。';
     }
     if (hintEl) {
       hintEl.textContent = preset.hostHint;
@@ -485,7 +503,6 @@
     // 硬边界：新增默认不自动启用，也不自动发起付费探针
     if (activeEl) activeEl.checked = false;
     syncProviderPresetHints(true);
-    if (baseEl) baseEl.value = PROVIDER_DEFAULTS.dashscope.baseUrl;
   }
 
   function populateConnectionFormForEdit(conn, preserveToggleFocus) {
@@ -548,16 +565,17 @@
     var regEl = $('#engineConnRegion'), activeEl = $('#engineConnIsActive'), saveBtn = $('#saveEngineConnBtn');
 
     var provider = String(provEl ? provEl.value : '').trim();
+    var preset = providerPreset(provider);
     var label = String(labelEl ? labelEl.value : '').trim();
-    var model = String(modelEl ? modelEl.value : '').trim();
-    var baseUrl = String(baseEl ? baseEl.value : '').trim().replace(/\/+$/, '');
+    var model = String(modelEl ? modelEl.value : '').trim() || preset.model;
+    var baseUrl = String(baseEl ? baseEl.value : '').trim().replace(/\/+$/, '') || preset.baseUrl;
     var apiKey = String(keyEl ? keyEl.value : '').trim();
     var locale = String(locEl ? locEl.value : 'zh-CN').trim() || 'zh-CN';
     var region = String(regEl ? regEl.value : '').trim();
     var isActive = Boolean(activeEl && activeEl.checked);
 
     if (!provider || !model || !baseUrl) {
-      setConnMessage('请完整填写供应商、模型名称和官方 HTTPS 接入地址。', 'err');
+      setConnMessage('请选择有效的官方供应商，或手动补全模型与 HTTPS 接入地址。', 'err');
       return;
     }
     if (!/^https:\/\//i.test(baseUrl)) {
@@ -790,6 +808,29 @@
     return '<span class="pill bad">失败</span>';
   }
 
+  function formatExcerptPlainText(raw) {
+    var s = String(raw == null ? '' : raw);
+    if (!s) return '';
+    s = s.replace(/!\[([^\]]*)\]\([^)]+\)/g, '$1');
+    s = s.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
+    s = s.replace(/(?:\|\s*:?-{2,}:?\s*)+\|?/g, ' ');
+    s = s.replace(/\|\s*\|/g, '；');
+    s = s.replace(/^\s*\|+|\|+\s*$/g, '');
+    s = s.replace(/\s*\|\s*/g, ' · ');
+    s = s.replace(/(?:^|\s)(?:-{3,}|\*{3,}|_{3,})(?=\s|$)/g, ' ');
+    s = s.replace(/(?:^|\s)#{1,6}\s+/g, ' ');
+    s = s.replace(/(?:^|\n)\s*>\s?/g, ' ');
+    s = s.replace(/`([^`]+)`/g, '$1');
+    s = s.replace(/~~([^~]+)~~/g, '$1');
+    s = s.replace(/\*\*|__/g, '');
+    s = s.replace(/(^|\s)\*([^*\s][^*]*?)\*(?=\s|$|[，。！？、：；,.!?;:])/g, '$1$2');
+    s = s.replace(/\s+-\s+(?=\S)/g, ' · ');
+    s = s.replace(/(?:[；·]\s*){2,}/g, '；');
+    s = s.replace(/^[；·\s]+|[·\s]+$/g, '');
+    s = s.replace(/\s{2,}/g, ' ').trim();
+    return s;
+  }
+
   function renderComparisonCell(cell) {
     var searchLine = cell.search_performed === true
       ? ('是（检索 ' + fmtInt(cell.search_call_count || 0) + ' 次）')
@@ -817,7 +858,7 @@
       : ('<div class="muted">正文引用 — · 检索参考 ' + fmtInt(cell.retrieval_source_count || 0) + ' 条</div>');
 
     var bodyHtml = cell.qualified_completed && cell.answer_excerpt
-      ? ('<div class="gv-cmp-excerpt">' + esc(cell.answer_excerpt) + '</div>')
+      ? ('<div class="gv-cmp-excerpt">' + esc(formatExcerptPlainText(cell.answer_excerpt)) + '</div>')
       : ('<div class="gv-cmp-excerpt">' + esc(cell.missing_reason || '暂无可用回答内容') + '</div>');
 
     var detailBtn = cell.run_id

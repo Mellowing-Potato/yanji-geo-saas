@@ -26,6 +26,7 @@ use App\Services\Enums\ExecutionStatus;
 use App\Services\Outbound\OutboundRequestBlockedException;
 use App\Services\Outbound\SafeOutboundHttpClient;
 use App\Services\Outbound\SecureHttpFactory;
+use App\Services\Reports\ExportFilename;
 use App\Services\Reports\ReportAssetService;
 use App\Services\Workflow\ProgressBroadcastService;
 use App\Services\Reports\ReportStorage;
@@ -407,7 +408,11 @@ class SkillExecutionController extends Controller
             return response()->json(['message' => 'File not found in storage.'], 404);
         }
 
-        $filename = basename($storagePath);
+        $filename = ExportFilename::normalize(
+            $storagePath,
+            'skill-execution-'.$execution->id,
+            $format === 'markdown' ? 'md' : $format,
+        );
         $mimeType = match ($format) {
             'markdown' => 'text/markdown',
             'html' => 'text/html',

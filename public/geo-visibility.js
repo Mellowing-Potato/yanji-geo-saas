@@ -1224,14 +1224,23 @@
   }
 
   /* ---------------- 报告下载（带鉴权，Blob 触发） ---------------- */
+  function extractDispositionFilename(resp, fallback) {
+    var header = (resp && resp.headers && resp.headers.get && (resp.headers.get('Content-Disposition') || resp.headers.get('content-disposition'))) || '';
+    var match = header.match(/filename="?([^";]+)"?/i);
+    return (match && match[1].trim()) || fallback;
+  }
+
   function download(runId, format) {
     apiReq('/api/v1/visibility/runs/' + runId + '/download/' + format, { raw: true })
-      .then(function (resp) { return resp.blob(); })
-      .then(function (blob) {
-        var url = URL.createObjectURL(blob);
+      .then(function (resp) {
+        var filename = extractDispositionFilename(resp, 'yanji-geo-ai-visibility-report-' + runId + '.' + format);
+        return resp.blob().then(function (blob) { return { blob: blob, filename: filename }; });
+      })
+      .then(function (result) {
+        var url = URL.createObjectURL(result.blob);
         var a = document.createElement('a');
         a.href = url;
-        a.download = 'ai-visibility-report-' + runId + '.' + format;
+        a.download = result.filename;
         document.body.appendChild(a);
         a.click();
         a.remove();
@@ -1903,12 +1912,15 @@
     if (!batchId) return;
     format = format === 'json' ? 'json' : 'csv';
     apiReq('/api/v1/visibility/batches/' + encodeURIComponent(batchId) + '/export/' + format, { raw: true })
-      .then(function (resp) { return resp.blob(); })
-      .then(function (blob) {
-        var url = URL.createObjectURL(blob);
+      .then(function (resp) {
+        var filename = extractDispositionFilename(resp, 'yanji-geo-ai-visibility-cohort-' + batchId + '.' + format);
+        return resp.blob().then(function (blob) { return { blob: blob, filename: filename }; });
+      })
+      .then(function (result) {
+        var url = URL.createObjectURL(result.blob);
         var a = document.createElement('a');
         a.href = url;
-        a.download = 'ai-visibility-cohort-' + batchId + '.' + format;
+        a.download = result.filename;
         document.body.appendChild(a);
         a.click();
         a.remove();

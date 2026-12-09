@@ -6,6 +6,7 @@ use App\Models\Project;
 use App\Models\SkillExecution;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Reports\ExportFilename;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
@@ -60,8 +61,32 @@ class PrivateReportDownloadTest extends TestCase
             foreach (["/api/v1/executions/{$execution->id}/download/{$format}", "/api/v1/projects/{$project->id}/analyses/{$execution->id}/download/{$format}"] as $url) {
                 $this->app['auth']->forgetGuards();
                 $response = $this->get($url);
-                $response->assertOk()->assertDownload(basename($path))->assertHeader('Cache-Control', 'no-store, private')->assertHeader('X-Content-Type-Options', 'nosniff');
+                $response->assertOk()->assertDownload(ExportFilename::normalize($path))->assertHeader('Cache-Control', 'no-store, private')->assertHeader('X-Content-Type-Options', 'nosniff');
                 $this->assertSame('private-'.$format, $response->streamedContent());
+            }
+        }
+    }
+
+    public function test_legacy_yao_geo_storage_filenames_download_with_yanji_geo_prefix(): void
+    {
+        [$execution, $project] = $this->fixture();
+        $execution->update(['output_data' => [
+            'markdown' => "executions/{$execution->id}/yao-geo-title-optimizer-report-acme.md",
+            'docx' => "executions/{$execution->id}/acme-yao-geo-brand-graph.docx",
+        ]]);
+        Storage::disk('reports')->put($execution->output_data['markdown'], '# title report');
+        Storage::disk('reports')->put($execution->output_data['docx'], 'docx-bytes');
+
+        $expected = [
+            'markdown' => 'yanji-geo-title-optimizer-report-acme.md',
+            'docx' => 'yanji-geo-acme-brand-graph.docx',
+        ];
+        foreach ($expected as $format => $downloadName) {
+            foreach (["/api/v1/executions/{$execution->id}/download/{$format}", "/api/v1/projects/{$project->id}/analyses/{$execution->id}/download/{$format}"] as $url) {
+                $this->app['auth']->forgetGuards();
+                $response = $this->get($url);
+                $response->assertOk()->assertDownload($downloadName);
+                $this->assertStringNotContainsString('yao-geo', (string) $response->headers->get('Content-Disposition'));
             }
         }
     }

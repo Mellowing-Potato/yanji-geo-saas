@@ -3095,8 +3095,14 @@
     textarea.remove();
   }
 
+  function resolveDownloadFilename(response, fallback) {
+    const header = response?.headers?.get?.("Content-Disposition") || response?.headers?.get?.("content-disposition") || "";
+    const match = header.match(/filename="?([^";]+)"?/i);
+    return (match && match[1].trim()) || fallback;
+  }
+
   function downloadReport(analysis, markdown) {
-    downloadText(`geo-analysis-${analysis.project_id}-${analysis.id}.md`, markdown);
+    downloadText(`yanji-geo-analysis-${analysis.project_id}-${analysis.id}.md`, markdown);
     setMessage(elements.analysisMessage, "报告正文已下载。", "success");
   }
 
@@ -3109,7 +3115,7 @@
       });
       if (!response.ok) throw new Error(`暂时没有 ${formatLabel(format)} 文件。`);
       const blob = await response.blob();
-      downloadBlob(`geo-analysis-${analysis.project_id}-${analysis.id}.${formatExtension(format)}`, blob);
+      downloadBlob(resolveDownloadFilename(response, `yanji-geo-analysis-${analysis.project_id}-${analysis.id}.${formatExtension(format)}`), blob);
       setMessage(elements.analysisMessage, `${formatLabel(format)} 已下载。`, "success");
     } catch (error) {
       if (format === "markdown" && fallbackMarkdown) {
@@ -5078,6 +5084,7 @@
     normalizeReport,
     parseStructuredResultFromText,
     downloadText,
+    resolveDownloadFilename,
     setFormValue,
     runAnalysis,
     startAnalysisFromProject,
