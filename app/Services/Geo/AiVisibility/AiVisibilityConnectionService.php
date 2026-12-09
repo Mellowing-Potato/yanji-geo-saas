@@ -650,7 +650,13 @@ final class AiVisibilityConnectionService
 
         try {
             $this->outbound->withEnforcement()->resolveTarget($baseUrl.'/responses');
-        } catch (OutboundRequestBlockedException|OutboundRequestFailedException) {
+        } catch (OutboundRequestBlockedException $e) {
+            throw ValidationException::withMessages([
+                'base_url' => $e->proxyFakeIp
+                    ? $e->proxyFakeIpHint()
+                    : '监测地址未通过安全出站检查（拒绝私网、回环及不可达主机）。',
+            ]);
+        } catch (OutboundRequestFailedException) {
             throw ValidationException::withMessages([
                 'base_url' => '监测地址未通过安全出站检查（拒绝私网、回环及不可达主机）。',
             ]);

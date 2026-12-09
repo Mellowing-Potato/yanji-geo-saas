@@ -402,4 +402,32 @@ class OutboundSecurityChainTest extends TestCase
 
         $this->assertSame(['127.0.0.1:8792', '10.0.0.5:80'], $parsed);
     }
+
+    public function test_proxy_fake_ip_domain_stays_blocked_with_diagnostic_flag_and_literal_ip_does_not_set_flag(): void
+    {
+        try {
+            $this->client(true, ['198.18.1.244'])->resolveTarget('https://api.example.com/v1');
+            $this->fail('Fake-IP 198.18.0.0/15 必须继续被出站策略拦截。');
+        } catch (OutboundRequestBlockedException $e) {
+            $this->assertSame('unsafe_address', $e->reasonCode);
+            $this->assertTrue($e->proxyFakeIp);
+            $this->assertStringContainsString('Fake-IP', $e->proxyFakeIpHint());
+        }
+
+        try {
+            $this->client(true, ['198.18.1.244'])->resolveTarget('https://198.18.1.244/v1');
+            $this->fail('字面量 198.18.1.244 必须被拦截。');
+        } catch (OutboundRequestBlockedException $e) {
+            $this->assertSame('unsafe_address', $e->reasonCode);
+            $this->assertFalse($e->proxyFakeIp);
+        }
+
+        try {
+            $this->client(true, ['10.0.0.8'])->resolveTarget('https://internal.example.com/v1');
+            $this->fail('私网 10.0.0.8 必须被拦截。');
+        } catch (OutboundRequestBlockedException $e) {
+            $this->assertSame('unsafe_address', $e->reasonCode);
+            $this->assertFalse($e->proxyFakeIp);
+        }
+    }
 }

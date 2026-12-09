@@ -222,6 +222,7 @@ final class SafeOutboundHttpClient
 
         $allowPrivate = $this->privateTargetAllowed($host, $port);
         $blockedReasons = [];
+        $hasProxyFakeIp = false;
         foreach ($addresses as $ip) {
             if (filter_var($ip, FILTER_VALIDATE_IP) === false) {
                 throw new OutboundRequestBlockedException('invalid_address');
@@ -240,6 +241,9 @@ final class SafeOutboundHttpClient
             }
             if (! $allowPrivate && ! $this->isPublicAddress($ip)) {
                 $blockedReasons[] = 'unsafe_address';
+                if (! $ipLiteral && $this->addressMatchesCidr($ip, '198.18.0.0/15')) {
+                    $hasProxyFakeIp = true;
+                }
 
                 continue;
             }
@@ -250,6 +254,7 @@ final class SafeOutboundHttpClient
                 'rule' => 'non_public_address',
                 'reasons' => array_values(array_unique($blockedReasons)),
                 'resolved_ip' => $addresses[0],
+                'proxy_fake_ip' => $hasProxyFakeIp,
             ]);
         }
 
@@ -337,7 +342,7 @@ final class SafeOutboundHttpClient
     private function blockOrObserve(string $reason, string $host, int $port, array $context = []): void
     {
         if ($this->enforced()) {
-            throw new OutboundRequestBlockedException($reason);
+            throw new OutboundRequestBlockedException($reason, proxyFakeIp: (bool) ($context['proxy_fake_ip'] ?? false));
         }
 
         // ⚠️ 只记 host:port，不记完整 URL —— query 里可能带 API key / token，
