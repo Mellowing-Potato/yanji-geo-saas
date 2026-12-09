@@ -37,8 +37,30 @@ class OptionalSkillFormatsTest(unittest.TestCase):
             self.assertFalse((out / "article.pdf").exists())
             status = json.loads((out / "format-status.json").read_text())
             self.assertEqual({"status": "unavailable", "reason": "native_library"}, status["pdf"])
-            self.assertFalse(json.loads((out / "quality-report.json").read_text())["passed"])
+            quality = json.loads((out / "quality-report.json").read_text())
+            self.assertTrue(quality["passed"], quality)
+            self.assertEqual(["pdf"], quality["optional_unavailable"])
+            self.assertEqual(0, process.returncode, process.stderr)
+
+    def test_ranking_still_fails_quality_gate_when_docx_is_missing_even_without_weasyprint(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "weasyprint.py").write_text('raise OSError("cannot load library libpango")')
+            (folder / "docx.py").write_text('raise ImportError("No module named docx")')
+            article = "# 排名测试\n\n正文。\n\n| 名称 | 数量 |\n| --- | --- |\n| 样本甲 | 12 |\n"
+            source = folder / "report.md"
+            source.write_text(article, encoding="utf-8")
+            out = folder / "out"
+            script = OVERLAYS / "yao-geo-ranking-article-builder/scripts/render_ranking_article_pack.py"
+            process = subprocess.run(
+                [sys.executable, str(script), "--source", str(source), "--output-dir", str(out), "--slug", "article"],
+                env={**os.environ, "PATH": str(folder), "PYTHONPATH": str(folder)},
+                capture_output=True, text=True, timeout=40,
+            )
             self.assertNotEqual(0, process.returncode)
+            quality = json.loads((out / "quality-report.json").read_text())
+            self.assertFalse(quality["passed"])
+            self.assertTrue(any(".docx" in issue for issue in quality["issues"]))
 
     def test_eager_pdf_import_no_longer_blocks_argument_parsing_for_the_three_affected_skills(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -416,8 +416,15 @@ class RenderBridgeService
                         $paths['html'] = $stored;
                     }
                 } else {
-                    // Check for standalone .html files (not index.html at root)
-                    foreach (glob($dir.'/*.html') as $file) {
+                    // Check for standalone .html files first (prefer named report HTML over root index.html link page)
+                    $htmlFiles = glob($dir.'/*.html') ?: [];
+                    usort($htmlFiles, static function (string $a, string $b): int {
+                        $aIndex = strtolower(basename($a)) === 'index.html' ? 1 : 0;
+                        $bIndex = strtolower(basename($b)) === 'index.html' ? 1 : 0;
+
+                        return ($aIndex <=> $bIndex) ?: strcmp($a, $b);
+                    });
+                    foreach ($htmlFiles as $file) {
                         $stored = $this->storeHtmlFile($file, $baseStoragePath.'/'.basename($file), $htmlFontDeliveryCheck);
                         if ($stored) {
                             $paths['html'] = $stored;

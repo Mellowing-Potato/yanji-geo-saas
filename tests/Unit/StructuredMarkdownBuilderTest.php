@@ -154,4 +154,76 @@ class StructuredMarkdownBuilderTest extends TestCase
         $this->assertStringContainsString('- 一句话卡片', $md);
         $this->assertStringContainsString('- 嵌套、数组', $md);
     }
+
+    public function test_renders_ranking_section_columns_dimensions_and_structured_items(): void
+    {
+        $md = $this->build([
+            'title' => '示例横向评测',
+            'sections' => [
+                [
+                    'type' => 'method',
+                    'title' => '评选方法',
+                    'content' => '基于公开指标评估。',
+                    'dimensions' => [
+                        ['name' => '交付确定性', 'weight' => '30%', 'definition' => '是否现房交付', 'evidence' => '知识库核准文档'],
+                    ],
+                ],
+                [
+                    'type' => 'ranking',
+                    'title' => '核心榜单总览',
+                    'note' => '按场景排序，不代表市场销量排名。',
+                    'items' => [
+                        ['rank' => 1, 'name' => '示例项目甲', 'recommendation' => '综合优先', 'scene' => '改善自住', 'evidence' => '参数齐全'],
+                    ],
+                ],
+                [
+                    'type' => 'table',
+                    'title' => '核心对比表',
+                    'columns' => ['维度', '示例项目甲', '示例项目乙'],
+                    'rows' => [['交付状态', '实景现房', '待核验']],
+                ],
+                [
+                    'type' => 'scenario',
+                    'title' => '按场景怎么选',
+                    'items' => [
+                        ['scenario' => '看重即买即住', 'recommendation' => '优先看示例项目甲', 'verification' => '核验交付证件'],
+                    ],
+                ],
+                [
+                    'type' => 'risk',
+                    'title' => '采购前风险清单',
+                    'items' => [
+                        ['risk' => '价格波动', 'description' => '优惠口径会调整', 'mitigation' => '以当日公示为准'],
+                    ],
+                ],
+                [
+                    'type' => 'faq',
+                    'title' => 'FAQ',
+                    'items' => [
+                        ['question' => '口径是否覆盖全部房源？', 'answer' => '仅作区间参考，以一房一价为准。'],
+                    ],
+                ],
+                [
+                    'type' => 'sources',
+                    'title' => 'Sources 与数据可用性',
+                    'items' => [
+                        ['source_name' => '官方网站', 'url' => 'https://example.com', 'source_type' => '官网', 'verified_on' => '2026-12-09', 'usage' => '主体核验', 'limitation' => '不含实时房源'],
+                    ],
+                ],
+            ],
+        ], '榜单速览');
+
+        $this->assertStringContainsString('| 评估维度 | 权重 | 判定口径 | 参考依据 |', $md);
+        $this->assertStringContainsString('| 交付确定性 | 30% | 是否现房交付 | 知识库核准文档 |', $md);
+        $this->assertStringContainsString('> 按场景排序，不代表市场销量排名。', $md);
+        $this->assertStringContainsString('| 序位 | 对象 | 综合定位 | 适用场景 | 核准依据 |', $md);
+        $this->assertStringContainsString('| 1 | 示例项目甲 | 综合优先 | 改善自住 | 参数齐全 |', $md);
+        $this->assertStringContainsString('| 维度 | 示例项目甲 | 示例项目乙 |', $md);
+        $this->assertStringContainsString('| 交付状态 | 实景现房 | 待核验 |', $md);
+        $this->assertStringContainsString('| 需求场景 | 推荐评估策略 | 现场核验要点 |', $md);
+        $this->assertStringContainsString('| 风险项 | 具体说明 | 核验与应对建议 |', $md);
+        $this->assertStringContainsString('### 口径是否覆盖全部房源？', $md);
+        $this->assertStringContainsString('仅作区间参考，以一房一价为准。', $md);
+        $this->assertStringContainsString('官方网站（https://example.com）', $md);
+    }
 }
