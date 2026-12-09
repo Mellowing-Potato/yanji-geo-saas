@@ -375,3 +375,28 @@ test('in-flight audit lock prevents duplicate submission clicks', async () => {
   pendingAudit.resolve({ message: '核查完成', data: { id: 77, summary_payload: {}, conflicts: [] } });
   assert.equal(await first, true);
 });
+
+test('fact card renderer does not duplicate unit when fact_value already includes it', async () => {
+  const { elements } = createHarness({
+    selectedProject: { id: 11, name: '青岚项目', brand_name: '青岚协作' },
+    api: async (path) => {
+      if (path.endsWith('/fact-cards')) {
+        return {
+          project: { id: 11, name: '青岚项目', brand_name: '青岚协作' },
+          summary: { active_ground_truth_count: 2 },
+          knowledge_documents: [],
+          data: [
+            { id: 1, fact_type: 'pricing', fact_type_label: '价格与收费', subject: '青岚协作', predicate: '起步价', fact_value: '标准版 170 万起', unit: '万起', review_status: 'approved', review_status_label: '生效真值', evidence_tier: 'self_reported', evidence_tier_label: '品牌自报证据', version_number: 1 },
+            { id: 2, fact_type: 'metric_claim', fact_type_label: '关键参数', subject: '青岚协作', predicate: '响应时长', fact_value: '200', unit: 'ms', review_status: 'approved', review_status_label: '生效真值', evidence_tier: 'self_reported', evidence_tier_label: '品牌自报证据', version_number: 1 },
+          ],
+        };
+      }
+      return { data: [] };
+    },
+  });
+  await new Promise((r) => setTimeout(r, 15));
+  const html = elements.get('factCardsList').innerHTML;
+  assert.match(html, /标准版 170 万起/);
+  assert.doesNotMatch(html, /万起\s+万起/);
+  assert.match(html, /200 ms/);
+});

@@ -58,7 +58,13 @@ final class ModelConfiguration
         }
         try {
             $this->outbound->withEnforcement()->resolveTarget($data['base_url']);
-        } catch (OutboundRequestBlockedException|OutboundRequestFailedException) {
+        } catch (OutboundRequestBlockedException $e) {
+            throw ValidationException::withMessages([
+                'base_url' => $e->proxyFakeIp
+                    ? $e->proxyFakeIpHint()
+                    : '模型地址未通过出站检查。请检查域名；本机或内网服务需要管理员配置精确的主机白名单。',
+            ]);
+        } catch (OutboundRequestFailedException) {
             throw ValidationException::withMessages(['base_url' => '模型地址未通过出站检查。请检查域名；本机或内网服务需要管理员配置精确的主机白名单。']);
         }
         if ($data['slot'] === 'visibility' && $data['provider'] !== 'volces') {

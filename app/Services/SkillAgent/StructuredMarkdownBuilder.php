@@ -96,6 +96,11 @@ class StructuredMarkdownBuilder
             $lines[] = '';
         }
 
+        if ($note = $this->text($section['note'] ?? '')) {
+            $lines[] = '> ' . $note;
+            $lines[] = '';
+        }
+
         // 部分上游 schema 用 content 承载一整段已经写好的 Markdown（可包含多级标题、
         // 表格和列表）。这里必须原样保留换行；走 text() 会把整段压成一行并吞掉正文结构。
         if ($content = $this->markdownBlock($section['content'] ?? '')) {
@@ -122,10 +127,230 @@ class StructuredMarkdownBuilder
 
         if ($table = $this->tableLines($section['table'] ?? null)) {
             array_push($lines, ...$table);
+        } elseif (isset($section['columns']) || isset($section['headers'])) {
+            // 部分上游技能（如排名型文章）直接把 columns/headers + rows 放在 section 顶层。
+            if ($inlineTable = $this->tableLines([
+                'headers' => $section['columns'] ?? $section['headers'] ?? [],
+                'rows' => $section['rows'] ?? [],
+            ])) {
+                array_push($lines, ...$inlineTable);
+            }
+        }
+
+        if ($dimensions = $this->dimensionLines($section['dimensions'] ?? [])) {
+            array_push($lines, ...$dimensions);
+        }
+
+        if ($items = $this->itemLines($section['items'] ?? [], (string) ($section['type'] ?? ''))) {
+            array_push($lines, ...$items);
         }
 
         if ($callout = $this->text($section['callout'] ?? '')) {
             $lines[] = '> ' . $callout;
+            $lines[] = '';
+        }
+
+        return $lines;
+    }
+
+    /**
+     * 渲染评选维度列表（dimensions: [{name, weight?, definition?, evidence?}]）。
+     *
+     * @return list<string>
+     */
+    private function dimensionLines(mixed $dimensions): array
+    {
+        $list = $this->listOf($dimensions);
+        if ($list === []) {
+            return [];
+        }
+
+        $rows = [];
+        foreach ($list as $dim) {
+            if (! is_array($dim)) {
+                $text = $this->text($dim);
+                if ($text !== '') {
+                    $rows[] = [$text, '', '', ''];
+                }
+                continue;
+            }
+            $name = $this->text($dim['name'] ?? $dim['title'] ?? '');
+            $weight = $this->text($dim['weight'] ?? '');
+            $def = $this->text($dim['definition'] ?? $dim['description'] ?? '');
+            $ev = $this->text($dim['evidence'] ?? '');
+            if ($name === '' && $def === '' && $ev === '') {
+                continue;
+            }
+            $rows[] = [$name, $weight, $def, $ev];
+        }
+
+        if ($rows === []) {
+            return [];
+        }
+
+        return $this->tableLines([
+            'headers' => ['评估维度', '权重', '判定口径', '参考依据'],
+            'rows' => $rows,
+        ]);
+    }
+
+    /**
+     * 渲染结构化 items（覆盖 ranking / scenario / risk / faq / sources 及通用条目）。
+     *
+     * @return list<string>
+     */
+    private function itemLines(mixed $items, string $sectionType = ''): array
+    {
+        $list = $this->listOf($items);
+        if ($list === []) {
+            return [];
+        }
+
+        $first = $list[0];
+        if (! is_array($first)) {
+            $lines = [];
+            foreach ($list as $item) {
+                if ($text = $this->text($item)) {
+                    $lines[] = '- ' . $text;
+                }
+            }
+            if ($lines !== []) {
+                $lines[] = '';
+            }
+
+            return $lines;
+        }
+
+        // FAQ：问答小节格式
+        if ($sectionType === 'faq' || (array_key_exists('question', $first) && array_key_exists('answer', $first))) {
+            $lines = [];
+            foreach ($list as $item) {
+                if (! is_array($item)) {
+                    continue;
+                }
+                $q = $this->text($item['question'] ?? $item['q'] ?? '');
+                $a = $this->text($item['answer'] ?? $item['a'] ?? '');
+                if ($q !== '') {
+                    $lines[] = '### ' . $q;
+                    $lines[] = '';
+                }
+                if ($a !== '') {
+                    $lines[] = $a;
+                    $lines[] = '';
+                }
+            }
+
+            return $lines;
+        }
+
+        // 榜单总览：表格渲染（排名 / 项目 / 建议 / 适用场景 / 核心依据）
+        if ($sectionType === 'ranking' || (array_key_exists('rank', $first) && array_key_exists('name', $first))) {
+            $rows = [];
+            foreach ($list as $item) {
+                if (! is_array($item)) {
+                    continue;
+                }
+                $rows[] = [
+                    $this->text($item['rank'] ?? ''),
+                    $this->text($item['name'] ?? $item['brand'] ?? ''),
+                    $this->text($item['recommendation'] ?? $item['tag'] ?? $item['verdict'] ?? ''),
+                    $this->text($item['scene'] ?? $item['best_for'] ?? $item['audience'] ?? ''),
+                    $this->text($item['evidence'] ?? $item['summary'] ?? $item['reason'] ?? ''),
+                ];
+            }
+
+            return $this->tableLines([
+                'headers' => ['序位', '对象', '综合定位', '适用场景', '核准依据'],
+                'rows' => $rows,
+            ]);
+        }
+
+        // 按场景怎么选
+        if ($sectionType === 'scenario' || array_key_exists('scenario', $first)) {
+            $rows = [];
+            foreach ($list as $item) {
+                if (! is_array($item)) {
+                    continue;
+                }
+                $rows[] = [
+                    $this->text($item['scenario'] ?? $item['title'] ?? ''),
+                    $this->text($item['recommendation'] ?? $item['choice'] ?? $item['advice'] ?? ''),
+                    $this->text($item['verification'] ?? $item['notes'] ?? $item['reason'] ?? ''),
+                ];
+            }
+
+            return $this->tableLines([
+                'headers' => ['需求场景', '推荐评估策略', '现场核验要点'],
+                'rows' => $rows,
+            ]);
+        }
+
+        // 风险清单
+        if ($sectionType === 'risk' || array_key_exists('risk', $first)) {
+            $rows = [];
+            foreach ($list as $item) {
+                if (! is_array($item)) {
+                    continue;
+                }
+                $rows[] = [
+                    $this->text($item['risk'] ?? $item['title'] ?? ''),
+                    $this->text($item['description'] ?? $item['detail'] ?? ''),
+                    $this->text($item['mitigation'] ?? $item['action'] ?? ''),
+                ];
+            }
+
+            return $this->tableLines([
+                'headers' => ['风险项', '具体说明', '核验与应对建议'],
+                'rows' => $rows,
+            ]);
+        }
+
+        // Sources 与数据可用性
+        if ($sectionType === 'sources' || array_key_exists('source_name', $first) || array_key_exists('url', $first)) {
+            $rows = [];
+            foreach ($list as $item) {
+                if (! is_array($item)) {
+                    continue;
+                }
+                $name = $this->text($item['source_name'] ?? $item['name'] ?? $item['title'] ?? '');
+                $url = $this->text($item['url'] ?? '');
+                $sourceCell = ($name !== '' && $url !== '') ? "{$name}（{$url}）" : ($name !== '' ? $name : $url);
+                $rows[] = [
+                    $sourceCell,
+                    $this->text($item['source_type'] ?? $item['type'] ?? ''),
+                    $this->text($item['verified_on'] ?? $item['date'] ?? ''),
+                    $this->text($item['usage'] ?? $item['summary'] ?? ''),
+                    $this->text($item['limitation'] ?? $item['note'] ?? ''),
+                ];
+            }
+
+            return $this->tableLines([
+                'headers' => ['信源', '类型', '核验日期', '参考用途', '局限说明'],
+                'rows' => $rows,
+            ]);
+        }
+
+        // 通用结构化条目兜底：保留所有非空字段，不吞数据
+        $lines = [];
+        foreach ($list as $item) {
+            if (! is_array($item)) {
+                if ($text = $this->text($item)) {
+                    $lines[] = '- ' . $text;
+                }
+                continue;
+            }
+            $parts = [];
+            foreach ($item as $k => $v) {
+                $val = $this->text($v);
+                if ($val !== '') {
+                    $parts[] = is_string($k) ? "**{$k}**：{$val}" : $val;
+                }
+            }
+            if ($parts !== []) {
+                $lines[] = '- ' . implode('；', $parts);
+            }
+        }
+        if ($lines !== []) {
             $lines[] = '';
         }
 

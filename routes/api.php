@@ -918,20 +918,20 @@ Route::prefix('v1')
             Route::prefix('manual-publications')->middleware('can:manual_publish:manage')->group(function () {
                 Route::get('/', [ManualPublicationController::class, 'index']);
                 Route::post('/', [ManualPublicationController::class, 'store']);
-                Route::get('{id}', [ManualPublicationController::class, 'show']);
-                Route::put('{id}', [ManualPublicationController::class, 'update']);
-                Route::post('{id}/transition', [ManualPublicationController::class, 'transition']);
-                Route::post('{id}/draft-preparation', [ManualPublicationController::class, 'preparePlatformDraft']);
-                Route::post('{id}/platform-draft', [ManualPublicationController::class, 'confirmPlatformDraft']);
+                Route::get('{id}', [ManualPublicationController::class, 'show'])->whereNumber('id');
+                Route::put('{id}', [ManualPublicationController::class, 'update'])->whereNumber('id');
+                Route::post('{id}/transition', [ManualPublicationController::class, 'transition'])->whereNumber('id');
+                Route::post('{id}/draft-preparation', [ManualPublicationController::class, 'preparePlatformDraft'])->whereNumber('id');
+                Route::post('{id}/platform-draft', [ManualPublicationController::class, 'confirmPlatformDraft'])->whereNumber('id');
                 Route::get('{id}/wechat-draft', [\App\Http\Controllers\Api\V1\WeChatDraftController::class, 'status'])->whereNumber('id');
                 Route::post('{id}/wechat-draft', [\App\Http\Controllers\Api\V1\WeChatDraftController::class, 'send'])->whereNumber('id')->middleware('throttle:6,1');
                 Route::post('{id}/wechat-draft/retry', [\App\Http\Controllers\Api\V1\WeChatDraftController::class, 'retry'])->whereNumber('id')->middleware('throttle:6,1');
                 Route::post('{id}/wechat-draft/check', [\App\Http\Controllers\Api\V1\WeChatDraftController::class, 'reconcile'])->whereNumber('id')->middleware('throttle:6,1');
                 if (config('geo.zhihu_draft_sync_enabled', true)) {
-                    Route::post('{id}/draft-payload', [ManualPublicationController::class, 'draftPayload']);
-                    Route::post('{id}/zhihu-draft', [ManualPublicationController::class, 'recordZhihuDraft']);
+                    Route::post('{id}/draft-payload', [ManualPublicationController::class, 'draftPayload'])->whereNumber('id');
+                    Route::post('{id}/zhihu-draft', [ManualPublicationController::class, 'recordZhihuDraft'])->whereNumber('id');
                 }
-                Route::get('{id}/duplicates', [ManualPublicationController::class, 'duplicates']);
+                Route::get('{id}/duplicates', [ManualPublicationController::class, 'duplicates'])->whereNumber('id');
 
                 // 人设 / 账号维护（设置）
                 // 注：评审发现 destroyPersona/destroyAccount（DELETE）是孤儿端点——前端启停已改 PUT

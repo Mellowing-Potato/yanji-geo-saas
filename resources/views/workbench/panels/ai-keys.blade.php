@@ -24,6 +24,7 @@
                 'required' => true,
                 'supportsMagpie' => true,
                 'slotLabel' => '文本',
+                'labelPlaceholder' => '例如：主力文本模型',
                 'summary' => '驱动意图挖掘、综合诊断与文章生成；完成此项即可开始使用工作台。',
             ],
             'image' => [
@@ -31,6 +32,7 @@
                 'required' => false,
                 'supportsMagpie' => true,
                 'slotLabel' => '文生图',
+                'labelPlaceholder' => '例如：文章配图模型',
                 'summary' => '在素材图片库中直接生成文章配图；支持本机 Magpie（含 Qwen 生图等）或第三方 OpenAI 兼容生图 API。',
             ],
             'vision' => [
@@ -38,6 +40,7 @@
                 'required' => false,
                 'supportsMagpie' => true,
                 'slotLabel' => '视觉',
+                'labelPlaceholder' => '例如：素材识图模型',
                 'summary' => '识别图片素材内容；未配置时图片材料标记为“未识别”。',
             ],
             'embedding' => [
@@ -45,13 +48,15 @@
                 'required' => false,
                 'supportsMagpie' => true,
                 'slotLabel' => '向量',
-                'summary' => '导入知识库文档与检索切片时使用，仅接受 1024 维向量。',
+                'labelPlaceholder' => '例如：百炼知识库向量',
+                'summary' => '把企业知识库文档做成 1024 维语义索引，供写作与诊断按意思精准找资料；可与上方文本模型自由混搭任意供应商。',
             ],
             'visibility' => [
                 'title' => '豆包监测',
                 'required' => false,
                 'supportsMagpie' => false,
                 'slotLabel' => '监测',
+                'labelPlaceholder' => '例如：火山方舟联网监测',
                 'summary' => '运行豆包联网搜索可见性监测时使用，费用按火山方舟账户计算。',
             ],
         ];
@@ -132,8 +137,8 @@
                     </select>
                 </label>
                 <label for="model-name-{{ $slot }}">{{ $slot === 'visibility' ? '方舟模型 ID' : '模型名' }}
-                    <input id="model-name-{{ $slot }}" name="model" required maxlength="100" placeholder="{{ $slot === 'visibility' ? '填写方舟控制台的模型 ID 或推理接入点 ID' : '服务商提供的模型名称' }}" aria-describedby="model-name-help-{{ $slot }}">
-                    <span id="model-name-help-{{ $slot }}" class="muted model-field-help">这里填写模型的名称或 ID；API Key 请填在专用输入框。</span>
+                    <input id="model-name-{{ $slot }}" name="model" required maxlength="100" placeholder="{{ $slot === 'visibility' ? '填写方舟控制台的模型 ID 或推理接入点 ID' : ($slot === 'embedding' ? '选择供应商后自动推荐，如 text-embedding-v4' : '服务商提供的模型名称') }}" aria-describedby="model-name-help-{{ $slot }}">
+                    <span id="model-name-help-{{ $slot }}" class="muted model-field-help" data-model-name-help>这里填写模型的名称或 ID；API Key 请填在专用输入框。</span>
                 </label>
                 <label class="model-field--wide" for="model-url-{{ $slot }}">Base URL
                     <input id="model-url-{{ $slot }}" name="base_url" type="url" required maxlength="2048" placeholder="服务商提供的 API 地址">
@@ -142,7 +147,7 @@
                     <input id="model-key-{{ $slot }}" name="api_key" type="password" maxlength="500" autocomplete="new-password" placeholder="在这里填写 API Key；已配置时留空保留">
                 </label>
                 <label for="model-label-{{ $slot }}">备注（可选）
-                    <input id="model-label-{{ $slot }}" name="label" maxlength="100" placeholder="例如：主力 DeepSeek">
+                    <input id="model-label-{{ $slot }}" name="label" maxlength="100" placeholder="{{ $meta['labelPlaceholder'] }}">
                 </label>
             </div>
             <label data-custom-json hidden><input type="checkbox" name="json_mode">服务支持 JSON 模式</label>
@@ -196,7 +201,7 @@
                 <p class="muted">可选的本机模型入口。<a href="https://github.com/yetone/magpie" target="_blank" rel="noopener noreferrer">Magpie 项目与安装说明</a>；第三方直连配置会继续保留。</p>
                 <p class="muted" data-magpie-authorization>{{ $desktopMagpie ? '正在读取本机连接状态…' : '正在读取部署授权…' }}</p>
                 @if($desktopMagpie)
-                    <p class="muted">先启动这台电脑上的 Magpie，再点击连接。此操作只检测并允许本机连接，不会发送生成请求或切换当前模型来源。</p>
+                    <p class="muted">{{ $slot === 'text' ? '先启动这台电脑上的 Magpie，再点击连接。若当前尚未配置第三方文本模型，将自动选用推荐模型并同步启用识图与生图（已有第三方直连会继续保留，不会发起推理请求）。' : '先启动这台电脑上的 Magpie，再点击连接。此操作只检测并允许本机连接，不会发送生成请求或切换当前模型来源。' }}</p>
                     <div class="model-config-actions">
                         <button class="button secondary small" type="button" data-magpie-local-connect disabled>连接本机 Magpie</button>
                     </div>
@@ -217,7 +222,7 @@
                         <span class="muted model-field-help" id="magpie-key-status-{{ $slot }}" data-magpie-key-status></span>
                     </label>
                     <p class="muted" data-magpie-model-status></p>
-                    <p class="muted">读取目录会检测服务与鉴权，不发送生成请求。保存配置后可单独切换来源。</p>
+                    <p class="muted">{{ $slot === 'text' ? '读取目录会检测服务与鉴权，不发送生成请求。选择模型并保存后会自动启用文本模型，并为未配置的识图与生图自动绑定 Magpie（不会覆盖已有第三方直连）。' : '读取目录会检测服务与鉴权，不发送生成请求。保存配置后可单独切换来源。' }}</p>
                     <div class="model-config-actions">
                         <button class="button primary small" type="submit" data-magpie-action="save">保存 Magpie 配置</button>
                         <button class="button secondary small" type="button" data-magpie-action="directory" disabled>检测服务并读取目录</button>
@@ -225,9 +230,6 @@
                             <button class="button secondary small" type="button" data-magpie-action="test" hidden>测试 1024 维连接</button>
                         @endif
                         <button class="button primary small" type="button" data-magpie-action="activate" hidden>设为{{ $meta['slotLabel'] }}模型</button>
-                        @if ($slot === 'text')
-                            <button class="button secondary small" type="button" data-magpie-action="apply-all" hidden>一键启用文本 + 识图 + 生图</button>
-                        @endif
                         <button class="button secondary small" type="button" data-magpie-action="toggle" hidden>停用 Magpie 连接</button>
                     </div>
                 </form>

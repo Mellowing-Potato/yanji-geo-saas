@@ -472,8 +472,18 @@ def write_docx(md_path: Path, docx_path: Path) -> None:
     patch_docx(docx_path)
 
 
-def verify_outputs(output_dir: Path, slug: str, html_text: str) -> None:
-    missing = [suffix for suffix in [".md", ".html", ".pdf", ".docx"]
+def verify_outputs(
+    output_dir: Path,
+    slug: str,
+    html_text: str,
+    optional_unavailable: set[str] | None = None,
+) -> None:
+    optional_unavailable = optional_unavailable or set()
+    required_suffixes = [
+        suffix for suffix in [".md", ".html", ".pdf", ".docx"]
+        if suffix not in optional_unavailable
+    ]
+    missing = [suffix for suffix in required_suffixes
                if not (output_dir / f"{slug}{suffix}").is_file() or (output_dir / f"{slug}{suffix}").stat().st_size == 0]
     for needle in ["position: sticky", "report-nav", "background: #fff", "line-height: 1.55", "border-collapse: collapse", "overflow-wrap: anywhere", "@page { size: A4", "--brand: #1B365D", "font-family: \"TsangerJinKai02\""]:
         if needle not in html_text:
@@ -530,16 +540,30 @@ def main() -> int:
     formats.write("docx", docx_path, lambda: write_docx(md_path, docx_path))
     formats.write("pdf", pdf_path, lambda: weasy_pdf(pdf_path, string=html_text, base_url=str(args.output_dir)))
     build_index(args.output_dir, slug, title)
+    # Portable/sandboxed runtimes without WeasyPrint record pdf=unavailable in
+    # format-status.json; do not fail the whole delivery when md/html/docx pass.
+    optional_unavailable = {
+        ".pdf"
+        for fmt in ("pdf",)
+        if formats.issues.get(fmt, {}).get("status") == "unavailable"
+    }
     try:
-        verify_outputs(args.output_dir, slug, html_text)
+        verify_outputs(args.output_dir, slug, html_text, optional_unavailable=optional_unavailable)
     except RuntimeError as exc:
         (args.output_dir / "quality-report.json").write_text(json.dumps({
             "passed": False, "issues": [str(exc).replace(str(args.output_dir) + "/", "")]
         }, ensure_ascii=False), encoding="utf-8")
         raise
 
+    (args.output_dir / "quality-report.json").write_text(json.dumps({
+        "passed": True,
+        "issues": [],
+        "optional_unavailable": sorted(s.lstrip(".") for s in optional_unavailable),
+    }, ensure_ascii=False), encoding="utf-8")
+
     for path in [md_path, html_path, pdf_path, docx_path, args.output_dir / "index.html"]:
-        print(f"generated: {path}")
+        if path.is_file():
+            print(f"generated: {path}")
     return 0
 
 

@@ -154,6 +154,18 @@ class ArticleExportTest extends TestCase
             $this->forTenant($tenant)->getJson("/api/v1/articles/{$article->id}/preview")->assertOk()->json('html'));
     }
 
+    public function test_article_preview_renders_gfm_tables_while_stripping_unsafe_html_and_links(): void
+    {
+        $body = "## 对比表\n\n| 项目 | 价格 |\n| :--- | :--- |\n| 示例甲 | 170万起 |\n\n<script>alert(1)</script>[危险链接](javascript:alert(1))";
+        $html = app(\App\Services\Content\ArticleMarkdownRenderer::class)->renderMarkdown($body);
+
+        $this->assertStringContainsString('<table>', $html);
+        $this->assertStringContainsString('>项目</th>', $html);
+        $this->assertStringContainsString('>170万起</td>', $html);
+        $this->assertStringNotContainsString('<script>', $html);
+        $this->assertStringNotContainsString('javascript:', $html);
+    }
+
     private function article(string $slug, string $body): array
     {
         $tenant = Tenant::query()->create(['subdomain' => $slug, 'name' => $slug, 'plan' => 'points', 'status' => 'active']);

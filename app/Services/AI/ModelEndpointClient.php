@@ -192,9 +192,7 @@ final class ModelEndpointClient
                         || (! is_string($body['data'][0]['b64_json'] ?? null) && ! is_string($body['data'][0]['url'] ?? null))));
             $success = $response->status() === 200 && ! $malformed && ! isset($body['error']);
             $unknown = $response->serverError() || $response->status() === 202 || ($response->status() === 200 && $malformed);
-            $rejected = $magpie && in_array($response->status(), [401, 403], true)
-                ? 'Magpie 拒绝了模型鉴权，请检查 Gateway Key 或模型访问权限。'
-                : '模型服务拒绝了请求，请检查模型配置和服务状态。';
+            $rejected = $this->describeRejectedResponse($response->status(), $body, $magpie);
             $result = ['success' => $success, 'status' => $success ? 'completed' : ($unknown ? 'unknown' : 'failed'),
                 'body' => is_array($body) ? $body : [], 'http_status' => $response->status(),
                 'error' => $success ? null : ($unknown ? '结果未知，可手动重新执行' : $rejected)];
@@ -215,7 +213,9 @@ final class ModelEndpointClient
             } : null;
             $result = ['success' => false, 'status' => $unknown ? 'unknown' : 'failed', 'body' => [],
                 'before_send' => ! $unknown,
-                'error' => $unknown ? '响应无法安全读取，结果未知，可手动重新执行' : ($message ?? '模型地址未通过出站安全检查。')];
+                'error' => $unknown
+                    ? '响应无法安全读取，结果未知，可手动重新执行'
+                    : ($message ?? ($e->proxyFakeIp ? $e->proxyFakeIpHint() : '模型地址未通过出站安全检查。'))];
         }
         $result['duration_seconds'] = microtime(true) - $start;
         $usage = $result['body']['usage'] ?? null;
@@ -278,5 +278,57 @@ final class ModelEndpointClient
         ksort($vectors);
 
         return array_values($vectors);
+    }
+
+    /**
+     * 将上游 4xx 拒绝响应翻译为面向用户的脱敏排查提示：
+     * 绝不回显原始响应文本（防回显凭据），仅提取安全字符集错误码并分类说明。
+     */
+    private function describeRejectedResponse(int $status, mixed $body, bool $magpie): string
+    {
+        if ($magpie && in_array($status, [401, 403], true)) {
+            return 'Magpie 拒绝了模型鉴权，请检查 Gateway Key 或模型访问权限。';
+        }
+
+        $error = is_array($body) && is_array($body['error'] ?? null) ? $body['error'] : [];
+        $rawCode = is_string($error['code'] ?? null)
+            ? trim($error['code'])
+            : (is_string($error['type'] ?? null) ? trim($error['type']) : '');
+        $safeCode = preg_match('/^[A-Za-z0-9._-]{1,64}$/D', $rawCode) === 1 ? $rawCode : '';
+        $codeLower = strtolower($safeCode);
+        $msgLower = is_string($error['message'] ?? null) ? strtolower($error['message']) : '';
+        $codeSuffix = $safeCode !== '' ? "，错误码：{$safeCode}" : '';
+
+        if ($status === 401 || str_contains($codeLower, 'auth') || str_contains($codeLower, 'invalid_api_key') || str_contains($codeLower, 'invalidapikey')) {
+            return "模型服务拒绝了请求（HTTP {$status}{$codeSuffix}）：API Key 无效、已过期或格式有误，请核对后重新粘贴。";
+        }
+        if (str_contains($codeLower, 'overdue') || str_contains($codeLower, 'arrearage') || str_contains($codeLower, 'quota') || str_contains($codeLower, 'balance')
+            || str_contains($msgLower, 'insufficient') || str_contains($msgLower, 'overdue') || str_contains($msgLower, 'arrearage')) {
+            return "模型服务拒绝了请求（HTTP {$status}{$codeSuffix}）：供应商账户余额不足、欠费或额度已用尽，请前往控制台检查账户状态。";
+        }
+        if (str_contains($msgLower, 'web_search') || str_contains($msgLower, 'search_tool') || str_contains($msgLower, 'plugin')) {
+            return "模型服务拒绝了请求（HTTP {$status}{$codeSuffix}）：当前模型或账号不支持联网搜索（web_search）工具，请在厂商控制台开通联网插件或更换支持联网搜索的模型 ID。";
+        }
+        if ($status === 404
+            || str_contains($codeLower, 'modelnotopen')
+            || str_contains($codeLower, 'invalidendpointormodel')
+            || str_contains($codeLower, 'model_not_found')
+            || str_contains($msgLower, 'not open')
+            || str_contains($msgLower, 'not activated')
+            || str_contains($msgLower, 'does not exist')
+            || str_contains($msgLower, 'model not found')) {
+            return "模型服务拒绝了请求（HTTP {$status}{$codeSuffix}）：所填模型 ID 未在控制台开通或不存在，请在厂商控制台「开通管理」中开通该模型，或改为已开通的模型 ID。";
+        }
+        if ($status === 429 || str_contains($codeLower, 'rate_limit') || str_contains($codeLower, 'ratelimit') || str_contains($codeLower, 'throttl')) {
+            return "模型服务拒绝了请求（HTTP {$status}{$codeSuffix}）：触发供应商频率或并发上限，请稍后再试。";
+        }
+        if ($status === 403 || str_contains($codeLower, 'accessdenied') || str_contains($codeLower, 'forbidden') || str_contains($codeLower, 'permission')) {
+            return "模型服务拒绝了请求（HTTP {$status}{$codeSuffix}）：当前账号无权调用该模型或功能，请在控制台确认模型与对应插件已开通。";
+        }
+        if ($status === 400 || str_contains($codeLower, 'invalidparameter') || str_contains($codeLower, 'invalid_request')) {
+            return "模型服务拒绝了请求（HTTP {$status}{$codeSuffix}）：所选模型不支持本次接口参数或能力（如联网搜索/1024 维向量），请核对模型 ID 与支持的能力。";
+        }
+
+        return "模型服务拒绝了请求（HTTP {$status}{$codeSuffix}），请检查模型配置和服务状态。";
     }
 }
