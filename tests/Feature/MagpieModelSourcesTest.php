@@ -258,8 +258,16 @@ final class MagpieModelSourcesTest extends TestCase
                 $body = match ($full) {
                     '/api/hello' => ['name' => 'magpie', 'version' => '0.1.5588'],
                     '/v1/models' => ['data' => [
+                        ['id' => 'qwen-token-plan/qwen3.7-max', 'owned_by' => 'qwen-token-plan', 'modalities' => ['input' => ['text', 'image'], 'output' => ['text']]],
+                        ['id' => 'qwen-token-plan/decision-model-preview', 'owned_by' => 'qwen-token-plan'],
+                        ['id' => 'qwen-token-plan/wan3.0-video', 'owned_by' => 'qwen-token-plan'],
+                        ['id' => 'qwen-token-plan/kling-v2-video', 'owned_by' => 'qwen-token-plan'],
+                        ['id' => 'qwen-token-plan/qwen3-reranker', 'owned_by' => 'qwen-token-plan'],
+                        ['id' => 'qwen-token-plan/glm-5.3', 'owned_by' => 'qwen-token-plan'],
+                        ['id' => 'qwen-token-plan/deepseek-v4-pro-0813', 'owned_by' => 'qwen-token-plan'],
                         ['id' => 'qwen-token-plan/auto', 'owned_by' => 'qwen-token-plan'],
                         ['id' => 'qwen-token-plan/qwen3.7-plus', 'owned_by' => 'qwen-token-plan', 'modalities' => ['input' => ['text', 'image'], 'output' => ['text']]],
+                        ['id' => 'qwen-token-plan/qwen4-max', 'owned_by' => 'qwen-token-plan', 'modalities' => ['input' => ['text', 'image'], 'output' => ['text']]],
                         ['id' => 'qwen-token-plan/qwen-image-3.0-pro', 'owned_by' => 'qwen-token-plan', 'output_modalities' => ['image']],
                         ['id' => 'unknown-plain-model'],
                     ]],
@@ -295,17 +303,103 @@ final class MagpieModelSourcesTest extends TestCase
 
         // Subsequent GET listing hydrates cached_catalogs with zero outbound network calls.
         $listed = $this->getJson(self::API)->assertOk();
+        $listed->assertJsonPath('direct_active.text', false);
+        $listed->assertJsonPath('direct_active.vision', true);
         $this->assertCount($requestsBeforeGet, $multimodalTransport->requests);
         $chatModels = $listed->json("cached_catalogs.{$textProfileId}.models");
         $this->assertIsArray($chatModels);
         $byId = collect($chatModels)->keyBy('id');
         $this->assertFalse($byId->has('qwen-token-plan/qwen-image-3.0-pro'), 'Non-chat image model must be excluded from chat catalog.');
+        $this->assertFalse($byId->has('qwen-token-plan/wan3.0-video'), 'Video model wan3.0-video must be excluded from chat catalog.');
+        $this->assertFalse($byId->has('qwen-token-plan/kling-v2-video'), 'Video model kling-v2-video must be excluded from chat catalog.');
+        $this->assertFalse($byId->has('qwen-token-plan/qwen3-reranker'), 'Reranker model must be excluded from chat catalog.');
         $this->assertTrue($byId->get('qwen-token-plan/auto')['image_input'], 'Provider auto group must infer vision from vision-capable sibling.');
         $this->assertNull($byId->get('unknown-plain-model')['image_input'], 'Non-auto model without metadata must stay unconfirmed.');
+
+        // Recommendation ordering: auto first, then latest flagship max (qwen4-max > qwen3.7-max > qwen3.7-plus), standard next, snapshots/preview last.
+        $orderedIds = array_column($chatModels, 'id');
+        $this->assertSame('qwen-token-plan/auto', $orderedIds[0]);
+        $this->assertSame('推荐 · 自动路由', $chatModels[0]['recommendation_tag']);
+        $this->assertSame('qwen-token-plan/qwen4-max', $orderedIds[1]);
+        $this->assertSame('推荐 · 长文与诊断', $chatModels[1]['recommendation_tag']);
+        $this->assertSame('qwen-token-plan/qwen3.7-max', $orderedIds[2]);
+        $this->assertSame('qwen-token-plan/qwen3.7-plus', $orderedIds[3]);
+        $this->assertGreaterThan(array_search('qwen-token-plan/glm-5.3', $orderedIds, true), array_search('qwen-token-plan/deepseek-v4-pro-0813', $orderedIds, true));
+        $this->assertGreaterThan(array_search('qwen-token-plan/glm-5.3', $orderedIds, true), array_search('qwen-token-plan/decision-model-preview', $orderedIds, true));
 
         $imageModels = $listed->json("cached_catalogs.{$imageProfileId}.models");
         $this->assertSame('auto', $imageModels[0]['id']);
         $this->assertSame('qwen-token-plan/qwen-image-3.0-pro', $imageModels[1]['id']);
+        $imageProfile = ModelConnectionProfile::query()->where('tenant_id', $this->tenant->id)->where('slot', 'image')->firstOrFail();
+        $this->assertSame('qwen-token-plan/qwen-image-3.0-pro', $imageProfile->model);
+
+        // Explicitly disabled image slot must be respected by subsequent apply-all.
+        $this->select('image', 'disabled')->assertOk();
+        $reapplied = $this->postJson(self::API.'/apply-all', [
+            'target_alias' => 'magpie-loopback',
+            'model' => 'qwen-token-plan/qwen4-max',
+            'sync_slots' => ['vision', 'image'],
+        ])->assertOk();
+        $reapplied->assertJsonPath('applied', ['text']);
+        $reapplied->assertJsonPath('bindings.image.source_type', 'disabled');
+        $this->assertArrayHasKey('image', $reapplied->json('skipped'));
+    }
+
+    public function test_apply_all_auto_discovers_magpie_embedding_models_and_explains_empty_catalog(): void
+    {
+        $embeddingModels = [];
+        $transport = new class($embeddingModels) implements OutboundTransport
+        {
+            public array $requests = [];
+
+            public function __construct(public array &$embeddingModels) {}
+
+            public function send(PendingRequest $request, string $method, ResolvedOutboundTarget $target,
+                array $data, int $maxBytes, bool $crossOrigin = false): Response
+            {
+                $path = parse_url($target->url, PHP_URL_PATH);
+                $query = (string) parse_url($target->url, PHP_URL_QUERY);
+                $full = $query !== '' ? $path.'?'.$query : $path;
+                $this->requests[] = [$method, $full];
+                $body = match ($full) {
+                    '/api/hello' => ['name' => 'magpie', 'version' => '0.1.5588'],
+                    '/v1/models' => ['data' => [
+                        ['id' => 'qwen-token-plan/auto', 'owned_by' => 'qwen-token-plan'],
+                        ['id' => 'qwen-token-plan/qwen4-max', 'owned_by' => 'qwen-token-plan', 'modalities' => ['input' => ['text', 'image']]],
+                    ]],
+                    '/v1/models?kind=image' => ['data' => [
+                        ['id' => 'qwen-token-plan/qwen-image-3.0-pro', 'kind' => 'image'],
+                    ]],
+                    '/v1/models?kind=embedding' => ['data' => $this->embeddingModels],
+                    default => throw new \LogicException('Unexpected request: '.$full),
+                };
+
+                return new Response(new PsrResponse(200, ['Content-Type' => 'application/json'], json_encode($body, JSON_THROW_ON_ERROR)));
+            }
+        };
+        $this->app->instance(OutboundTransport::class, $transport);
+
+        // 1. Empty embedding catalog (e.g. Qwen Token Plan without embeddings): explains cleanly and leaves no broken profile.
+        $empty = $this->postJson(self::API.'/apply-all', [
+            'target_alias' => 'magpie-loopback',
+            'model' => 'qwen-token-plan/auto',
+        ])->assertOk();
+        $empty->assertJsonPath('applied', ['text', 'vision', 'image']);
+        $this->assertStringContainsString('未提供向量模型', (string) $empty->json('skipped.embedding'));
+        $this->assertNull(ModelConnectionProfile::query()->where('tenant_id', $this->tenant->id)->where('slot', 'embedding')->first());
+
+        // 2. Known 1024-dim embedding model added to Magpie: auto-discovered and bound without manual hunting.
+        $embeddingModels = [
+            ['id' => 'dashscope/text-embedding-v4', 'kind' => 'embedding'],
+        ];
+        $autoBound = $this->postJson(self::API.'/apply-all', [
+            'target_alias' => 'magpie-loopback',
+            'model' => 'qwen-token-plan/auto',
+        ])->assertOk();
+        $autoBound->assertJsonPath('applied', ['text', 'vision', 'image', 'embedding']);
+        $autoBound->assertJsonPath('bindings.embedding.source_type', 'profile');
+        $embProfile = ModelConnectionProfile::query()->where('tenant_id', $this->tenant->id)->where('slot', 'embedding')->firstOrFail();
+        $this->assertSame('dashscope/text-embedding-v4', $embProfile->model);
     }
 
     public function test_third_party_slot_can_reuse_active_text_key_only_for_matching_provider_and_base_url(): void

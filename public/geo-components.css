@@ -81,6 +81,9 @@
   height: 30px; min-height: 30px; padding: 0 var(--md-space-3); font-size: var(--md-fs-compact);
 }
 .geo-app :is(.md-btn, .button, .btn):disabled { opacity: .5; cursor: not-allowed; }
+.geo-app :is(.md-btn--primary, .button.primary, .btn.primary):disabled {
+  background: var(--md-bg-subtle); border-color: var(--md-border); color: var(--md-text-muted); opacity: 1;
+}
 .geo-app :is(.md-btn, .button, .btn, .md-iconbtn):focus-visible { outline: 0; box-shadow: var(--md-focus-shadow); }
 .geo-app .md-btn--full { width: 100%; }
 .geo-app .md-panel-head .md-btn:first-of-type { margin-left: auto; }

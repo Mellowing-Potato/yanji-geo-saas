@@ -3720,6 +3720,82 @@
     }
   }
 
+  const MASKED_API_KEY_SENTINEL = "****************";
+
+  function syncModelFormActions(form) {
+    const key = state.aiKeys.find((row) => row.slot === form.dataset.modelSlot) || null;
+    const busy = form.dataset.busy === "true";
+    const provider = form.elements.provider.value;
+    const preset = state.aiPresets[provider] || {};
+    const model = String(form.elements.model.value || "").trim();
+    const baseUrl = String(form.elements.base_url.value || "").trim();
+    const label = String(form.elements.label.value || "").trim();
+    const jsonMode = Boolean(form.elements.json_mode.checked);
+    const savedJsonMode = key ? Boolean(key.json_mode ?? preset.json_mode) : false;
+    const rawKey = String(form.elements.api_key.value || "").trim();
+    const isMasked = form.elements.api_key.dataset?.masked === "true" || rawKey === MASKED_API_KEY_SENTINEL;
+    const hasNewKey = Boolean(rawKey && !isMasked);
+    const sameSavedEndpoint = Boolean(key && key.provider === provider && (key.base_url || "") === baseUrl);
+    const hasEffectiveKey = hasNewKey || sameSavedEndpoint || form.dataset.reuseSlot === "text";
+    const hasChanges = !key
+      || provider !== key.provider
+      || model !== (key.model || "")
+      || baseUrl !== (key.base_url || "")
+      || label !== (key.label || "")
+      || jsonMode !== savedJsonMode
+      || hasNewKey;
+    const submitBtn = form.querySelector?.('button[type="submit"]');
+    const testBtn = form.querySelector?.("[data-test-model]");
+    if (submitBtn) submitBtn.disabled = Boolean(busy || !model || !baseUrl || !hasEffectiveKey || !hasChanges);
+    if (testBtn) testBtn.disabled = Boolean(busy || !model || !baseUrl || !hasEffectiveKey);
+  }
+
+  function applyMaskedApiKeyState(form, key) {
+    const input = form.elements.api_key;
+    if (!input) return;
+    if (key) {
+      input.value = MASKED_API_KEY_SENTINEL;
+      if (input.dataset) input.dataset.masked = "true";
+      input.placeholder = key.key_preview
+        ? `已保存 ${key.key_preview}（点击可输入新 Key）`
+        : "已保存 API Key（点击可输入新 Key）";
+    } else {
+      input.value = "";
+      if (input.dataset) delete input.dataset.masked;
+      input.placeholder = "在这里填写 API Key";
+    }
+  }
+
+  function syncProviderModelSuggestion(form, key = null) {
+    const slot = form.dataset.modelSlot;
+    const provider = form.elements.provider.value;
+    const preset = state.aiPresets[provider] || {};
+    const embeddingModels = Array.isArray(preset.embedding_models) ? preset.embedding_models : [];
+    const recommended = preset.default_models?.[slot]
+      || (slot === "embedding" ? (preset.default_embedding_model || embeddingModels[0] || "") : "")
+      || "";
+    if (!key && recommended && !form.elements.model.value) {
+      form.elements.model.value = recommended;
+    }
+    const help = form.querySelector?.("[data-model-name-help]");
+    if (!help) return;
+    if (slot === "embedding") {
+      if (embeddingModels.length) {
+        help.textContent = `已自动填入推荐 1024 维模型（可选：${embeddingModels.join(" / ")}）；API Key 请填在专用输入框。`;
+      } else if (recommended) {
+        help.textContent = `已自动填入官方默认模型 ${recommended}（也可改为控制台已开通的 1024 维模型或接入点 ID）；保存前请先点「测试连接」确认 1024 维。`;
+      } else {
+        help.textContent = "填写支持 1024 维输出的向量模型名称（如 BAAI/bge-m3），保存前请先点「测试连接」确认 1024 维。";
+      }
+      return;
+    }
+    if (recommended) {
+      help.textContent = `已自动填入官方默认模型 ${recommended}，贴上 API Key 即可使用（也可按需改为其他已开通模型 ID）。`;
+    } else {
+      help.textContent = "这里填写服务商控制台提供的模型名称或 ID；API Key 请填在专用输入框。";
+    }
+  }
+
   function renderAiKeys(resetSlot = null) {
     if (!elements.aikeyList) return;
     const activeTextKey = state.aiKeys.find((row) => row.slot === "text" && row.is_active);
@@ -3734,8 +3810,10 @@
       const preset = state.aiPresets[form.elements.provider.value] || {};
       form.elements.base_url.value = key?.base_url || preset.base_url || "";
       form.elements.model.value = key?.model || "";
+      syncProviderModelSuggestion(form, key);
       form.elements.label.value = key?.label || "";
       form.elements.json_mode.checked = key?.json_mode ?? !!preset.json_mode;
+      applyMaskedApiKeyState(form, key);
       form.querySelector("[data-custom-json]").hidden = form.elements.provider.value !== "custom";
       form.querySelector("[data-model-status]").textContent = key
         ? `${key.is_active ? "已启用" : "已停用"} · ${key.key_preview}` : "未配置";
@@ -3750,19 +3828,22 @@
           && [...form.elements.provider.options].some((opt) => opt.value === activeTextKey.provider));
         reuseBtn.hidden = !canReuse;
       }
+      syncModelFormActions(form);
     });
     globalThis.GEO?.syncModelConfigUi?.();
   }
 
   function modelConfigurationPayload(form) {
     const data = new FormData(form);
+    const rawKey = String(data.get("api_key") || "").trim();
+    const isMasked = form.elements.api_key.dataset?.masked === "true" || rawKey === MASKED_API_KEY_SENTINEL;
     const payload = {
       slot: form.dataset.modelSlot,
       label: String(data.get("label") || "").trim(),
       provider: String(data.get("provider") || ""),
       base_url: String(data.get("base_url") || "").trim(),
       model: String(data.get("model") || "").trim(),
-      api_key: String(data.get("api_key") || "").trim(),
+      api_key: isMasked ? "" : rawKey,
       json_mode: data.get("json_mode") === "on",
       verification_token: form.dataset.verificationToken || null,
     };
@@ -3794,6 +3875,7 @@
         setMessage(message, body.message || "连接测试通过。", "success");
       } else {
         form.elements.api_key.value = "";
+        if (form.elements.api_key.dataset) delete form.elements.api_key.dataset.masked;
         await loadAiKeys(form.dataset.modelSlot);
         setMessage(message, "模型配置已保存。", "success");
       }
@@ -3802,6 +3884,7 @@
     } finally {
       delete form.dataset.busy;
       form.querySelectorAll("button").forEach((button) => { button.disabled = false; });
+      syncModelFormActions(form);
     }
   }
 
@@ -4841,15 +4924,44 @@
   elements.aikeyList?.querySelectorAll("[data-model-slot]").forEach((form) => {
     form.addEventListener("submit", createAiKey);
     form.querySelector("[data-test-model]").addEventListener("click", () => submitModelConfiguration(form, true));
-    form.addEventListener("input", () => { delete form.dataset.verificationToken; });
+    form.addEventListener("input", () => {
+      delete form.dataset.verificationToken;
+      syncModelFormActions(form);
+    });
+    form.addEventListener("change", () => {
+      syncModelFormActions(form);
+    });
+    form.elements.api_key.addEventListener("focus", () => {
+      if (form.elements.api_key.dataset?.masked === "true" || form.elements.api_key.value === MASKED_API_KEY_SENTINEL) {
+        form.elements.api_key.value = "";
+        if (form.elements.api_key.dataset) delete form.elements.api_key.dataset.masked;
+      }
+    });
+    form.elements.api_key.addEventListener("input", () => {
+      if (form.elements.api_key.dataset) delete form.elements.api_key.dataset.masked;
+      syncModelFormActions(form);
+    });
+    form.elements.api_key.addEventListener("blur", () => {
+      const saved = state.aiKeys.find((row) => row.slot === form.dataset.modelSlot);
+      if (saved && !form.elements.api_key.value.trim()
+        && form.elements.provider.value === saved.provider
+        && form.elements.base_url.value.trim() === (saved.base_url || "")) {
+        applyMaskedApiKeyState(form, saved);
+        syncModelFormActions(form);
+      }
+    });
     form.elements.provider.addEventListener("change", () => {
       delete form.dataset.reuseSlot;
       const preset = state.aiPresets[form.elements.provider.value] || {};
       form.elements.base_url.value = preset.base_url || "";
       form.elements.api_key.value = "";
+      if (form.elements.api_key.dataset) delete form.elements.api_key.dataset.masked;
       form.elements.model.value = "";
       form.elements.json_mode.checked = !!preset.json_mode;
       form.querySelector("[data-custom-json]").hidden = form.elements.provider.value !== "custom";
+      setMessage(form.querySelector("[data-model-message]"), "");
+      syncProviderModelSuggestion(form, null);
+      syncModelFormActions(form);
     });
     form.querySelector("[data-reuse-text-key]")?.addEventListener("click", () => {
       const textKey = state.aiKeys.find((row) => row.slot === "text" && row.is_active);
@@ -4857,9 +4969,12 @@
       form.elements.provider.value = textKey.provider;
       form.elements.base_url.value = textKey.base_url || "";
       form.elements.api_key.value = "";
+      if (form.elements.api_key.dataset) delete form.elements.api_key.dataset.masked;
       form.elements.json_mode.checked = Boolean(textKey.json_mode);
       form.querySelector("[data-custom-json]").hidden = form.elements.provider.value !== "custom";
       form.dataset.reuseSlot = "text";
+      syncProviderModelSuggestion(form, null);
+      syncModelFormActions(form);
       setMessage(form.querySelector("[data-model-message]"), `已填入文本模型的供应商与地址（${textKey.key_preview}），填写目标模型名后即可直接保存或测试。`, "success");
     });
     form.querySelectorAll("[data-aikey-action]").forEach((button) => {

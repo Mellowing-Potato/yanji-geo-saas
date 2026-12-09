@@ -6,17 +6,26 @@ const source = readFileSync(new URL('../../public/geo-entry.js', import.meta.url
 const start = source.indexOf('  async function loadAiKeys(');
 const end = source.indexOf('  // Knowledge Base (RAG)', start);
 assert(start >= 0 && end > start);
-const fields = Object.fromEntries(['provider', 'base_url', 'model', 'api_key', 'label', 'json_mode'].map(name => [name, { value: '', checked: false }]));
-const message = {}, status = {}, jsonMode = {};
-const buttons = [{ dataset: { aikeyAction: 'toggle' } }, { dataset: { aikeyAction: 'delete' } }];
+const fields = Object.fromEntries(['provider', 'base_url', 'model', 'api_key', 'label', 'json_mode'].map(name => [name, { value: '', checked: false, dataset: {}, placeholder: '' }]));
+const message = {}, status = {}, jsonMode = {}, nameHelp = { textContent: '' };
+const submitButton = { disabled: false }, testButton = { disabled: false };
+const actionButtons = [{ dataset: { aikeyAction: 'toggle' } }, { dataset: { aikeyAction: 'delete' } }];
+const buttons = [submitButton, testButton, ...actionButtons];
 const form = {
   dataset: { modelSlot: 'embedding' }, elements: fields,
-  reset() { Object.values(fields).forEach(field => { field.value = ''; field.checked = false; }); fields.provider.value = 'openai'; },
+  reset() { Object.values(fields).forEach(field => { field.value = ''; field.checked = false; field.dataset = {}; }); fields.provider.value = 'openai'; },
   reportValidity: () => true,
-  querySelector: selector => ({ '[data-model-message]': message, '[data-model-status]': status, '[data-custom-json]': jsonMode }[selector]),
-  querySelectorAll: () => buttons,
+  querySelector: selector => ({
+    '[data-model-message]': message,
+    '[data-model-status]': status,
+    '[data-custom-json]': jsonMode,
+    '[data-model-name-help]': nameHelp,
+    'button[type="submit"]': submitButton,
+    '[data-test-model]': testButton,
+  }[selector]),
+  querySelectorAll: selector => selector === '[data-aikey-action]' ? actionButtons : buttons,
 };
-const otherFields = Object.fromEntries(Object.keys(fields).map(name => [name, { value: '', checked: false }]));
+const otherFields = Object.fromEntries(Object.keys(fields).map(name => [name, { value: '', checked: false, dataset: {}, placeholder: '' }]));
 const otherMessage = {}, otherStatus = {}, otherJsonMode = {};
 const otherForm = {
   dataset: { modelSlot: 'text' }, elements: otherFields,
@@ -25,11 +34,31 @@ const otherForm = {
   querySelectorAll: () => [],
 };
 const maskedKey = 'sk-test-form-connection'.slice(0, 4) + '••••tion';
-const state = { aiKeys: [], aiPresets: { openai: { base_url: 'https://api.example.test/v1', json_mode: true } } };
+const state = {
+  aiKeys: [],
+  aiPresets: {
+    openai: { base_url: 'https://api.example.test/v1', json_mode: true },
+    dashscope: {
+      base_url: 'https://dashscope.example.test/v1',
+      json_mode: true,
+      embeddings: true,
+      embedding_models: ['text-embedding-v4', 'text-embedding-v3'],
+      default_embedding_model: 'text-embedding-v4',
+      default_models: { text: 'qwen3.5-plus', vision: 'qwen-vl-max', image: 'qwen-image-plus', embedding: 'text-embedding-v4', visibility: 'qwen3.5-plus' },
+    },
+    volces: {
+      base_url: 'https://ark.example.test/api/v3',
+      json_mode: true,
+      embeddings: true,
+      embedding_models: [],
+      default_models: { text: 'doubao-seed-2-0-lite-260428', vision: 'doubao-seed-2-0-lite-260428', image: 'doubao-seedream-3-0-t2i-250415', embedding: 'doubao-embedding-vision-251215', visibility: 'doubao-seed-2-0-lite-260428' },
+    },
+  },
+};
 let resolveRequest;
 const calls = [];
 const handlers = new Function('state', 'elements', 'api', 'FormData', 'setMessage', 'validationMessage', 'confirmWorkspaceAction',
-  source.slice(start, end) + '\nreturn { renderAiKeys, submitModelConfiguration, modelConfigurationPayload };'
+  source.slice(start, end) + '\nreturn { renderAiKeys, submitModelConfiguration, modelConfigurationPayload, syncProviderModelSuggestion, syncModelFormActions };'
 )(state, { aikeyList: { querySelectorAll: () => [form, otherForm] }, aikeysMessage: {} }, async (path, options) => {
   calls.push({ path, options });
   if (path === '/api/v1/ai-keys' && !options) return { data: state.aiKeys, presets: state.aiPresets };
@@ -42,11 +71,16 @@ const handlers = new Function('state', 'elements', 'api', 'FormData', 'setMessag
 handlers.renderAiKeys();
 assert.equal(status.textContent, '未配置');
 assert.equal(fields.base_url.value, 'https://api.example.test/v1');
-assert(buttons.every(button => button.hidden));
+assert.equal(submitButton.disabled, true, 'Unconfigured slot with empty API Key must disable save CTA.');
+assert.equal(testButton.disabled, true, 'Unconfigured slot with empty API Key must disable test CTA.');
+assert(buttons.slice(2).every(button => button.hidden));
 assert.equal(calls.length, 0, 'Rendering configuration must not spend tokens.');
 
 fields.api_key.value = 'sk-test-form-connection';
 fields.model.value = 'test-embedding';
+handlers.syncModelFormActions(form);
+assert.equal(submitButton.disabled, false, 'Filled API Key and model must enable save CTA.');
+assert.equal(testButton.disabled, false, 'Filled API Key and model must enable test CTA.');
 const testing = handlers.submitModelConfiguration(form, true);
 assert(buttons.every(button => button.disabled));
 await handlers.submitModelConfiguration(form, true);
@@ -77,13 +111,56 @@ const saving = handlers.submitModelConfiguration(form, false);
 assert.equal(JSON.parse(calls.at(-1).options.body).verification_token, 'test-proof');
 resolveRequest.resolve({ message: '模型配置已保存' });
 await saving;
-assert.equal(fields.api_key.value, '');
+assert.notEqual(fields.api_key.value, 'sk-test-form-connection', 'Saved plaintext API Key must never stay in DOM.');
+assert.equal(fields.api_key.value, '****************', 'Configured slot must show non-empty masked **** sentinel.');
+assert.equal(fields.api_key.dataset.masked, 'true');
+assert.equal(handlers.modelConfigurationPayload(form).api_key, '', 'Untouched masked sentinel must submit empty api_key so backend preserves existing encrypted key.');
+assert.equal(submitButton.disabled, true, 'Saved unchanged configuration must gray out save CTA.');
+assert.equal(testButton.disabled, false, 'Saved configuration must keep test CTA enabled.');
 assert.equal(form.dataset.verificationToken, undefined);
 assert.equal(status.textContent, '已启用 · ' + maskedKey);
-assert(buttons.every(button => !button.hidden));
+assert(buttons.slice(2).every(button => !button.hidden));
+fields.label.value = '已更新备注';
+handlers.syncModelFormActions(form);
+assert.equal(submitButton.disabled, false, 'Editing a saved configuration must re-enable save CTA.');
 assert.equal(otherFields.api_key.value, 'sk-test-unsaved-text', 'Saving one model must preserve another model\'s unsaved Key.');
 assert.equal(otherFields.model.value, 'test-unsaved-text');
 assert.equal(otherFields.label.value, '尚未保存的配置');
 assert.equal(otherForm.dataset.verificationToken, 'test-other-proof', 'Saving one slot must preserve another slot\'s connection proof.');
 assert.equal(calls.filter(call => call.path.endsWith('/test')).length, 1);
-console.log('Model configuration: masked credentials, explicit probe, duplicate prevention, lock error and save passed.');
+
+// Unconfigured embedding provider preset auto-fills recommended 1024-dim model and guidance without overwriting saved keys.
+fields.provider.value = 'dashscope';
+fields.model.value = '';
+handlers.syncProviderModelSuggestion(form, null);
+assert.equal(fields.model.value, 'text-embedding-v4', 'Unconfigured dashscope embedding must auto-fill text-embedding-v4.');
+assert.match(nameHelp.textContent, /text-embedding-v4.*text-embedding-v3/);
+fields.model.value = 'text-embedding-v3';
+handlers.syncProviderModelSuggestion(form, { model: 'text-embedding-v3' });
+assert.equal(fields.model.value, 'text-embedding-v3', 'Saved embedding model must not be overwritten by default suggestion.');
+
+// Volces embedding & other slots also auto-fill official default models when unconfigured.
+fields.provider.value = 'volces';
+fields.model.value = '';
+handlers.syncProviderModelSuggestion(form, null);
+assert.equal(fields.model.value, 'doubao-embedding-vision-251215', 'Unconfigured volces embedding must auto-fill official default model.');
+assert.match(nameHelp.textContent, /doubao-embedding-vision-251215.*测试连接/);
+
+otherFields.provider.value = 'dashscope';
+otherFields.model.value = '';
+handlers.syncProviderModelSuggestion(otherForm, null);
+assert.equal(otherFields.model.value, 'qwen3.5-plus', 'Unconfigured text slot must auto-fill provider official default model.');
+
+for (const [slot, expected] of [['vision', 'qwen-vl-max'], ['image', 'qwen-image-plus'], ['visibility', 'doubao-seed-2-0-lite-260428']]) {
+  const slotFields = { provider: { value: slot === 'visibility' ? 'volces' : 'dashscope' }, model: { value: '' } };
+  const slotHelp = { textContent: '' };
+  handlers.syncProviderModelSuggestion({
+    dataset: { modelSlot: slot },
+    elements: slotFields,
+    querySelector: (sel) => sel === '[data-model-name-help]' ? slotHelp : null,
+  }, null);
+  assert.equal(slotFields.model.value, expected, `Unconfigured ${slot} slot must auto-fill ${expected}.`);
+  assert.match(slotHelp.textContent, new RegExp(expected));
+}
+
+console.log('Model configuration: masked credentials, explicit probe, duplicate prevention, lock error, all-slot default model autofill and save passed.');

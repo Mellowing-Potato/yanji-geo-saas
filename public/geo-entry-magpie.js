@@ -33,6 +33,7 @@
 
   let magpieSettingsOwner = "";
   let targets = [];
+  let directActive = {};
   let loadSequence = 0;
   let localConnectAvailable = false;
   let localConnectRequest = null;
@@ -67,13 +68,27 @@
       || editor.fields.model.value !== (editor.profile?.model || "");
   }
 
+  function pickRecommendedModel(editor) {
+    const records = (editor.catalog?.models || []).filter((record) => editor.slot !== "vision" || record.image_input === true);
+    if (!records.length) return null;
+    return records.find((record) => record.auto === true || record.id === "auto" || String(record.id).endsWith("/auto"))
+      || records.find((record) => record.recommended === true)
+      || records[0];
+  }
+
+  function formatModelLabel(record, includeTag = true) {
+    const tag = includeTag && record.recommendation_tag ? `（${record.recommendation_tag}）` : "";
+    return record.display_name && record.display_name !== record.id
+      ? `${record.display_name}${tag} · ${record.id}`
+      : `${record.id}${tag}`;
+  }
+
   function showCatalog(editor, model) {
     const records = editor.catalog?.models || [];
     const option = (label, id) => new Option(label, id);
     const modelOption = (record) => {
-      const label = record.display_name && record.display_name !== record.id ? `${record.display_name} · ${record.id}` : record.id;
-      if (editor.slot !== "vision" || record.image_input === true) return option(label, record.id);
-      const unavailable = option(`${label} · ${record.image_input === false ? "不支持图片" : "图片能力未确认"}`, record.id);
+      if (editor.slot !== "vision" || record.image_input === true) return option(formatModelLabel(record, true), record.id);
+      const unavailable = option(`${formatModelLabel(record, false)} · ${record.image_input === false ? "不支持图片" : "图片能力未确认"}`, record.id);
       unavailable.disabled = true;
       return unavailable;
     };
@@ -97,6 +112,10 @@
         detail = "当前目录没有已确认支持图片输入的模型。";
       } else if (editor.slot === "image" && selected?.auto) {
         detail = `${model} · 由 Magpie 自动路由生图模型（共 ${Math.max(0, records.length - 1)} 个可选生图模型）。`;
+      } else if (editor.slot === "text" && selected?.auto) {
+        detail = `${model} · 推荐自动路由，由 Magpie 自动调度对话模型（共 ${Math.max(0, records.length - 1)} 个可选模型）。`;
+      } else if (selected?.recommendation_tag) {
+        detail = `${model} · ${selected.recommendation_tag}。`;
       }
     } else {
       detail = model ? `${model} · 等待读取目录。` : "";
@@ -136,6 +155,20 @@
     direct.hidden = !activeProfile && binding?.source_type !== "disabled";
     direct.disabled = busy;
 
+    // For embedding slot: stay silently on Direct API unless Magpie actually exposes embedding models or is configured/bound.
+    if (editor.slot === "embedding") {
+      const hasMagpieEmbedding = Boolean(activeProfile || profile?.model || catalog?.models?.length);
+      const switcher = section.querySelector?.(".model-source-switcher");
+      const sourcesBox = section.querySelector?.(".model-sources");
+      if (switcher) switcher.hidden = !hasMagpieEmbedding;
+      if (!hasMagpieEmbedding && sourcesBox) {
+        sourcesBox.dataset.activePane = "direct";
+        section.querySelectorAll?.("[data-source-tab]").forEach((tab) => {
+          tab.setAttribute("aria-pressed", String(tab.dataset.sourceTab === "direct"));
+        });
+      }
+    }
+
     form.hidden = targets.length === 0;
     section.querySelector("[data-magpie-authorization]").textContent = !targets.length
       ? (editor.localConnect ? "尚未连接本机 Magpie。请先启动 Magpie，再点击“连接本机 Magpie”。"
@@ -166,19 +199,27 @@
     fields.model.disabled = Boolean(mutating || connectionChanged || !catalog?.models.length);
     const chosenModel = fields.model.value;
     const unsupportedDraft = Boolean(chosenModel && chosenModel !== profile?.model && !catalogContains(editor, chosenModel));
+    const canBulkApplyText = Boolean(
+      editor.slot === "text" && target && authorizedEndpoint && profile?.enabled && !connectionChanged
+      && chosenModel && catalogContains(editor, chosenModel),
+    );
     const canSaveAndActivateModel = Boolean(
       !usesProfile && authorizedEndpoint && profile?.enabled && !connectionChanged
       && chosenModel && catalogContains(editor, chosenModel) && chosenModel !== profile?.model,
     );
     const needsEmbeddingProof = editor.slot === "embedding" && !editor.embeddingVerificationToken;
-    actions.save.disabled = Boolean(busy || !target || !hasDraft(editor) || unsupportedDraft);
+    actions.save.textContent = canBulkApplyText ? "保存并启用 Magpie" : "保存 Magpie 配置";
+    actions.save.disabled = Boolean(
+      busy || !target || unsupportedDraft
+      || (canBulkApplyText ? (!hasDraft(editor) && usesProfile) : !hasDraft(editor)),
+    );
     actions.directory.disabled = Boolean(busy || connectionChanged || !profile?.enabled);
     actions.directory.textContent = catalog ? "刷新模型目录" : "检测服务并读取目录";
     if (actions.test) {
       actions.test.hidden = !profile?.model || !profile.enabled || connectionChanged;
       actions.test.disabled = Boolean(busy || hasDraft(editor) || knownUnavailable);
     }
-    actions.activate.hidden = usesProfile || (!profile?.model && !canSaveAndActivateModel) || (profile && !profile.enabled);
+    actions.activate.hidden = canBulkApplyText || usesProfile || (!profile?.model && !canSaveAndActivateModel) || (profile && !profile.enabled);
     actions.activate.disabled = Boolean(
       busy || needsEmbeddingProof || (!canSaveAndActivateModel && (hasDraft(editor) || knownUnavailable)),
     );
@@ -186,10 +227,8 @@
       ? `保存并设为${slotLabel(editor.slot)}模型`
       : `设为${slotLabel(editor.slot)}模型`;
     if (actions["apply-all"]) {
-      const effectiveModel = chosenModel || profile?.model || "";
-      const readyForBulk = Boolean(target && effectiveModel && !unsupportedDraft && (!gateway || fields.api_key.value.trim() !== "" || (authorizedEndpoint && profile?.key_preview)));
-      actions["apply-all"].hidden = editor.slot !== "text" || !readyForBulk;
-      actions["apply-all"].disabled = Boolean(busy || !readyForBulk);
+      actions["apply-all"].hidden = true;
+      actions["apply-all"].disabled = true;
     }
     actions.toggle.hidden = !savedEndpoint;
     actions.toggle.textContent = profile?.enabled ? "停用 Magpie 连接" : "启用 Magpie 连接";
@@ -223,6 +262,7 @@
   function applySettings(body, preserveDrafts = false) {
     const previousTargets = targets;
     targets = body.targets || [];
+    directActive = body.direct_active && typeof body.direct_active === "object" ? { ...body.direct_active } : {};
     localConnectAvailable = body.local_connect_available === true;
     const cachedCatalogs = body.cached_catalogs && typeof body.cached_catalogs === "object" ? body.cached_catalogs : {};
     for (const editor of editors) {
@@ -270,6 +310,7 @@
     if (identity !== magpieSettingsOwner) {
       magpieSettingsOwner = identity;
       targets = [];
+      directActive = {};
       localConnectAvailable = false;
       localConnectRequest = null;
       editors.forEach((editor) => {
@@ -357,6 +398,49 @@
       if (directory.revision !== profile.revision) throw new Error("连接配置已变更，请刷新后读取目录。");
       editor.catalog = { models: directory.models || [] };
       editor.catalogFailed = false;
+      const canAutoEnableText = editor.slot === "text"
+        && !editor.fields.model.value
+        && !editor.profile?.model
+        && directActive.text === false
+        && editor.binding?.source_type !== "disabled"
+        && editor.catalog.models.length > 0;
+      if (canAutoEnableText) {
+        const recommended = pickRecommendedModel(editor);
+        if (recommended) {
+          showCatalog(editor, recommended.id);
+          setMessage(editor.message, `检测到 Magpie${version}，正在自动识别并启用文本、识图、生图与向量能力…`);
+          const applied = await api(`${endpoint}/apply-all`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              target_alias: local.alias,
+              model: recommended.id,
+              sync_slots: ["vision", "image", "embedding"],
+            }),
+          });
+          if (!isCurrent()) return;
+          const fetchedCatalog = editor.catalog;
+          applySettings(applied, false);
+          if (!editor.catalog && fetchedCatalog) {
+            editor.catalog = fetchedCatalog;
+            showCatalog(editor, editor.profile?.model || recommended.id);
+          }
+          const skippedEntries = Object.entries(applied.skipped || {});
+          for (const [skippedSlot, reason] of skippedEntries) {
+            const slotEditor = editors.find((item) => item.slot === skippedSlot);
+            if (slotEditor && reason) setMessage(slotEditor.message, reason);
+          }
+          const suffix = skippedEntries.length
+            ? `（${skippedEntries.map(([, reason]) => reason).join("；")}）`
+            : "";
+          setMessage(
+            editor.message,
+            `检测到 Magpie${version}，已自动选用 ${recommended.id}，${applied.message || "已启用 Magpie 模型。"}${suffix} 可在下方模型列表随时切换。`,
+            "success",
+          );
+          return;
+        }
+      }
       showCatalog(editor, editor.fields.model.value);
       setMessage(editor.message, `检测到 Magpie${version}，目录包含 ${editor.catalog.models.length} 个${catalogKindLabel(editor.slot)}。请选择模型并启用；当前来源未切换。`, "success");
     } catch (error) {
@@ -405,12 +489,12 @@
     editor.pending = "apply-all";
     editor.currentRequest = request;
     render(editor);
-    setMessage(editor.message, "正在一键启用 Magpie 文本、识图与生图能力…");
+    setMessage(editor.message, "正在自动识别并启用 Magpie 文本、识图、生图与向量能力…");
     try {
       const payload = {
         target_alias: target.alias,
         model: chosenModel,
-        sync_slots: ["vision", "image"],
+        sync_slots: ["vision", "image", "embedding"],
       };
       if (secret && target.auth_mode === "gateway_key") payload.api_key = secret;
       const result = await api(`${endpoint}/apply-all`, {
@@ -419,14 +503,23 @@
         body: JSON.stringify(payload),
       });
       if (!isCurrent()) return;
+      const keptCatalog = editor.catalog;
       editor.pending = null;
       editor.currentRequest = null;
       applySettings(result, false);
+      if (!editor.catalog && keptCatalog) {
+        editor.catalog = keptCatalog;
+        showCatalog(editor, editor.profile?.model || chosenModel);
+      }
       const skippedEntries = Object.entries(result.skipped || {});
+      for (const [skippedSlot, reason] of skippedEntries) {
+        const slotEditor = editors.find((item) => item.slot === skippedSlot);
+        if (slotEditor && reason) setMessage(slotEditor.message, reason);
+      }
       const suffix = skippedEntries.length
         ? `（${skippedEntries.map(([, reason]) => reason).join("；")}）`
         : "";
-      setMessage(editor.message, `${result.message || "已一键启用 Magpie 模型。"}${suffix}`, "success");
+      setMessage(editor.message, `${result.message || "已启用 Magpie 模型。"}${suffix}`, "success");
     } catch (error) {
       if (!isCurrent()) return;
       const message = validationMessage(error);
@@ -444,7 +537,21 @@
   async function perform(editor, action) {
     if (action === "apply-all") return applyAllFromText(editor);
     if (editor.pending || localConnectRequest || !magpieSettingsOwner || magpieSettingsOwner !== currentOwner()) return;
-    if (action === "save" && (!selectedTarget(editor) || !hasDraft(editor) || !editor.form.reportValidity())) return;
+    if (action === "save") {
+      const target = selectedTarget(editor);
+      const authorized = authorizedProfile(editor.profile, target);
+      const connectionChanged = !authorized || editor.fields.api_key.value.trim() !== "";
+      const chosenModel = editor.fields.model.value;
+      const canBulkApplyText = Boolean(
+        editor.slot === "text" && target && authorized && editor.profile?.enabled && !connectionChanged
+        && chosenModel && catalogContains(editor, chosenModel),
+      );
+      if (canBulkApplyText) {
+        if (!editor.form.reportValidity()) return;
+        return applyAllFromText(editor);
+      }
+      if (!target || !hasDraft(editor) || !editor.form.reportValidity()) return;
+    }
     const { fields, profile } = editor;
     const identity = magpieSettingsOwner;
     const request = Symbol(action);

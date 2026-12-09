@@ -25,8 +25,14 @@ final class MagpieGateway
 
     private const NON_CHAT_PREFIXES = [
         'qwen-image-',
+        'qwen-tts',
+        'qwen-asr',
+        'qwen-audio',
+        'qwen-mt-',
         'wan2.',
+        'wan3.',
         'wan-',
+        'wanx',
         'gpt-image-',
         'dall-e-',
         'glm-image',
@@ -37,6 +43,21 @@ final class MagpieGateway
         'sdxl',
         'sora-',
         'veo-',
+        'kling-',
+        'seedance-',
+        'vidu-',
+        'hailuo-',
+        'jimeng-',
+        'luma-',
+        'runway-',
+        'pika-',
+        'cosyvoice',
+        'paraformer',
+        'whisper-',
+        'tts-',
+        'sambert-',
+        'fun-asr',
+        'text-embedding',
     ];
 
     public function __construct(
@@ -327,6 +348,7 @@ final class MagpieGateway
             if ($imageInput === true && $owner !== null) {
                 $visionOwners[$owner] = true;
             }
+            $classification = $this->classifyChatModel($id);
             $models[] = [
                 'id' => $id,
                 'display_name' => ModelConnectionProfile::validModelId($row['display_name'] ?? null) ? $row['display_name'] : $id,
@@ -334,6 +356,16 @@ final class MagpieGateway
                 // The gateway catalog does not advertise JSON response format support.
                 'json_object' => null,
                 'json_schema' => null,
+                'auto' => $classification['auto'],
+                'recommended' => $classification['recommended'],
+                'recommendation_tag' => $classification['recommendation_tag'],
+                'tier' => $classification['tier'],
+                '_sort' => [
+                    'tier_rank' => $classification['tier_rank'],
+                    'sub_rank' => $classification['sub_rank'],
+                    'version_score' => $classification['version_score'],
+                    'index' => count($models),
+                ],
             ];
             $owners[] = $owner;
         }
@@ -359,6 +391,21 @@ final class MagpieGateway
                 $models[$idx]['image_input'] = true;
             }
         }
+
+        usort($models, static function (array $a, array $b): int {
+            $sa = $a['_sort'];
+            $sb = $b['_sort'];
+
+            return ($sa['tier_rank'] <=> $sb['tier_rank'])
+                ?: ($sa['sub_rank'] <=> $sb['sub_rank'])
+                ?: ($sb['version_score'] <=> $sa['version_score'])
+                ?: ($sa['index'] <=> $sb['index']);
+        });
+
+        foreach ($models as &$entry) {
+            unset($entry['_sort']);
+        }
+        unset($entry);
 
         return $models;
     }
@@ -489,8 +536,92 @@ final class MagpieGateway
                 return false;
             }
         }
+        if (preg_match('/(?:^|[-_.])(video|t2v|i2v|v2v|t2i|i2i|tts|asr|rerank|reranker|embedding|embeddings)(?:$|[-_.])/i', $bare) === 1) {
+            return false;
+        }
 
         return true;
+    }
+
+    /**
+     * 对对话模型做确定性推荐分级，不改变原始模型 ID：
+     * - auto / <provider>/auto：置顶推荐自动路由
+     * - 稳定旗舰模型（max/pro/plus/opus/sonnet，排除快照与实验版）：推荐用于长文与诊断
+     * - 常规对话模型：保留原有顺序
+     * - 日期快照、preview/experimental 及 decision 专用模型：沉底次选
+     *
+     * @return array{auto: bool, recommended: bool, recommendation_tag: ?string, tier: string, tier_rank: int, sub_rank: int, version_score: int}
+     */
+    private function classifyChatModel(string $id): array
+    {
+        $lower = strtolower($id);
+        $bare = str_contains($lower, '/') ? substr($lower, strrpos($lower, '/') + 1) : $lower;
+
+        if ($lower === 'auto' || str_ends_with($lower, '/auto')) {
+            return [
+                'auto' => true,
+                'recommended' => true,
+                'recommendation_tag' => '推荐 · 自动路由',
+                'tier' => 'recommended',
+                'tier_rank' => 0,
+                'sub_rank' => 0,
+                'version_score' => 999999,
+            ];
+        }
+
+        $isSnapshot = preg_match('/-(?:(?:20\d{2})?(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01]))$/', $bare) === 1;
+        $isSecondary = $isSnapshot
+            || preg_match('/(?:^|[-_.])(preview|experimental|exp|beta|alpha|decision)(?:$|[-_.])/', $bare) === 1;
+
+        if ($isSecondary) {
+            return [
+                'auto' => false,
+                'recommended' => false,
+                'recommendation_tag' => null,
+                'tier' => 'secondary',
+                'tier_rank' => 3,
+                'sub_rank' => 0,
+                'version_score' => 0,
+            ];
+        }
+
+        $isLightweight = preg_match('/(?:^|[-_.])(flash|mini|lite|nano|haiku|air|turbo)(?:$|[-_.])/', $bare) === 1;
+        if (! $isLightweight && preg_match('/(?:^|[-_.])(max|opus|pro|sonnet|plus)(?:$|[-_.])/', $bare, $match) === 1) {
+            $subRank = match ($match[1]) {
+                'max', 'opus' => 0,
+                'pro', 'sonnet' => 1,
+                default => 2,
+            };
+
+            return [
+                'auto' => false,
+                'recommended' => true,
+                'recommendation_tag' => '推荐 · 长文与诊断',
+                'tier' => 'recommended',
+                'tier_rank' => 1,
+                'sub_rank' => $subRank,
+                'version_score' => $this->extractVersionScore($bare),
+            ];
+        }
+
+        return [
+            'auto' => false,
+            'recommended' => false,
+            'recommendation_tag' => null,
+            'tier' => 'standard',
+            'tier_rank' => 2,
+            'sub_rank' => 0,
+            'version_score' => 0,
+        ];
+    }
+
+    private function extractVersionScore(string $bare): int
+    {
+        if (preg_match('/(?:v|qwen|gpt|claude|gemini|glm|llama|deepseek)[-_.]?(\d+)(?:\.(\d+))?/', $bare, $m) === 1) {
+            return ((int) $m[1]) * 100 + ((int) ($m[2] ?? 0));
+        }
+
+        return 0;
     }
 
     private function detectImageInput(array $row): ?bool

@@ -164,16 +164,20 @@ assert(!vision.fields.model.children[3].disabled);
 text.fields.model.value = longModel;
 text.fields.model.trigger('change');
 assert(text.nodes['magpie-model-status'].textContent.includes(longModel));
+assert.equal(text.actions.save.textContent, '保存并启用 Magpie');
+assert.equal(text.actions.activate.hidden, true, 'Unified text save-and-enable CTA hides redundant activate button.');
 text.form.trigger('submit');
-assert.deepEqual(calls.at(-1).body, { target_alias: gateway.alias, revision: 1, model: longModel });
-resolve('/profiles/61', { ...textProfile, revision: 2, model: longModel }, 'PATCH');
+assert.equal(calls.at(-1).path, backend + '/apply-all');
+assert.deepEqual(calls.at(-1).body, { target_alias: gateway.alias, model: longModel, sync_slots: ['vision', 'image', 'embedding'] });
+resolve('/apply-all', {
+  targets: [gateway, local],
+  profiles: [{ ...textProfile, revision: 2, model: longModel }, visionProfile],
+  bindings: { text: { source_type: 'profile', profile_id: 61 }, vision: legacy },
+  applied: ['text'],
+  skipped: { vision: '保留现有第三方直连识图模型。' },
+  message: '已启用 Magpie 作为文本模型。',
+}, 'POST');
 await tick();
-assert(calls.every(call => !call.path.includes('/bindings/')), 'Saving a profile must never select its source.');
-
-const activatingText = text.actions.activate.click();
-assert.deepEqual(calls.at(-1).body, { source_type: 'profile', profile_id: 61, revision: 2 });
-resolve('/bindings/text', { source_type: 'profile', profile_id: 61 }, 'PUT');
-await activatingText;
 assert.match(text.nodes['active-model-source'].textContent, /使用 Magpie/);
 assert.match(vision.nodes['active-model-source'].textContent, /第三方直连/);
 
@@ -279,8 +283,9 @@ function desktopFixture() {
   return { text, vision, state, calls, pending, reply, load: () => load() };
 }
 
-const localListing = (profiles = [], additionalTargets = []) => ({
+const localListing = (profiles = [], additionalTargets = [], directActive = { text: true, vision: false, image: false, embedding: false }) => ({
   targets: [...additionalTargets, local], profiles, bindings: { text: legacy, vision: legacy },
+  direct_active: directActive,
   local_connect_available: true, local_target_alias: local.alias, local_target: local,
   service: { name: 'magpie', version: '0.0.0-fixture' },
 });
@@ -409,18 +414,108 @@ await currentSettings;
 assert(delayedProfile.calls.every(call => !call.path.endsWith('/directory')), 'A late profile response must not start a catalog request for a previous workspace.');
 assert.equal(delayedProfile.text.fields.model.children.length, 1);
 
-// Cached catalog hydration + one-click save-and-activate + apply-all bulk activation
+// Clean desktop workspace (no active direct text key) auto-picks recommended model and enables text + vision + image in one click.
+const cleanDesktop = desktopFixture();
+await hydrate(cleanDesktop, {
+  targets: [],
+  profiles: [],
+  bindings: { text: legacy, vision: legacy },
+  direct_active: { text: false, vision: false, image: false, embedding: false },
+  local_connect_available: true,
+});
+const autoConnecting = cleanDesktop.text.nodes['magpie-local-connect'].click();
+cleanDesktop.reply('/local-connect', localListing([], [], { text: false, vision: false, image: false, embedding: false }), 'POST');
+await tick();
+cleanDesktop.reply('/profiles', localTextProfile, 'POST');
+await tick();
+cleanDesktop.reply('/profiles/81/directory', {
+  version: '0.1.5588',
+  revision: 1,
+  models: [
+    { id: 'qwen-token-plan/auto', display_name: 'auto', image_input: true, auto: true, recommended: true, recommendation_tag: '推荐 · 自动路由', tier: 'recommended' },
+    { id: 'qwen-token-plan/qwen4-max', display_name: 'Qwen4 Max', image_input: true, auto: false, recommended: true, recommendation_tag: '推荐 · 长文与诊断', tier: 'recommended' },
+  ],
+}, 'POST');
+await tick();
+assert.equal(cleanDesktop.calls.at(-1).path, backend + '/apply-all', 'Clean local workspace must auto-enable text + vision + image without extra clicks.');
+assert.deepEqual(cleanDesktop.calls.at(-1).body, {
+  target_alias: local.alias,
+  model: 'qwen-token-plan/auto',
+  sync_slots: ['vision', 'image', 'embedding'],
+});
+cleanDesktop.reply('/apply-all', {
+  targets: [local],
+  profiles: [
+    { ...localTextProfile, revision: 2, model: 'qwen-token-plan/auto' },
+    { ...localTextProfile, id: 82, slot: 'vision', revision: 1, model: 'qwen-token-plan/auto' },
+  ],
+  bindings: {
+    text: { source_type: 'profile', profile_id: 81 },
+    vision: { source_type: 'profile', profile_id: 82 },
+  },
+  direct_active: { text: false, vision: false, image: false, embedding: false },
+  applied: ['text', 'vision', 'image'],
+  skipped: {},
+  message: '已启用 Magpie 作为文本、识图、生图模型。',
+  local_connect_available: true,
+}, 'POST');
+await autoConnecting;
+assert.match(cleanDesktop.text.fields.model.children[1].text, /推荐 · 自动路由/);
+assert.match(cleanDesktop.text.fields.model.children[2].text, /推荐 · 长文与诊断/);
+assert.equal(cleanDesktop.text.fields.model.value, 'qwen-token-plan/auto');
+assert.match(cleanDesktop.text.nodes['active-model-source'].textContent, /当前使用 Magpie/);
+assert.match(cleanDesktop.vision.nodes['active-model-source'].textContent, /当前使用 Magpie/);
+assert.match(cleanDesktop.text.nodes['magpie-message'].textContent, /自动选用 qwen-token-plan\/auto/);
+assert(cleanDesktop.calls.every(call => !/\/test|chat\/completions/.test(call.path)), 'Auto-enable must never perform inference.');
+
+// Workspace switch during auto-enable discards late apply-all response.
+const movedDuringAuto = desktopFixture();
+await hydrate(movedDuringAuto, {
+  targets: [],
+  profiles: [],
+  bindings: { text: legacy, vision: legacy },
+  direct_active: { text: false, vision: false, image: false, embedding: false },
+  local_connect_available: true,
+});
+const staleAutoConnect = movedDuringAuto.text.nodes['magpie-local-connect'].click();
+movedDuringAuto.reply('/local-connect', localListing([], [], { text: false, vision: false, image: false, embedding: false }), 'POST');
+await tick();
+movedDuringAuto.reply('/profiles', localTextProfile, 'POST');
+await tick();
+movedDuringAuto.reply('/profiles/81/directory', {
+  version: '0.1.5588',
+  revision: 1,
+  models: [{ id: 'qwen-token-plan/auto', display_name: 'auto', auto: true, recommended: true, recommendation_tag: '推荐 · 自动路由' }],
+}, 'POST');
+await tick();
+movedDuringAuto.state.session.tenant.id = 99;
+const switchedLoad = movedDuringAuto.load();
+movedDuringAuto.reply('/apply-all', {
+  targets: [local],
+  profiles: [{ ...localTextProfile, revision: 2, model: 'qwen-token-plan/auto' }],
+  bindings: { text: { source_type: 'profile', profile_id: 81 } },
+  applied: ['text'],
+  skipped: {},
+  local_connect_available: true,
+}, 'POST');
+await staleAutoConnect;
+movedDuringAuto.reply('', { targets: [], profiles: [], bindings: { text: legacy }, direct_active: { text: false }, local_connect_available: true });
+await switchedLoad;
+assert(movedDuringAuto.text.form.hidden, 'Late apply-all reply from previous workspace must be discarded.');
+
+// Cached catalog hydration + unified primary button "保存并启用 Magpie"
 const cachedDesktop = desktopFixture();
 await hydrate(cachedDesktop, {
   targets: [local],
   profiles: [{ ...localTextProfile, model: 'qwen-token-plan/auto' }],
   bindings: { text: legacy, vision: legacy },
+  direct_active: { text: false, vision: false, image: false, embedding: false },
   cached_catalogs: {
     [String(localTextProfile.id)]: {
       version: '0.1.5588',
       models: [
-        { id: 'qwen-token-plan/auto', display_name: 'qwen-token-plan/auto', image_input: true },
-        { id: 'qwen-token-plan/qwen3.7-plus', display_name: 'qwen-token-plan/qwen3.7-plus', image_input: true },
+        { id: 'qwen-token-plan/auto', display_name: 'auto', image_input: true, auto: true, recommended: true, recommendation_tag: '推荐 · 自动路由' },
+        { id: 'qwen-token-plan/qwen4-max', display_name: 'Qwen4 Max', image_input: true, auto: false, recommended: true, recommendation_tag: '推荐 · 长文与诊断' },
       ],
     },
   },
@@ -429,50 +524,97 @@ await hydrate(cachedDesktop, {
 assert.equal(cachedDesktop.calls.length, 1, 'Cached catalog hydration must not trigger extra network calls.');
 assert.equal(cachedDesktop.text.fields.model.disabled, false, 'Cached catalog must immediately enable model selector.');
 assert.equal(cachedDesktop.text.fields.model.value, 'qwen-token-plan/auto');
-assert.equal(cachedDesktop.text.actions['apply-all'].hidden, false, 'Text slot with valid model must expose apply-all button.');
+assert.equal(cachedDesktop.text.actions['apply-all'].hidden, true, 'Redundant apply-all button stays hidden now that primary save-and-enable handles sync.');
+assert.equal(cachedDesktop.text.actions.save.textContent, '保存并启用 Magpie');
+assert.equal(cachedDesktop.text.actions.save.disabled, false);
 
-// Selecting another model from cached catalog enables one-click save-and-activate via activate button.
-cachedDesktop.text.fields.model.value = 'qwen-token-plan/qwen3.7-plus';
+// Selecting another model from cached catalog and submitting primary CTA runs unified apply-all.
+cachedDesktop.text.fields.model.value = 'qwen-token-plan/qwen4-max';
 cachedDesktop.text.fields.model.trigger('change');
-assert.equal(cachedDesktop.text.actions.activate.hidden, false);
-assert.equal(cachedDesktop.text.actions.activate.disabled, false);
-assert.match(cachedDesktop.text.actions.activate.textContent, /保存并设为文本模型/);
-const oneClick = cachedDesktop.text.actions.activate.click();
-assert.equal(cachedDesktop.calls.at(-1).method, 'PATCH');
-assert.deepEqual(cachedDesktop.calls.at(-1).body, { target_alias: local.alias, revision: 1, model: 'qwen-token-plan/qwen3.7-plus' });
-cachedDesktop.reply(`/profiles/${localTextProfile.id}`, { ...localTextProfile, revision: 2, model: 'qwen-token-plan/qwen3.7-plus' }, 'PATCH');
-await tick();
-assert.equal(cachedDesktop.calls.at(-1).method, 'PUT');
-assert.equal(cachedDesktop.calls.at(-1).path, backend + '/bindings/text');
-cachedDesktop.reply('/bindings/text', { source_type: 'profile', profile_id: localTextProfile.id }, 'PUT');
-await oneClick;
-assert.match(cachedDesktop.text.nodes['active-model-source'].textContent, /当前使用 Magpie/);
-
-// Apply-all activates text + vision + image in one request.
-const bulkApplying = cachedDesktop.text.actions['apply-all'].click();
+assert.equal(cachedDesktop.text.actions.activate.hidden, true);
+assert.equal(cachedDesktop.text.actions.save.disabled, false);
+assert.match(cachedDesktop.text.nodes['magpie-model-status'].textContent, /推荐 · 长文与诊断/);
+const unifiedSubmit = cachedDesktop.text.form.trigger('submit');
 assert.equal(cachedDesktop.calls.at(-1).path, backend + '/apply-all');
 assert.deepEqual(cachedDesktop.calls.at(-1).body, {
   target_alias: local.alias,
-  model: 'qwen-token-plan/qwen3.7-plus',
-  sync_slots: ['vision', 'image'],
+  model: 'qwen-token-plan/qwen4-max',
+  sync_slots: ['vision', 'image', 'embedding'],
 });
 cachedDesktop.reply('/apply-all', {
   targets: [local],
   profiles: [
-    { ...localTextProfile, revision: 3, model: 'qwen-token-plan/qwen3.7-plus' },
-    { ...localTextProfile, id: 72, slot: 'vision', revision: 1, model: 'qwen-token-plan/qwen3.7-plus' },
+    { ...localTextProfile, revision: 3, model: 'qwen-token-plan/qwen4-max' },
+    { ...localTextProfile, id: 72, slot: 'vision', revision: 1, model: 'qwen-token-plan/qwen4-max' },
   ],
   bindings: {
     text: { source_type: 'profile', profile_id: localTextProfile.id },
     vision: { source_type: 'profile', profile_id: 72 },
   },
+  direct_active: { text: false, vision: false, image: false, embedding: false },
   applied: ['text', 'vision', 'image'],
   skipped: {},
   message: '已启用 Magpie 作为文本、识图、生图模型。',
   local_connect_available: true,
 }, 'POST');
-await bulkApplying;
+await unifiedSubmit;
+assert.match(cachedDesktop.text.nodes['active-model-source'].textContent, /当前使用 Magpie/);
 assert.match(cachedDesktop.vision.nodes['active-model-source'].textContent, /当前使用 Magpie/);
 assert.match(cachedDesktop.text.nodes['magpie-message'].textContent, /文本、识图、生图/);
+assert.equal(cachedDesktop.text.actions.save.disabled, true, 'Once saved and active, primary CTA disables until model changes.');
 
-console.log('Magpie settings: sources, safe credentials, dynamic capabilities, local one-click catalogs, cached hydration, one-click activate, apply-all, draft preservation, shared guards, errors and stale replies passed.');
+// Embedding slot hides Magpie switcher silently when Magpie offers no embedding model, and reveals it once detected.
+function embeddingFixture() {
+  const embedding = sectionFor('embedding', true);
+  const switcher = new Element();
+  const sourcesBox = new Element();
+  sourcesBox.dataset.activePane = 'magpie';
+  const directTab = new Element();
+  directTab.dataset.sourceTab = 'direct';
+  const magpieTab = new Element();
+  magpieTab.dataset.sourceTab = 'magpie';
+  const origQuery = embedding.section.querySelector;
+  embedding.section.querySelector = (selector) => {
+    if (selector === '.model-source-switcher') return switcher;
+    if (selector === '.model-sources') return sourcesBox;
+    return origQuery(selector);
+  };
+  embedding.section.querySelectorAll = (selector) => selector === '[data-source-tab]' ? [directTab, magpieTab] : [];
+  const state = { session: { tenant: { id: 61 }, user: { id: 71 } } };
+  const pending = [];
+  let load;
+  const GEO = {
+    state,
+    elements: { aikeyList: { querySelectorAll: () => [embedding.section] } },
+    setMessage: (node, value, tone) => Object.assign(node, { textContent: value, tone }),
+    validationMessage: error => error.message,
+    registerViewLoader: (_view, handler) => { load = handler; },
+    api: (path, options) => new Promise((resolve, reject) => pending.push({ path, method: options?.method || 'GET', resolve, reject })),
+  };
+  new Function('window', 'Option', entry)({ GEO }, class { constructor(text, value) { Object.assign(this, { text, value }); } });
+  return { embedding, switcher, sourcesBox, directTab, magpieTab, pending, load };
+}
+const emb = embeddingFixture();
+const embLoading = emb.load();
+emb.pending.shift().resolve({
+  targets: [local],
+  profiles: [{ ...localTextProfile, id: 91, slot: 'embedding', model: null }],
+  bindings: { embedding: legacy },
+  direct_active: { embedding: false },
+  local_connect_available: true,
+});
+await embLoading;
+assert.equal(emb.switcher.hidden, true, 'Embedding Magpie tab must stay hidden silently when Magpie has no embedding model.');
+assert.equal(emb.sourcesBox.dataset.activePane, 'direct', 'Embedding card must default back to Direct pane when Magpie has no embedding model.');
+const embReload = emb.load();
+emb.pending.shift().resolve({
+  targets: [local],
+  profiles: [{ ...localTextProfile, id: 91, slot: 'embedding', model: 'dashscope/text-embedding-v4' }],
+  bindings: { embedding: { source_type: 'profile', profile_id: 91 } },
+  direct_active: { embedding: false },
+  local_connect_available: true,
+});
+await embReload;
+assert.equal(emb.switcher.hidden, false, 'Embedding Magpie tab must reveal automatically once Magpie embedding model is available.');
+
+console.log('Magpie settings: sources, safe credentials, dynamic capabilities, recommendation tags, clean auto-enable, unified save-and-enable, silent embedding fallback, draft preservation, shared guards, errors and stale replies passed.');

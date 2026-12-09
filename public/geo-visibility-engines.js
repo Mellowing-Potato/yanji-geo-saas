@@ -18,7 +18,7 @@
     volces: {
       name: '火山方舟（豆包）',
       baseUrl: 'https://ark.cn-beijing.volces.com/api/v3',
-      model: 'doubao-seed-2-0-lite-260215',
+      model: 'doubao-seed-2-0-lite-260428',
       hostHint: '允许主机：ark.cn-beijing.volces.com（官方 HTTPS Responses + web_search）'
     },
     dashscope: {
