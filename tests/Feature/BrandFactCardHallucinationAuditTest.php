@@ -598,8 +598,8 @@ class BrandFactCardHallucinationAuditTest extends TestCase
         $okResp = $this->forTenant($tenant)
             ->postJson("/api/v1/projects/{$project->id}/fact-audits", ['batch_id' => 'batch-date-ok'])
             ->assertCreated();
-        $this->assertSame(0, (int) $okResp->json('data.summary_payload.suspected_error_count'));
-        $this->assertSame(1, (int) $okResp->json('data.summary_payload.consistent_count'));
+        $this->assertSame(0, (int) $okResp->json('data.suspected_error_count'));
+        $this->assertSame(1, (int) $okResp->json('data.consistent_count'));
 
         // 正文出现真实错误价格 260 万：必须命中 numeric_value_mismatch，且纠偏建议不重复拼接“万起”。
         $this->seedRun($tenant, $project, $admin, [

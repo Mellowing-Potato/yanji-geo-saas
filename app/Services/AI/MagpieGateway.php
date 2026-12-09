@@ -103,7 +103,12 @@ final class MagpieGateway
 
     public function model(ModelConnectionProfile $profile): array
     {
-        return $this->selected($profile, $this->catalog($profile, refresh: true));
+        $model = $this->selected($profile, $this->catalog($profile, refresh: true));
+        if ($profile->slot === 'text' || $profile->slot === 'vision') {
+            unset($model['auto'], $model['recommended'], $model['recommendation_tag'], $model['tier']);
+        }
+
+        return $model;
     }
 
     private const OPTIONAL_CHAT_PARAMS = ['temperature', 'top_p', 'presence_penalty', 'frequency_penalty'];

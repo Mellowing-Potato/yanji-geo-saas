@@ -331,7 +331,7 @@ final class MagpieModelSourcesTest extends TestCase
         $this->assertSame('auto', $imageModels[0]['id']);
         $this->assertSame('qwen-token-plan/qwen-image-3.0-pro', $imageModels[1]['id']);
         $imageProfile = ModelConnectionProfile::query()->where('tenant_id', $this->tenant->id)->where('slot', 'image')->firstOrFail();
-        $this->assertSame('qwen-token-plan/qwen-image-3.0-pro', $imageProfile->model);
+        $this->assertSame('auto', $imageProfile->model);
 
         // Explicitly disabled image slot must be respected by subsequent apply-all.
         $this->select('image', 'disabled')->assertOk();

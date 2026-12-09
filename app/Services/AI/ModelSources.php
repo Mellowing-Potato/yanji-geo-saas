@@ -306,13 +306,13 @@ final class ModelSources
                         $imagePayload = [
                             'slot' => 'image',
                             'target_alias' => $data['target_alias'],
-                            'model' => $pickedImage,
+                            'model' => MagpieGateway::IMAGE_AUTO_MODEL,
                             'enabled' => true,
                         ];
                         if ($sharedCredential !== null) {
                             $imagePayload['api_key'] = $sharedCredential;
                         }
-                        $imageProfile = $probeProfile->model === $pickedImage && $sharedCredential === null
+                        $imageProfile = $probeProfile->model === MagpieGateway::IMAGE_AUTO_MODEL && $sharedCredential === null
                             ? $probeProfile
                             : $this->save($imagePayload, $probeProfile->id);
                         $this->bind('image', [
