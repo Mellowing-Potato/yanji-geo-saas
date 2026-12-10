@@ -35,7 +35,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from render_formats import OutputFormats
+from render_formats import OutputFormats, optional_unavailable_from_status
 from xml.sax.saxutils import escape as xml_escape
 
 
@@ -657,7 +657,9 @@ def check_pdf(path: Path) -> dict:
     return checks
 
 
-def quality_report(data: dict, paths: dict[str, Path]) -> dict:
+def quality_report(data: dict, paths: dict[str, Path], formats: OutputFormats | None = None) -> dict:
+    optional_unavailable = optional_unavailable_from_status(formats)
+    pdf_unavailable = "pdf" in optional_unavailable
     html_text = paths["html"].read_text(encoding="utf-8")
     section_titles = [as_text(section.get("title")) for section in data.get("sections", [])]
     section_text = " ".join(section_titles)
@@ -674,7 +676,7 @@ def quality_report(data: dict, paths: dict[str, Path]) -> dict:
         "markdown_report_exists": paths["markdown"].exists(),
         "html_report_exists": paths["html"].exists(),
         "docx_report_exists": paths["docx"].exists(),
-        "pdf_report_exists": paths["pdf"].exists(),
+        "pdf_report_exists": True if pdf_unavailable else paths["pdf"].exists(),
         "html_has_kami_canvas": "#f5f4ed" in html_text and "#faf9f5" in html_text and "#1B365D" in html_text,
         "html_avoids_rgba": "rgba(" not in html_text,
         "html_has_sticky_menu": "position:sticky" in html_text and "sticky-menu" in html_text,
@@ -709,6 +711,7 @@ def quality_report(data: dict, paths: dict[str, Path]) -> dict:
         "generated_files": {name: str(path) for name, path in paths.items()},
         "checks": checks,
         "failed_checks": failed,
+        "optional_unavailable": optional_unavailable,
         "overall_score": 100 - len(failed) * 5,
         "metrics": {
             "section_count": len(data.get("sections", [])),
@@ -745,7 +748,7 @@ def main() -> None:
     formats.write("docx", paths["docx"], lambda: render_docx(data, paths["docx"]))
     formats.write("pdf", paths["pdf"], lambda: render_pdf(paths["html"], paths["pdf"]))
     (output_dir / "index.html").write_text(paths["html"].read_text(encoding="utf-8"), encoding="utf-8")
-    report = quality_report(data, paths)
+    report = quality_report(data, paths, formats=formats)
     paths["quality"].write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(report, ensure_ascii=False, indent=2))
     if report["failed_checks"]:

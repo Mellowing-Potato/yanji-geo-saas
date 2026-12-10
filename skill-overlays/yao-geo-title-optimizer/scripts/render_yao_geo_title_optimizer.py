@@ -199,8 +199,11 @@ def main() -> None:
         ET.fromstring(z.read('word/document.xml'))
     if paths['pdf'].exists() and paths['pdf'].read_bytes()[:4] != b'%PDF':
         raise ValueError('PDF 格式无效')
+    optional_unavailable = formats.optional_unavailable_formats()
+    blocking_issues = [fmt for fmt in formats.issues if not formats.is_optional_unavailable(fmt)]
     quality = {'skill_id': 'yao-geo-title-optimizer', 'checked_at': dt.datetime.now().isoformat(timespec='seconds'),
-               'passed': not formats.issues, 'blocking': bool(formats.issues), 'issues': list(formats.issues),
+               'passed': not blocking_issues, 'blocking': bool(blocking_issues), 'issues': blocking_issues,
+               'optional_unavailable': optional_unavailable,
                'files': {key: {'name': path.name, 'exists': path.exists(), 'size': path.stat().st_size if path.is_file() else 0}
                          for key, path in paths.items()}}
     (out / 'quality-report.json').write_text(json.dumps(quality, ensure_ascii=False, indent=2), encoding='utf-8')

@@ -542,11 +542,8 @@ def main() -> int:
     build_index(args.output_dir, slug, title)
     # Portable/sandboxed runtimes without WeasyPrint record pdf=unavailable in
     # format-status.json; do not fail the whole delivery when md/html/docx pass.
-    optional_unavailable = {
-        ".pdf"
-        for fmt in ("pdf",)
-        if formats.issues.get(fmt, {}).get("status") == "unavailable"
-    }
+    optional_unavailable_formats = formats.optional_unavailable_formats()
+    optional_unavailable = {f".{fmt}" for fmt in optional_unavailable_formats}
     try:
         verify_outputs(args.output_dir, slug, html_text, optional_unavailable=optional_unavailable)
     except RuntimeError as exc:
@@ -558,7 +555,7 @@ def main() -> int:
     (args.output_dir / "quality-report.json").write_text(json.dumps({
         "passed": True,
         "issues": [],
-        "optional_unavailable": sorted(s.lstrip(".") for s in optional_unavailable),
+        "optional_unavailable": optional_unavailable_formats,
     }, ensure_ascii=False), encoding="utf-8")
 
     for path in [md_path, html_path, pdf_path, docx_path, args.output_dir / "index.html"]:

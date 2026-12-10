@@ -24,7 +24,7 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from render_formats import OutputFormats
+from render_formats import OutputFormats, is_native_library_error, optional_unavailable_from_status, weasy_pdf
 
 # ─────────────────────────────────────────────────────────────
 #  Constants
@@ -940,20 +940,24 @@ def render_docx(data: dict, output_path: Path) -> bool:
 #  PDF rendering
 # ─────────────────────────────────────────────────────────────
 
-def render_pdf(html_path: Path, pdf_path: Path) -> bool:
-    """Render PDF from HTML. Tries weasyprint, then Chromium, then skips."""
+def render_pdf_strict(html_path: Path, pdf_path: Path) -> None:
+    """Render PDF from HTML via WeasyPrint or headless Chromium; raise on missing engine or error."""
+    missing_engine_err: Exception | None = None
     # Strategy 1: weasyprint
     try:
-        import weasyprint
-        weasyprint.HTML(filename=str(html_path)).write_pdf(str(pdf_path))
+        weasy_pdf(pdf_path, filename=str(html_path))
         if pdf_path.exists() and pdf_path.stat().st_size > 1024:
-            return True
-    except ImportError:
-        pass
-    except Exception as e:
-        print(f"[render_panorama] weasyprint failed: {e}", file=sys.stderr)
+            return
+        raise RuntimeError("weasyprint produced an empty or truncated PDF")
+    except ImportError as exc:
+        missing_engine_err = exc
+    except OSError as exc:
+        if is_native_library_error(exc):
+            missing_engine_err = exc
+        else:
+            raise
 
-    # Strategy 2: headless Chromium / Chrome
+    # Strategy 2: headless Chromium / Chrome (only when WeasyPrint engine is unavailable)
     chrome_paths = [
         shutil.which("chromium"),
         shutil.which("chromium-browser"),
@@ -968,42 +972,53 @@ def render_pdf(html_path: Path, pdf_path: Path) -> bool:
             break
 
     if chrome:
-        try:
-            with tempfile.TemporaryDirectory() as tmpdir:
-                cmd = [
-                    chrome,
-                    "--headless=new",
-                    "--disable-gpu",
-                    "--no-sandbox",
-                    "--disable-background-networking",
-                    "--disable-sync",
-                    "--disable-extensions",
-                    "--disable-component-update",
-                    "--disable-default-apps",
-                    f"--user-data-dir={tmpdir}",
-                    f"--print-to-pdf={pdf_path}",
-                    "--no-pdf-header-footer",
-                    "--print-to-pdf-no-header",
-                    html_path.as_uri(),
-                ]
-                proc = subprocess.Popen(
-                    cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-                )
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cmd = [
+                chrome,
+                "--headless=new",
+                "--disable-gpu",
+                "--no-sandbox",
+                "--disable-background-networking",
+                "--disable-sync",
+                "--disable-extensions",
+                "--disable-component-update",
+                "--disable-default-apps",
+                f"--user-data-dir={tmpdir}",
+                f"--print-to-pdf={pdf_path}",
+                "--no-pdf-header-footer",
+                "--print-to-pdf-no-header",
+                html_path.as_uri(),
+            ]
+            proc = subprocess.Popen(
+                cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+            )
+            try:
+                proc.wait(timeout=60)
+            except subprocess.TimeoutExpired:
+                proc.terminate()
                 try:
-                    proc.wait(timeout=60)
+                    proc.wait(timeout=5)
                 except subprocess.TimeoutExpired:
-                    proc.terminate()
-                    try:
-                        proc.wait(timeout=5)
-                    except subprocess.TimeoutExpired:
-                        proc.kill()
-                if pdf_path.exists() and pdf_path.stat().st_size > 1024:
-                    return True
-        except Exception as e:
-            print(f"[render_panorama] Chromium PDF failed: {e}", file=sys.stderr)
+                    proc.kill()
+                raise RuntimeError("Chromium PDF rendering timed out")
+            if pdf_path.exists() and pdf_path.stat().st_size > 1024:
+                return
+            raise RuntimeError("Chromium PDF rendering failed to produce valid output")
 
     print("[render_panorama] PDF rendering skipped (no weasyprint or Chromium available)", file=sys.stderr)
-    return False
+    if missing_engine_err is not None:
+        raise missing_engine_err
+    raise ImportError("No PDF engine available", name="weasyprint")
+
+
+def render_pdf(html_path: Path, pdf_path: Path) -> bool:
+    """Render PDF from HTML. Tries weasyprint, then Chromium, then skips."""
+    try:
+        render_pdf_strict(html_path, pdf_path)
+        return True
+    except Exception as e:
+        print(f"[render_panorama] PDF rendering failed: {e}", file=sys.stderr)
+        return False
 
 
 # ─────────────────────────────────────────────────────────────
@@ -1011,9 +1026,12 @@ def render_pdf(html_path: Path, pdf_path: Path) -> bool:
 # ─────────────────────────────────────────────────────────────
 
 def write_quality_report(data: dict, output_dir: Path,
-                         formats_generated: list[str]) -> dict:
+                         formats_generated: list[str],
+                         format_status: OutputFormats | None = None) -> dict:
     """Run self-checks and write quality-report.json."""
     checks = []
+    optional_unavailable = optional_unavailable_from_status(format_status)
+    pdf_unavailable = "pdf" in optional_unavailable
 
     # 1. 15 named tables present
     table_count = sum(1 for k in TABLE_KEYS if data.get(k))
@@ -1044,12 +1062,20 @@ def write_quality_report(data: dict, output_dir: Path,
         "missing": missing_meanings,
     })
 
-    # 4. Four formats generated
-    checks.append({
+    # 4. Four formats generated (allow pdf=unavailable in portable/sandboxed runtimes)
+    four_formats_ok = (
+        {"md", "html", "docx"}.issubset(set(formats_generated))
+        if pdf_unavailable
+        else len(formats_generated) >= 4
+    )
+    four_formats_check: dict = {
         "name": "four_formats_generated",
-        "passed": len(formats_generated) >= 4,
+        "passed": four_formats_ok,
         "formats": formats_generated,
-    })
+    }
+    if optional_unavailable:
+        four_formats_check["optional_unavailable"] = optional_unavailable
+    checks.append(four_formats_check)
 
     # 5. HTML has sticky nav (checked if HTML was generated)
     checks.append({
@@ -1106,6 +1132,7 @@ def write_quality_report(data: dict, output_dir: Path,
     report = {
         "passed": all_passed,
         "score": score,
+        "optional_unavailable": optional_unavailable,
         "checks": checks,
     }
 
@@ -1178,15 +1205,12 @@ def main() -> None:
 
     # 4. PDF (from HTML)
     pdf_path = deliver_dir / f"{slug}-panorama-audit.pdf"
-    if render_pdf(html_path, pdf_path):
+    if status.write("pdf", pdf_path, lambda: render_pdf_strict(html_path, pdf_path)):
         formats.append("pdf")
         print(f"[render_panorama] PDF: {pdf_path}")
-    else:
-        pdf_path.unlink(missing_ok=True)
-        status.record("pdf", "unavailable", "pdf_engine")
 
     # 5. Quality report and manifest
-    quality = write_quality_report(data, output_dir, formats)
+    quality = write_quality_report(data, output_dir, formats, format_status=status)
     write_manifest(data, output_dir, formats)
     print(f"[render_panorama] Quality: score={quality['score']}, passed={quality['passed']}")
     print(f"[render_panorama] Formats: {', '.join(formats)}")

@@ -21,7 +21,7 @@ from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from render_formats import OutputFormats, weasy_pdf
+from render_formats import OutputFormats, optional_unavailable_from_status, weasy_pdf
 from typing import Any
 from xml.sax.saxutils import escape as xml_escape
 
@@ -781,8 +781,11 @@ def check_docx(path: Path) -> tuple[bool, list[str]]:
 
 
 def check_docx_table_geometry(path: Path) -> tuple[bool, dict[str, Any]]:
-    with zipfile.ZipFile(path, "r") as docx:
-        text = docx.read("word/document.xml").decode("utf-8")
+    try:
+        with zipfile.ZipFile(path, "r") as docx:
+            text = docx.read("word/document.xml").decode("utf-8")
+    except Exception as exc:
+        return False, {"error": str(exc)}
     tables = re.findall(r"<w:tbl>.*?</w:tbl>", text, flags=re.DOTALL)
     oversized: list[int] = []
     missing_grid: list[int] = []
@@ -806,16 +809,25 @@ def check_docx_table_geometry(path: Path) -> tuple[bool, dict[str, Any]]:
     return passed, detail
 
 
-def review(data: dict[str, Any], paths: dict[str, Path], md: str, html_text: str) -> dict[str, Any]:
+def review(data: dict[str, Any], paths: dict[str, Path], md: str, html_text: str, formats: OutputFormats | None = None) -> dict[str, Any]:
     checks = []
+    optional_unavailable = optional_unavailable_from_status(formats)
+    pdf_unavailable = "pdf" in optional_unavailable
 
     def add(name: str, passed: bool, detail: Any) -> None:
         checks.append({"name": name, "pass": bool(passed), "detail": detail})
 
+    required_formats = ["markdown", "html", "docx"] + ([] if pdf_unavailable else ["pdf"])
+    four_format_detail: dict[str, Any] = {
+        key: {"exists": paths[key].exists(), "size": paths[key].stat().st_size if paths[key].exists() else 0}
+        for key in ["markdown", "html", "docx", "pdf"]
+    }
+    if optional_unavailable:
+        four_format_detail["optional_unavailable"] = optional_unavailable
     add(
         "four_format_files_exist",
-        all(paths[key].exists() and paths[key].stat().st_size > 1024 for key in ["markdown", "html", "docx", "pdf"]),
-        {key: {"exists": paths[key].exists(), "size": paths[key].stat().st_size if paths[key].exists() else 0} for key in ["markdown", "html", "docx", "pdf"]},
+        all(paths[key].exists() and paths[key].stat().st_size > 1024 for key in required_formats),
+        four_format_detail,
     )
     add("markdown_required_sections", all(f"## {section}" in md for section in REQUIRED_SECTIONS), REQUIRED_SECTIONS)
     package_names = [clean(item.get("name")) for item in as_list(data.get("project_packages")) if isinstance(item, dict)]
@@ -845,12 +857,20 @@ def review(data: dict[str, Any], paths: dict[str, Path], md: str, html_text: str
     add("docx_valid_and_contains_sections", docx_ok, {"missing": docx_missing})
     geometry_ok, geometry_detail = check_docx_table_geometry(paths["docx"])
     add("docx_fixed_table_geometry", geometry_ok, geometry_detail)
-    pdf_header = b""
-    if paths["pdf"].exists():
-        pdf_header = paths["pdf"].read_bytes()[:4]
-    add("pdf_valid", pdf_header == b"%PDF" and paths["pdf"].stat().st_size > 10000, {"header": pdf_header.decode("latin1"), "size": paths["pdf"].stat().st_size if paths["pdf"].exists() else 0})
+    if pdf_unavailable:
+        add("pdf_valid", True, {"status": "unavailable", "reason": formats.issues.get("pdf", {}).get("reason", "pdf_engine") if formats else "pdf_engine", "optional_unavailable": True})
+    else:
+        pdf_header = b""
+        if paths["pdf"].exists():
+            pdf_header = paths["pdf"].read_bytes()[:4]
+        add("pdf_valid", pdf_header == b"%PDF" and paths["pdf"].stat().st_size > 10000, {"header": pdf_header.decode("latin1"), "size": paths["pdf"].stat().st_size if paths["pdf"].exists() else 0})
     add("no_platform_citation_guarantee", "不承诺平台必定引用" in md, "explicit guarantee boundary present")
-    return {"overall_pass": all(item["pass"] for item in checks), "generated_at": datetime.now().isoformat(timespec="seconds"), "checks": checks}
+    return {
+        "overall_pass": all(item["pass"] for item in checks),
+        "generated_at": datetime.now().isoformat(timespec="seconds"),
+        "optional_unavailable": optional_unavailable,
+        "checks": checks,
+    }
 
 
 def render(input_path: Path, output_dir: Path) -> dict[str, Any]:
@@ -872,7 +892,7 @@ def render(input_path: Path, output_dir: Path) -> dict[str, Any]:
     formats = OutputFormats(output_dir)
     formats.write("docx", paths["docx"], lambda: write_docx(data, paths["docx"]))
     formats.write("pdf", paths["pdf"], lambda: weasy_pdf(paths["pdf"], string=html_text, base_url=str(output_dir)))
-    quality = review(data, paths, md, html_text)
+    quality = review(data, paths, md, html_text, formats=formats)
     quality["files"] = {key: str(path) for key, path in paths.items()}
     paths["quality"].write_text(json.dumps(quality, ensure_ascii=False, indent=2), encoding="utf-8")
     return quality

@@ -33,7 +33,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from render_formats import OutputFormats
+from render_formats import OutputFormats, optional_unavailable_from_status, weasy_pdf
 from typing import Iterable
 
 
@@ -806,10 +806,20 @@ def inspect_markdown_structure(markdown_path: Path) -> dict:
     }
 
 
-def build_quality_report(paths: dict[str, Path], preview_paths: list[Path], pdf_renderer: str) -> dict:
+def build_quality_report(paths: dict[str, Path], preview_paths: list[Path], pdf_renderer: str, formats: OutputFormats | None = None) -> dict:
     checks = []
+    optional_unavailable = optional_unavailable_from_status(formats)
+    pdf_unavailable = "pdf" in optional_unavailable
 
     for label, path in paths.items():
+        if label == "pdf" and pdf_unavailable:
+            checks.append({
+                "name": "pdf exists and is non-empty",
+                "passed": True,
+                "optional_unavailable": True,
+                "detail": "PDF 引擎不可用，已按可选格式放行。",
+            })
+            continue
         checks.append({"name": f"{label} exists and is non-empty", "passed": path.exists() and path.stat().st_size > 0, "detail": str(path)})
 
     html_text = paths["html"].read_text("utf-8") if paths["html"].exists() else ""
@@ -853,14 +863,32 @@ def build_quality_report(paths: dict[str, Path], preview_paths: list[Path], pdf_
         ]
     )
 
-    page_count = pdf_page_count(paths["pdf"]) if paths["pdf"].exists() else None
-    checks.append({"name": "pdf readable", "passed": bool(page_count and page_count > 0), "detail": {"pages": page_count, "renderer": pdf_renderer}})
-    checks.append({"name": "pdf preview rendered", "passed": bool(preview_paths), "detail": f"{len(preview_paths)} preview page(s) generated."})
-    if preview_paths:
-        edge_ok, edge_detail = image_right_edge_clear(preview_paths)
-        checks.append({"name": "pdf right-edge visual overflow scan", "passed": edge_ok is not False, "detail": edge_detail})
+    if pdf_unavailable:
+        checks.append({
+            "name": "pdf readable",
+            "passed": True,
+            "optional_unavailable": True,
+            "detail": {"pages": 0, "renderer": pdf_renderer, "status": "unavailable"},
+        })
+        checks.append({
+            "name": "pdf preview rendered",
+            "passed": True,
+            "optional_unavailable": True,
+            "detail": "PDF 引擎不可用，跳过 PDF 预览渲染检查。",
+        })
+    else:
+        page_count = pdf_page_count(paths["pdf"]) if paths["pdf"].exists() else None
+        checks.append({"name": "pdf readable", "passed": bool(page_count and page_count > 0), "detail": {"pages": page_count, "renderer": pdf_renderer}})
+        checks.append({"name": "pdf preview rendered", "passed": bool(preview_paths), "detail": f"{len(preview_paths)} preview page(s) generated."})
+        if preview_paths:
+            edge_ok, edge_detail = image_right_edge_clear(preview_paths)
+            checks.append({"name": "pdf right-edge visual overflow scan", "passed": edge_ok is not False, "detail": edge_detail})
 
-    return {"passed": all(check["passed"] for check in checks), "checks": checks}
+    return {
+        "passed": all(check["passed"] for check in checks),
+        "optional_unavailable": optional_unavailable,
+        "checks": checks,
+    }
 
 
 def main() -> None:
@@ -882,12 +910,10 @@ def main() -> None:
     }
     paths["markdown"].write_text(markdown, encoding="utf-8")
     render_html(blocks, title, paths["html"])
-    render_docx(blocks, paths["docx"])
-    pdf_ok, pdf_renderer = render_pdf(paths["html"], paths["pdf"])
-    if not pdf_ok:
-        missing = any(word in pdf_renderer.lower() for word in ("no module named", "cannot load library", "dlopen", "dll load"))
-        OutputFormats(out_dir).record("pdf", "unavailable" if missing else "failed", "pdf_engine" if missing else "export_failed")
-        paths["pdf"].unlink(missing_ok=True)
+    formats = OutputFormats(out_dir)
+    formats.write("docx", paths["docx"], lambda: render_docx(blocks, paths["docx"]))
+    pdf_ok = formats.write("pdf", paths["pdf"], lambda: weasy_pdf(paths["pdf"], filename=str(paths["html"])))
+    pdf_renderer = "weasyprint" if pdf_ok else formats.issues.get("pdf", {}).get("reason", "export_failed")
 
     preview_paths: list[Path] = []
     preview_dir = Path(args.preview_dir) if args.preview_dir else None
@@ -897,11 +923,11 @@ def main() -> None:
         with tempfile.TemporaryDirectory() as tmp:
             preview_paths = render_pdf_previews(paths["pdf"], Path(tmp)) if pdf_ok else []
             # The files are deleted with tmp; still enough for the edge scan now.
-            quality = build_quality_report(paths, preview_paths, pdf_renderer)
+            quality = build_quality_report(paths, preview_paths, pdf_renderer, formats=formats)
             preview_paths = []
 
     if args.preview_dir:
-        quality = build_quality_report(paths, preview_paths, pdf_renderer)
+        quality = build_quality_report(paths, preview_paths, pdf_renderer, formats=formats)
 
     quality_path = Path(args.quality_report) if args.quality_report else out_dir.parent / "quality-report.json"
     quality_path.write_text(json.dumps(quality, ensure_ascii=False, indent=2), encoding="utf-8")

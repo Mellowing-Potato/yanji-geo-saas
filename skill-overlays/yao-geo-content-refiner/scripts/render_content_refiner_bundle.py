@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from render_formats import OutputFormats
+from render_formats import OutputFormats, optional_unavailable_from_status
 from typing import Any
 from zipfile import ZipFile
 
@@ -480,12 +480,16 @@ def inspect_docx_layout(path):
         "overflow_tables": bad,
     }
 
-def write_quality(d, paths, outdir):
+def write_quality(d, paths, outdir, formats=None):
     md = paths["markdown"].read_text(encoding="utf-8"); ht = paths["html"].read_text(encoding="utf-8")
+    optional_unavailable = optional_unavailable_from_status(formats)
+    pdf_unavailable = "pdf" in optional_unavailable
     problems = []
     checks = []
     for k, p in paths.items():
         checks.append({"format": k, "path": str(p), "exists": p.exists(), "bytes": p.stat().st_size if p.exists() else 0})
+        if k == "pdf" and pdf_unavailable:
+            continue
         if not p.exists() or p.stat().st_size < 512: problems.append(f"{k} missing or too small")
     module_checks = [{"module": m, "in_markdown": m in md, "in_html": m in ht} for m in MODULES]
     problems += [f"module missing: {x['module']}" for x in module_checks if not x["in_markdown"] or not x["in_html"]]
@@ -505,7 +509,7 @@ def write_quality(d, paths, outdir):
     docx_layout = inspect_docx_layout(paths["docx"]) if paths["docx"].exists() else {"status": "missing"}
     if docx_layout["status"] != "pass":
         problems.append("docx table width exceeds page usable width")
-    (outdir/"quality-report.json").write_text(json.dumps({"title": d["title"], "checks": checks, "module_checks": module_checks, "data_section_checks": data_section_checks, "layout_profile": "kami-editorial-white-fixed-width-docx-wide-table-cards-sticky-html-nav", "layout_logic": {"docx_orientation": "landscape", "docx_table_width_dxa": DOCX_TABLE_WIDTH_DXA, "wide_table_rule": "Word/PDF 中超过 4 列的表格自动转纵向事实卡", "url_wrapping": "Word/PDF 中长 URL 强制可换行", "html_navigation": "HTML 报告使用 sticky 菜单栏，滚动时固定跟随", "kami_adaptation": "保留白底，采用 kami 的墨蓝强调、serif 标题、暖灰边框、紧凑行距和无 rgba 打印安全规则"}, "html_layout": html_layout, "docx_layout": docx_layout, "problems": problems, "status": "pass" if not problems else "needs-fix"}, ensure_ascii=False, indent=2), encoding="utf-8")
+    (outdir/"quality-report.json").write_text(json.dumps({"title": d["title"], "checks": checks, "module_checks": module_checks, "data_section_checks": data_section_checks, "layout_profile": "kami-editorial-white-fixed-width-docx-wide-table-cards-sticky-html-nav", "layout_logic": {"docx_orientation": "landscape", "docx_table_width_dxa": DOCX_TABLE_WIDTH_DXA, "wide_table_rule": "Word/PDF 中超过 4 列的表格自动转纵向事实卡", "url_wrapping": "Word/PDF 中长 URL 强制可换行", "html_navigation": "HTML 报告使用 sticky 菜单栏，滚动时固定跟随", "kami_adaptation": "保留白底，采用 kami 的墨蓝强调、serif 标题、暖灰边框、紧凑行距和无 rgba 打印安全规则"}, "html_layout": html_layout, "docx_layout": docx_layout, "optional_unavailable": optional_unavailable, "problems": problems, "status": "pass" if not problems else "needs-fix"}, ensure_ascii=False, indent=2), encoding="utf-8")
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--input", type=Path, required=True); ap.add_argument("--output-dir", type=Path, required=True); ap.add_argument("--basename", required=True)
@@ -515,7 +519,7 @@ def main():
     formats = OutputFormats(a.output_dir)
     formats.write("docx", paths["docx"], lambda: render_docx(d, paths["docx"]))
     formats.write("pdf", paths["pdf"], lambda: render_pdf(d, paths["pdf"]))
-    write_quality(d, paths, a.output_dir)
+    write_quality(d, paths, a.output_dir, formats=formats)
 
 if __name__ == "__main__":
     main()

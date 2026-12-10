@@ -26,7 +26,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from render_formats import OutputFormats, weasy_pdf
+from render_formats import OutputFormats, optional_unavailable_from_status, weasy_pdf
 from typing import Any
 from xml.sax.saxutils import escape as xml_escape
 
@@ -1285,9 +1285,11 @@ def publication_readiness(data: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def review(data: dict[str, Any], paths: dict[str, Path], fixes: list[str]) -> dict[str, Any]:
+def review(data: dict[str, Any], paths: dict[str, Path], fixes: list[str], formats: OutputFormats | None = None) -> dict[str, Any]:
     issues: list[str] = []
     checks: list[dict[str, Any]] = []
+    optional_unavailable = optional_unavailable_from_status(formats)
+    pdf_unavailable = "pdf" in optional_unavailable
 
     def check(name: str, passed: bool, **extra: Any) -> None:
         checks.append({"name": name, "passed": passed, **extra})
@@ -1295,6 +1297,16 @@ def review(data: dict[str, Any], paths: dict[str, Path], fixes: list[str]) -> di
             issues.append(name)
 
     for name, path in paths.items():
+        if name == "pdf" and pdf_unavailable:
+            check(
+                "pdf_exists",
+                True,
+                path=str(path),
+                skipped=True,
+                optional_unavailable=True,
+                reason=formats.issues.get("pdf", {}).get("reason", "pdf_engine") if formats else "pdf_engine",
+            )
+            continue
         check(f"{name}_exists", path.exists() and path.stat().st_size > 100, path=str(path))
     md_text = paths["markdown"].read_text(encoding="utf-8")
     html_text = paths["html"].read_text(encoding="utf-8")
@@ -1313,32 +1325,46 @@ def review(data: dict[str, Any], paths: dict[str, Path], fixes: list[str]) -> di
         "html_no_rgba": "rgba(" not in html_text,
     }.items():
         check(name, ok)
-    with zipfile.ZipFile(paths["docx"]) as z:
-        doc_xml = z.read("word/document.xml").decode("utf-8")
-    doc_text = docx_text(doc_xml)
-    check("docx_package_valid", True)
-    check("docx_kami_background", '<w:background w:color="F5F4ED"/>' in doc_xml)
-    check("docx_tables_preserved", doc_xml.count("<w:tbl>") >= 20, tables=doc_xml.count("<w:tbl>"))
-    table_widths = [sum(int(width) for width in re.findall(r'<w:gridCol w:w="(\d+)"/>', table)) for table in re.findall(r"<w:tbl>.*?</w:tbl>", doc_xml)]
-    check("docx_table_width_within_page", table_widths and all(width <= DOCX_CONTENT_WIDTH_DXA for width in table_widths), widths=table_widths, max_width=DOCX_CONTENT_WIDTH_DXA)
-    long_tokens = []
-    for node in re.findall(r'<w:t[^>]*>(.*?)</w:t>', doc_xml):
-        long_tokens.extend(re.findall(r"[A-Za-z0-9:/._?=&%-]{36,}", node))
-    check("docx_long_tokens_wrapped", not long_tokens, tokens=long_tokens[:5])
+    if paths["docx"].is_file():
+        with zipfile.ZipFile(paths["docx"]) as z:
+            doc_xml = z.read("word/document.xml").decode("utf-8")
+        doc_text = docx_text(doc_xml)
+        check("docx_package_valid", True)
+        check("docx_kami_background", '<w:background w:color="F5F4ED"/>' in doc_xml)
+        check("docx_tables_preserved", doc_xml.count("<w:tbl>") >= 20, tables=doc_xml.count("<w:tbl>"))
+        table_widths = [sum(int(width) for width in re.findall(r'<w:gridCol w:w="(\d+)"/>', table)) for table in re.findall(r"<w:tbl>.*?</w:tbl>", doc_xml)]
+        check("docx_table_width_within_page", table_widths and all(width <= DOCX_CONTENT_WIDTH_DXA for width in table_widths), widths=table_widths, max_width=DOCX_CONTENT_WIDTH_DXA)
+        long_tokens = []
+        for node in re.findall(r'<w:t[^>]*>(.*?)</w:t>', doc_xml):
+            long_tokens.extend(re.findall(r"[A-Za-z0-9:/._?=&%-]{36,}", node))
+        check("docx_long_tokens_wrapped", not long_tokens, tokens=long_tokens[:5])
+    else:
+        doc_text = ""
+        check("docx_package_valid", False)
     missing_md = [h for h in REQUIRED_HEADINGS if f"## {h}" not in md_text]
     missing_html = [h for h in REQUIRED_HEADINGS if f"<h2>{h}</h2>" not in html_text]
     missing_docx = [h for h in REQUIRED_HEADINGS if h not in doc_text]
     check("markdown_required_headings", not missing_md, missing=missing_md)
     check("html_required_headings", not missing_html, missing=missing_html)
     check("docx_required_headings", not missing_docx, missing=missing_docx)
-    pages = 0
-    if paths["pdf"].is_file():
-        try:
-            from pypdf import PdfReader
-            pages = len(PdfReader(str(paths["pdf"])).pages)
-        except ImportError:
-            pass
-    check("pdf_page_count", pages > 0, pages=pages)
+    if pdf_unavailable:
+        check(
+            "pdf_page_count",
+            True,
+            pages=0,
+            skipped=True,
+            optional_unavailable=True,
+            reason=formats.issues.get("pdf", {}).get("reason", "pdf_engine") if formats else "pdf_engine",
+        )
+    else:
+        pages = 0
+        if paths["pdf"].is_file():
+            try:
+                from pypdf import PdfReader
+                pages = len(PdfReader(str(paths["pdf"])).pages)
+            except ImportError:
+                pass
+        check("pdf_page_count", pages > 0, pages=pages)
     chars = len(re.sub(r"\s+", "", data["core_answer"]))
     check("core_answer_80_to_120_chars", 80 <= chars <= 120, chars=chars)
     for key, minimum in MINIMUMS.items():
@@ -1377,6 +1403,7 @@ def review(data: dict[str, Any], paths: dict[str, Path], fixes: list[str]) -> di
         "skill_id": data["skill_id"],
         "reviewed_at": dt.datetime.now().isoformat(timespec="seconds"),
         "passed": structurally_ready,
+        "optional_unavailable": optional_unavailable,
         "publication_ready": publication_ready,
         "fact_review_required": readiness["fact_review_required"],
         "fact_review_items": readiness["fact_review_items"],
@@ -1439,7 +1466,7 @@ def main() -> None:
                if paths[key].is_file()]
     paths["manifest"].write_text(json.dumps({"skill_id": data["skill_id"], "slug": slug,
         "formats": emitted, "assets": {"fonts": copied_fonts}}, ensure_ascii=False, indent=2), encoding="utf-8")
-    quality = review(data, paths, fixes)
+    quality = review(data, paths, fixes, formats=formats)
     (out / "quality-report.json").write_text(json.dumps(quality, ensure_ascii=False, indent=2), encoding="utf-8")
     for key in ("markdown", "html", "docx", "pdf"):
         if paths[key].is_file():
