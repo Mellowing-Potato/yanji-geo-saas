@@ -369,6 +369,31 @@ function createHarness({ mutatedEnginesSource = null } = {}) {
               citation_status: 'not_qualified',
               missing_reason: '上游响应中断，结果待核对（可通过回执 GET 恢复，绝不自动重发）',
             },
+            {
+              engine_key: 'legacy:visibility',
+              engine_label: '火山方舟（豆包）',
+              provider: 'volces',
+              provider_name: '火山方舟（豆包）',
+              model: 'doubao-seed-2-0-lite',
+              protocol_version: 'ark_responses_v1',
+              locale: 'zh-CN',
+              config_version: 'cfg_volces_v1',
+              run_id: 503,
+              status: 'completed',
+              outcome: 'qualified',
+              qualified_completed: true,
+              search_performed: true,
+              search_call_count: 2,
+              completed_at: '2026-11-30T10:02:00+08:00',
+              answer_excerpt: brandMarker + '已触发联网检索，上游未提供正文内联引注锚点。',
+              brand_mentioned: true,
+              matched_brand_terms: [brandMarker],
+              competitors_mentioned: [],
+              retrieval_source_count: 24,
+              answer_citation_count: 0,
+              citation_status: 'unverifiable',
+              missing_reason: null,
+            },
           ],
         }],
       },
@@ -748,6 +773,10 @@ check('并排对比回答摘要预览框自动清洗原始 Markdown 标记并保
   && !cmpHtml.includes('|---|')
   && !cmpHtml.includes('<script>')
   && cmpHtml.includes('&lt;script&gt;'));
+check('上游仅返回检索参考且 citation_status=unverifiable 时优先展示检索参考数量并明示未提供正文内联引注',
+  cmpHtml.includes('检索参考 24 条')
+  && cmpHtml.includes('正文内联引注未提供（上游仅返回检索参考，不臆造正文引用）')
+  && !cmpHtml.includes('正文引用 0 条'));
 
 // ── 5. 切项目、切账号与编辑连接表单时的迟到响应守卫 ──
 h.setHoldComparison(11);

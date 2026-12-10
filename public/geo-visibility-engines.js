@@ -851,11 +851,16 @@
       brandEvidenceHtml = '<div class="muted">缺失/异常样本不判定「品牌未提及」，亦不计入合格分母。</div>';
     }
 
+    var citationCount = Number(cell.answer_citation_count || 0);
+    var retrievalCount = Number(cell.retrieval_source_count || 0);
+    var noInlineAnchors = citationCount === 0
+      && retrievalCount > 0
+      && (cell.citation_status === 'unverifiable' || cell.citation_status === 'sources_without_inline_anchors');
     var citationLine = cell.qualified_completed
-      ? ('<div><strong>正文引用 ' + fmtInt(cell.answer_citation_count || 0) + ' 条</strong> · <strong>检索参考 ' + fmtInt(cell.retrieval_source_count || 0) + ' 条</strong>' +
-        (cell.citation_status === 'sources_without_inline_anchors' ? ' <span class="muted">（上游仅返回检索参考，无正文内联引注）</span>' : '') +
-        '</div>')
-      : ('<div class="muted">正文引用 — · 检索参考 ' + fmtInt(cell.retrieval_source_count || 0) + ' 条</div>');
+      ? (noInlineAnchors
+        ? ('<div><strong>检索参考 ' + fmtInt(retrievalCount) + ' 条</strong> · <span class="muted">正文内联引注未提供（上游仅返回检索参考，不臆造正文引用）</span></div>')
+        : ('<div><strong>正文引用 ' + fmtInt(citationCount) + ' 条</strong> · <strong>检索参考 ' + fmtInt(retrievalCount) + ' 条</strong></div>'))
+      : ('<div class="muted">检索参考 ' + fmtInt(retrievalCount) + ' 条 · 正文引用 —</div>');
 
     var bodyHtml = cell.qualified_completed && cell.answer_excerpt
       ? ('<div class="gv-cmp-excerpt">' + esc(formatExcerptPlainText(cell.answer_excerpt)) + '</div>')

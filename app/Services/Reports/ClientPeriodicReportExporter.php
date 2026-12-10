@@ -609,7 +609,10 @@ final class ClientPeriodicReportExporter
         // 右榜：正文引用
         $out[] = '<div class="subcard"><h3>正文引用高频域名榜（Answer Citations）</h3>';
         if ($citationHosts === []) {
-            $out[] = '<p class="empty-box">暂无可验证的显式正文引用域名（上游仅返回检索列表或孤立角标时不冒充正文引用）。</p>';
+            $emptyCitationText = $retrievalHosts !== []
+                ? '本批次上游引擎仅返回检索参考列表、未输出正文内联引注锚点，因此不冒充正文引用；请优先以左侧「检索参考高频域名榜」为主观察依据。'
+                : '暂无可验证的显式正文引用域名（上游仅返回检索列表或孤立角标时不冒充正文引用）。';
+            $out[] = '<p class="empty-box">'.$this->esc($emptyCitationText).'</p>';
         } else {
             $out[] = '<div class="table-wrap"><table><thead><tr><th>域名 (Host)</th><th>归属</th><th>正文引用回答数</th><th>可核验正文引用率</th></tr></thead><tbody>';
             foreach ($citationHosts as $h) {

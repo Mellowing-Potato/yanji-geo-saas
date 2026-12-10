@@ -122,7 +122,7 @@ final class AiVisibilityResultNormalizer
             providerRequestId: $providerRequestId,
             protocolVersion: $protocolVersion,
             failureCategory: $searchPerformed ? null : 'search_not_performed',
-            structuredCitationsSupported: false,
+            structuredCitationsSupported: $answerCitations !== [],
         );
     }
 
