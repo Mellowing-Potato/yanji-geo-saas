@@ -250,6 +250,9 @@ for (const fixture of fixtures) check(`§3.5 row ${fixture.row}: ${fixture.name}
   if (fixture.row === 6) {
     assert.equal(textOf(alerts[0]), '已记录 5 次模型调用 · 50 tokens。模型结果已保存，正在恢复交付，不会重新调用模型。');
     assert.equal(textOf(result.querySelector('[data-skill-recheck]')), '刷新任务状态');
+    assert.equal(textOf(result.querySelector('[data-skill-copy-exec-id]')), '复制执行编号');
+    assert.equal(textOf(result.querySelector('[data-skill-open-usage]')), '查看用量明细');
+    assert.match(textOf(result.querySelector('.skill-next-card')), /执行编号 #701/);
   }
   if (fixture.row === 9) {
     assert.equal(textOf(result.querySelector('[data-skill-action="cancel"]')), '取消执行');
@@ -349,6 +352,35 @@ check('Real empty-download guard keeps its original receipt without downloading 
   assert.equal(messages[0].variant, 'danger', 'Preserve the original helper severity');
   assert.equal(elements.skillMessage.textContent, messages[0].text);
 });
+
+{
+  const copied = [];
+  const openedViews = [];
+  const { GEO, result, messages } = harness({
+    ...base,
+    id: 778,
+    status: 'billing_pending',
+    article_id: null,
+    available_formats: [],
+    quality_report: null,
+    billing: { ...base.billing, recovery_stage: 'model_attempt_unknown' },
+  });
+  GEO.copyText = async (value) => { copied.push(value); };
+  GEO.openWorkspaceView = (view) => { openedViews.push(view); };
+  const nextCard = result.querySelector('.skill-next-card');
+  const copyBtn = result.querySelector('[data-skill-copy-exec-id]');
+  const usageBtn = result.querySelector('[data-skill-open-usage]');
+  await copyBtn?.listeners.get('click')?.({ currentTarget: copyBtn });
+  usageBtn?.listeners.get('click')?.({ currentTarget: usageBtn });
+  check('billing_pending unknown-attempt card shows execution ID, step-by-step check guidance, copy ID and usage link', () => {
+    assert.match(textOf(nextCard), /执行编号 #778/);
+    assert.match(textOf(nextCard), /系统绝不自动重发/);
+    assert.match(textOf(nextCard), /核对模型供应商后台或「用量明细」/);
+    assert.deepEqual(copied, ['778']);
+    assert.match(messages.at(-1)?.text || '', /已复制执行编号 #778/);
+    assert.deepEqual(openedViews, ['usage']);
+  });
+}
 
 console.log(`EXEC-12 real result renderers: ${checks - failures}/${checks} cases passed (retained delivery, quality, recovery and export cases).`);
 if (failures) process.exit(1);

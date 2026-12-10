@@ -107,6 +107,35 @@
     }));
   }
 
+  function formatMaterialImageSource(source) {
+    const raw = String(source || "").trim();
+    if (!raw) return "";
+    const map = {
+      ai_generated: "AI 生成",
+      upload: "本地上传",
+      manual: "手动录入",
+    };
+    return map[raw] || raw;
+  }
+
+  function renderMaterialImageRow(item, actionsHtml, escapeHtml) {
+    const esc = typeof escapeHtml === "function" ? escapeHtml : (v) => String(v ?? "");
+    const safe = safeDrawerImageUrl(item?.url);
+    const alt = item?.alt || item?.title || "配图";
+    const sourceLabel = formatMaterialImageSource(item?.source);
+    if (safe?.kind === "private") {
+      const thumb = `<img class="mat-thumb" data-private-image-url="${esc(safe.url)}" alt="${esc(alt)}" hidden>`;
+      const urlCell = `<button type="button" class="md-btn md-btn--ghost md-btn--sm" data-private-image-open="${esc(safe.url)}">查看私有配图原图</button>`;
+      return `<tr><td>${thumb}</td><td>${urlCell}</td><td>${esc(item?.title || "")}</td><td>${esc(sourceLabel)}</td>${actionsHtml}</tr>`;
+    }
+    if (safe?.kind === "external") {
+      const thumb = `<img src="${esc(safe.url)}" alt="${esc(alt)}" class="mat-thumb">`;
+      const urlCell = `<a href="${esc(safe.url)}" target="_blank" rel="noopener noreferrer">${esc(safe.url)}</a>`;
+      return `<tr><td>${thumb}</td><td>${urlCell}</td><td>${esc(item?.title || "")}</td><td>${esc(sourceLabel)}</td>${actionsHtml}</tr>`;
+    }
+    return `<tr><td>—</td><td>${esc(item?.url || "—")}</td><td>${esc(item?.title || "")}</td><td>${esc(sourceLabel)}</td>${actionsHtml}</tr>`;
+  }
+
   function safeDrawerImageUrl(rawUrl) {
     const trimmed = String(rawUrl || "").trim();
     if (!trimmed) return null;
@@ -292,11 +321,11 @@
     if (!isImageTab && !panel.hidden) panel.hidden = true;
   }
 
-  // Clicking a private /api/v1/materials/images/{id}/file link in #matRows opens it via authenticated Blob URL.
+  // Clicking a private image preview button or legacy private link in #matRows opens it via authenticated Blob URL.
   document.getElementById("matRows")?.addEventListener("click", (event) => {
-    const link = event.target?.closest?.("a");
-    if (!link) return;
-    const href = link.getAttribute?.("href") || "";
+    const target = event.target?.closest?.("[data-private-image-open], a");
+    if (!target) return;
+    const href = target.dataset?.privateImageOpen || target.getAttribute?.("href") || "";
     if (!isPrivateMaterialImageUrl(href)) return;
     event.preventDefault();
     void fetchAuthorizedImageBlobUrl(href).then((blobUrl) => {
@@ -340,6 +369,8 @@
     fetchAuthorizedImageBlobUrl,
     hydratePrivateImageElements,
     renderDrawerImageGrid,
+    renderMaterialImageRow,
+    formatMaterialImageSource,
     hydratePrivateMaterialImages,
   });
 })();

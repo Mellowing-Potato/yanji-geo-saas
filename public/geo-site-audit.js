@@ -21,6 +21,37 @@
   let exportBusy = false;
   let auditHistory = [];
   let selectedAudit = null;
+  let panelExpanded = false;
+  let userToggledPanel = false;
+
+  function hostLabelOf(rawUrl) {
+    const text = String(rawUrl || "").trim();
+    if (!text) return "";
+    try { return new URL(text).host || text; }
+    catch { return text.replace(/^https?:\/\//i, "").replace(/\/.*$/, ""); }
+  }
+
+  function syncSiteAuditCollapseState(projectOverride = undefined) {
+    const project = projectOverride !== undefined ? projectOverride : state.selectedProject;
+    const bodyEl = byId("siteAuditPanelBody");
+    const toggleBtn = byId("siteAuditToggleButton");
+    const summaryEl = byId("siteAuditCollapseSummary");
+    if (bodyEl) bodyEl.hidden = !panelExpanded;
+    if (toggleBtn) {
+      toggleBtn.textContent = panelExpanded ? "收起" : "展开体检";
+      toggleBtn.setAttribute?.("aria-expanded", String(panelExpanded));
+    }
+    if (summaryEl) {
+      if (selectedAudit) {
+        const meta = verdictMeta(selectedAudit.verdict);
+        summaryEl.textContent = `${meta.label} · ${fmtNum(auditHistory.length || 1)} 份快照`;
+      } else if (project?.brand_url) {
+        summaryEl.textContent = `官网：${hostLabelOf(project.brand_url)} · 尚未体检`;
+      } else {
+        summaryEl.textContent = "未配置官网 · 按需展开";
+      }
+    }
+  }
 
   function esc(value) {
     if (typeof GEO.escapeHtml === "function") {
@@ -200,30 +231,46 @@
       ? "0 跳（直达目标）"
       : `${fmtNum(redirects.length)} 跳 → ${crawl.final_url || ""}`;
 
+    const isTimeout = crawl.fetch_status === "timeout" || (crawl.http_status == null && audit.http_status == null);
     const indexability = crawl.indexability || {};
-    const indexLabel = indexability.has_noindex
-      ? "检出 noindex（阻断收录）"
-      : (indexability.has_nosnippet ? "允许索引 · 检出 nosnippet" : "未检出 noindex / nosnippet");
-    const indexSub = [
-      indexability.meta_robots ? `meta robots: ${indexability.meta_robots}` : null,
-      indexability.meta_googlebot ? `googlebot: ${indexability.meta_googlebot}` : null,
-      indexability.x_robots_tag ? `X-Robots-Tag: ${indexability.x_robots_tag}` : null,
-    ].filter(Boolean).join(" · ") || "响应头与 meta 未声明限制指令";
+    const indexLabel = isTimeout || indexability.status === "unreachable_timeout"
+      ? "页面未响应（无法核验）"
+      : (indexability.has_noindex
+        ? "检出 noindex（阻断收录）"
+        : (indexability.has_nosnippet ? "允许索引 · 检出 nosnippet" : "未检出 noindex / nosnippet"));
+    const indexSub = isTimeout || indexability.status === "unreachable_timeout"
+      ? (crawl.fetch_error_message || "目标页面连接超时，未能读取响应头与 meta 标签")
+      : ([
+        indexability.meta_robots ? `meta robots: ${indexability.meta_robots}` : null,
+        indexability.meta_googlebot ? `googlebot: ${indexability.meta_googlebot}` : null,
+        indexability.x_robots_tag ? `X-Robots-Tag: ${indexability.x_robots_tag}` : null,
+      ].filter(Boolean).join(" · ") || "响应头与 meta 未声明限制指令");
 
     const canonical = crawl.canonical || {};
     const sitemap = crawl.sitemap || {};
-    const sitemapValue = sitemap.exists
-      ? (sitemap.valid_xml ? `已检出（${fmtNum(sitemap.url_count || 0)} 条 URL）` : "已返回但 XML 格式无效")
-      : "未检出有效同源 Sitemap";
-    const sitemapSub = sitemap.exists
-      ? `${sitemap.url || ""} · 包含当前页：${sitemap.contains_target_url ? "是" : "否"}`
-      : (sitemap.url || "默认探测 /sitemap.xml");
+    const sitemapValue = isTimeout
+      ? "主页面超时，已跳过核验"
+      : (sitemap.exists
+        ? (sitemap.valid_xml ? `已检出（${fmtNum(sitemap.url_count || 0)} 条 URL）` : "已返回但 XML 格式无效")
+        : "未检出有效同源 Sitemap");
+    const sitemapSub = isTimeout
+      ? (sitemap.skipped_reason || sitemap.url || "主页面未响应")
+      : (sitemap.exists
+        ? `${sitemap.url || ""} · 包含当前页：${sitemap.contains_target_url ? "是" : "否"}`
+        : (sitemap.url || "默认探测 /sitemap.xml"));
+
+    const httpValue = isTimeout
+      ? "连接超时（未响应）"
+      : `HTTP ${crawl.http_status ?? audit.http_status ?? "—"}`;
+    const httpSub = isTimeout
+      ? (crawl.fetch_error_message || "目标页面在限定时间内无响应")
+      : `${crawl.content_type || "未知类型"} · ${fmtNum(crawl.html_bytes || 0)} bytes`;
 
     const cards = [
       {
         label: "HTTP 状态与类型",
-        value: `HTTP ${crawl.http_status ?? audit.http_status ?? "—"}`,
-        sub: `${crawl.content_type || "未知类型"} · ${fmtNum(crawl.html_bytes || 0)} bytes`,
+        value: httpValue,
+        sub: httpSub,
       },
       {
         label: "重定向链与规范地址",
@@ -491,6 +538,8 @@
     exportBusy = false;
     auditHistory = [];
     selectedAudit = null;
+    panelExpanded = false;
+    userToggledPanel = false;
 
     const urlInput = byId("siteAuditUrlInput");
     const sameAsInput = byId("siteAuditSameAsInput");
@@ -506,6 +555,7 @@
     showStatus(byId("siteAuditCopyJsonLdStatus"), "");
     showStatus(byId("siteAuditLlmsMessage"), "");
     renderSelectedAudit(null);
+    syncSiteAuditCollapseState(project);
   }
 
   async function loadProjectSiteAudits(projectOverride = undefined) {
@@ -527,7 +577,11 @@
       }
       auditHistory = Array.isArray(response?.data) ? response.data : [];
       const latest = response?.latest || null;
+      if (!userToggledPanel) {
+        panelExpanded = auditHistory.length > 0 || Boolean(latest);
+      }
       renderSelectedAudit(latest);
+      syncSiteAuditCollapseState(project);
       return true;
     } catch (error) {
       if (reqId !== listRequestId || scope !== currentScope()) {
@@ -558,7 +612,9 @@
       showStatus(byId("siteAuditLlmsMessage"), "");
       const llmsEntries = byId("siteAuditLlmsEntriesInput");
       if (llmsEntries) llmsEntries.value = "";
+      panelExpanded = true;
       renderSelectedAudit(response?.data || null);
+      syncSiteAuditCollapseState(state.selectedProject);
       return true;
     } catch (error) {
       if (reqId !== detailRequestId || scope !== currentScope()) {
@@ -616,7 +672,9 @@
         const llmsEntries = byId("siteAuditLlmsEntriesInput");
         if (llmsEntries) llmsEntries.value = "";
         showStatus(byId("siteAuditLlmsMessage"), "");
+        panelExpanded = true;
         renderSelectedAudit(created);
+        syncSiteAuditCollapseState(state.selectedProject);
       }
       showStatus(byId("siteAuditMessage"), response?.message || "已完成客户官网只读技术体检。", "success");
       syncSiteAuditControls();
@@ -808,6 +866,11 @@
     if (section.dataset) section.dataset.siteAuditBound = "1";
 
     byId("siteAuditForm")?.addEventListener("submit", submitSiteAuditForm);
+    byId("siteAuditToggleButton")?.addEventListener("click", () => {
+      userToggledPanel = true;
+      panelExpanded = !panelExpanded;
+      syncSiteAuditCollapseState(state.selectedProject);
+    });
     byId("siteAuditReloadButton")?.addEventListener("click", () => { void loadProjectSiteAudits(); });
     byId("siteAuditHistoryList")?.addEventListener("click", (event) => {
       const btn = event.target?.closest?.("[data-site-audit-select]");

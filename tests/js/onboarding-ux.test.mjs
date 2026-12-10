@@ -57,6 +57,7 @@ function mountOnboarding({ apiImpl }) {
     projectHomeDay1Primary: new FakeNode(),
     projectHomeDay1Secondary: new FakeNode(),
     projectHomePublishedValue: Object.assign(new FakeNode(), { textContent: '0' }),
+    projectHomeVisibilityValue: Object.assign(new FakeNode(), { textContent: '—' }),
   };
   const calls = [];
   const actions = [];
@@ -159,6 +160,13 @@ function mountOnboarding({ apiImpl }) {
   env.nodes.projectHomePublishedValue.textContent = '2';
   env.GEO.syncDay1Spotlight(day1Project);
   assert.equal(env.nodes.projectHomeDay1Card.hidden, true, 'Published articles must hide Day-1 card.');
+  env.nodes.projectHomePublishedValue.textContent = '0';
+  env.nodes.projectHomeVisibilityValue.textContent = '9';
+  env.GEO.syncDay1Spotlight(day1Project);
+  assert.equal(env.nodes.projectHomeDay1Card.hidden, true, 'Completed visibility runs must hide Day-1 card.');
+  env.nodes.projectHomeVisibilityValue.textContent = '—';
+  env.GEO.syncDay1Spotlight({ ...day1Project, progress: 17 });
+  assert.equal(env.nodes.projectHomeDay1Card.hidden, true, 'Non-zero project progress must hide Day-1 card.');
 }
 
 // 4. 403 / non-admin gracefully degrades to unknown without falsely flagging model as missing

@@ -511,10 +511,13 @@ test('renders missing data honestly, guards cross-cohort comparison, separates d
   assert.match(h.nodes.periodicReportWorkWrap.innerHTML, /href="https:\/\/zhuanlan\.example\.com\/p\/safe-1" target="_blank" rel="noopener noreferrer"/);
   assert.match(h.nodes.periodicReportWorkWrap.innerHTML, /仅保存平台草稿箱（draft_url），尚未公开发布/);
 
-  // 2. 同口径快照：展示差值并附带因果审慎提示
+  // 2. 同口径快照：展示差值并附带因果审慎提示，且统计口径声明与配置版本收进可折叠审计区
   h.GEO.renderSelectedPeriodicReport(sampleReport({ id: 811 }));
   assert.match(h.nodes.periodicReportComparisonBox.innerHTML, /\+50\.0 pp/);
   assert.match(h.nodes.periodicReportComparisonBox.innerHTML, /时间上同时变化，不证明单一动作因果/);
+  assert.doesNotMatch(h.nodes.periodicReportSummaryBar.innerHTML, /cfg_v1/, 'Raw config hash moves out of the summary header pill');
+  assert.match(h.nodes.periodicReportDisclaimers.innerHTML, /<details class="pr-audit-details">/);
+  assert.match(h.nodes.periodicReportDisclaimers.innerHTML, /cfg_v1/);
 });
 
 test('exports HTML/CSV/JSON via authenticated fetch + Blob and fails explicitly when Blob APIs are unavailable', async () => {

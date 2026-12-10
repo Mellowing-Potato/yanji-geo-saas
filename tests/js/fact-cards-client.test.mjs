@@ -428,7 +428,12 @@ test('fact-check conflict list cleans raw Markdown in answer_excerpt and localiz
             needs_verification_count: 0,
             consistent_count: 0,
             not_mentioned_count: 0,
-            summary_payload: { disclaimers: {} },
+            summary_payload: {
+              disclaimers: {
+                deterministic_boundary: '本次核查为确定性规则比对。',
+                no_false_error: '未提及绝不判错。',
+              },
+            },
             conflicts: [{
               id: 8001,
               verdict: 'suspected_error',
@@ -466,4 +471,9 @@ test('fact-check conflict list cleans raw Markdown in answer_excerpt and localiz
   assert.doesNotMatch(conflictHtml, /\| --- \|/);
   assert.doesNotMatch(conflictHtml, /<script>/i);
   assert.match(conflictHtml, /&lt;script&gt;/);
+
+  const disclaimerHtml = elements.get('factAuditDisclaimers').innerHTML;
+  assert.match(disclaimerHtml, /<details class="fc-audit-details">/);
+  assert.match(disclaimerHtml, /展开边界声明/);
+  assert.match(disclaimerHtml, /本次核查为确定性规则比对。/);
 });

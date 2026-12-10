@@ -140,7 +140,7 @@
   position: absolute;
   left: 0;
   right: 0;
-  bottom: -1px;
+  bottom: 0;
   height: 2px;
   border-radius: calc(var(--md-radius-xs) / 2) calc(var(--md-radius-xs) / 2) 0 0;
   background: var(--md-primary);

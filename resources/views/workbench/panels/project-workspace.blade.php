@@ -108,6 +108,7 @@
                             </div>
                             <div class="ws-metrics" aria-label="项目数据">
                                 <a class="md-panel md-stat ws-metric" id="projectHomeVisibilityLink" href="/visibility"><span class="ws-metric-label">智能回答监测</span><strong class="ws-metric-value" id="projectHomeVisibilityValue">—</strong><span class="ws-metric-delta" id="projectHomeVisibilityDelta"></span></a>
+                                <a class="md-panel md-stat ws-metric" id="projectHomeFactConflictsLink" href="#projectFactCardsSection" hidden><span class="ws-metric-label">事实冲突与纠偏</span><strong class="ws-metric-value" id="projectHomeFactConflictsValue">—</strong><span class="ws-metric-delta" id="projectHomeFactConflictsDelta"></span></a>
                                 <a class="md-panel md-stat ws-metric" id="projectHomeCrawlerLink" href="/analytics"><span class="ws-metric-label">AI 爬虫访问 · 近 7 天 <span class="md-badge md-badge--neutral">全工作区</span></span><strong class="ws-metric-value" id="projectHomeCrawlerValue">—</strong><span class="ws-metric-delta" id="projectHomeCrawlerDelta"></span></a>
                                 <a class="md-panel md-stat ws-metric" id="projectHomePublishedLink" href="#content-library"><span class="ws-metric-label">已发布文章</span><strong class="ws-metric-value" id="projectHomePublishedValue">—</strong><span class="ws-metric-delta" id="projectHomePublishedDelta"></span></a>
                             </div>
@@ -148,10 +149,14 @@
                             <div class="sa-head-title">
                                 <h2 id="projectSiteAuditTitle">官网 GEO 技术体检</h2>
                                 <span class="md-badge md-badge--neutral">只读诊断 · 零模型费</span>
+                                <span class="sa-collapse-summary" id="siteAuditCollapseSummary"></span>
                             </div>
-                            <button class="md-btn md-btn--secondary md-btn--sm" id="siteAuditReloadButton" type="button">刷新记录</button>
+                            <div class="sa-head-actions">
+                                <button class="md-btn md-btn--secondary md-btn--sm" id="siteAuditToggleButton" type="button" aria-expanded="false" aria-controls="siteAuditPanelBody">展开体检</button>
+                                <button class="md-btn md-btn--secondary md-btn--sm" id="siteAuditReloadButton" type="button">刷新记录</button>
+                            </div>
                         </div>
-                        <div class="md-panel-body sa-body">
+                        <div class="md-panel-body sa-body" id="siteAuditPanelBody">
                             <p class="sa-intro">输入客户现有官网公开 URL，确定性核验可抓取性、索引指令、机器人路径规则与 JSON-LD 一致性。全程只读不改站、不执行第三方脚本、不消耗模型额度。</p>
                             <form class="sa-form" id="siteAuditForm">
                                 <div class="sa-url-row">

@@ -135,7 +135,7 @@ function createHarness() {
     createElement: (tag) => new FakeNode(tag),
   };
   vm.runInNewContext(uxScript, { window: { GEO }, document, Date, Array, Number, String });
-  return { GEO, drawerBody, form, dt2, dd2, seedInput, queryInput };
+  return { GEO, state: GEO.state, nodes, drawerBody, form, dt2, dd2, seedInput, queryInput };
 }
 
 test('welcome.blade.php loads versioned geo-workbench-ux.js', () => {
@@ -220,4 +220,51 @@ test('running skill with prepared checkpoint shows normal progress instead of al
     billing: { model_call_count: 1, recovery_stage: 'model_attempt_unknown' },
   });
   assert.match(unknownText, /原模型请求待核验/);
+});
+
+test('localizeExecutionError translates legacy English skill fallback strings and wires into geo-entry-skills.js', () => {
+  const { GEO } = createHarness();
+  assert.equal(
+    GEO.localizeExecutionError('Skill execution failed. Please review the brief and try again.'),
+    '技能执行未完成，请核对输入信息与模型连接状态后重试。',
+  );
+  assert.equal(
+    GEO.localizeExecutionError('Skill execution failed. Please try again or contact support.'),
+    '技能执行未完成，请核对输入信息与模型连接状态后重试。',
+  );
+  assert.equal(GEO.localizeExecutionError('报告已经生成，但尚未达到正式交付标准。'), '报告已经生成，但尚未达到正式交付标准。');
+  assert.match(skillsScript, /GEO\.localizeExecutionError/);
+});
+
+test('syncProjectHomeFactMetric shows universal C-position fact/conflict KPI and drops stale project updates', () => {
+  const { GEO, nodes, state } = createHarness();
+  const link = { hidden: true };
+  const val = { textContent: '' };
+  const delta = { textContent: '' };
+  nodes.projectHomeFactConflictsLink = link;
+  nodes.projectHomeFactConflictsValue = val;
+  nodes.projectHomeFactConflictsDelta = delta;
+
+  state.selectedProject = { id: 12, name: '当前项目' };
+  assert.equal(GEO.syncProjectHomeFactMetric(12, { activeFacts: 6, pendingConflicts: 2, activeBriefs: 1 }), true);
+  assert.equal(link.hidden, false);
+  assert.equal(val.textContent, '2 条待审');
+  assert.equal(delta.textContent, '有效事实卡 6 张 · 纠偏单 1 份');
+
+  // Stale project update must be rejected.
+  assert.equal(GEO.syncProjectHomeFactMetric(99, { activeFacts: 1, pendingConflicts: 9 }), false);
+  assert.equal(val.textContent, '2 条待审');
+
+  // Reset on project switch hides until fresh data arrives.
+  GEO.resetProjectHomeFactMetric({ id: 13 });
+  assert.equal(link.hidden, true);
+});
+
+test('portable desktop mode hides multi-tenant platformAdminSection while server platform_admin keeps it', () => {
+  const entrySrc = readFileSync(new URL('../../public/geo-entry.js', import.meta.url), 'utf8');
+  const navSrc = readFileSync(new URL('../../public/geo-page-navigation.js', import.meta.url), 'utf8');
+  const sidebarBlade = readFileSync(new URL('../../resources/views/partials/tenant-workspace-sidebar.blade.php', import.meta.url), 'utf8');
+  assert.match(entrySrc, /const showPlatformAdmin = payload\?\.user\?\.role === "platform_admin" && config\.desktopMode !== true;/);
+  assert.match(navSrc, /var showPlatformAdmin = user\.role === 'platform_admin' && sidebar\.dataset\.desktopMode !== 'true';/);
+  assert.match(sidebarBlade, /data-desktop-mode=/);
 });

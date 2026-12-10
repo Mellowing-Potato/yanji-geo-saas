@@ -17,6 +17,16 @@
   // 1. Safe Markdown renderer for non-JSON reports
   // ═══════════════════════════════════════════════
 
+  function localizeExecutionError(raw) {
+    const text = String(raw ?? "").trim();
+    if (!text) return "";
+    if (text === "Skill execution failed. Please review the brief and try again."
+      || text === "Skill execution failed. Please try again or contact support.") {
+      return "技能执行未完成，请核对输入信息与模型连接状态后重试。";
+    }
+    return text;
+  }
+
   function formatExcerptPlainText(raw) {
     let s = String(raw ?? "");
     if (!s) return "";
@@ -395,13 +405,75 @@
     enhanceSkillBriefForm();
   }
 
+  // ═══════════════════════════════════════════════
+  // 4. Adaptive Project Home Fact/Remediation KPI
+  // ═══════════════════════════════════════════════
+
+  let homeFactState = { projectId: 0, activeFacts: null, pendingConflicts: null, activeBriefs: null };
+
+  function resetProjectHomeFactMetric(project) {
+    homeFactState = { projectId: Number(project?.id || 0), activeFacts: null, pendingConflicts: null, activeBriefs: null };
+    const link = document.getElementById("projectHomeFactConflictsLink");
+    if (link) link.hidden = true;
+  }
+
+  function syncProjectHomeFactMetric(projectId, partial = {}) {
+    const targetId = Number(projectId || 0);
+    const currentId = Number(state.selectedProject?.id || 0);
+    if (!targetId || (currentId && currentId !== targetId)) return false;
+    if (homeFactState.projectId !== targetId) {
+      homeFactState = { projectId: targetId, activeFacts: null, pendingConflicts: null, activeBriefs: null };
+    }
+    if (partial.activeFacts !== undefined && partial.activeFacts !== null) homeFactState.activeFacts = Math.max(0, Number(partial.activeFacts) || 0);
+    if (partial.pendingConflicts !== undefined && partial.pendingConflicts !== null) homeFactState.pendingConflicts = Math.max(0, Number(partial.pendingConflicts) || 0);
+    if (partial.activeBriefs !== undefined && partial.activeBriefs !== null) homeFactState.activeBriefs = Math.max(0, Number(partial.activeBriefs) || 0);
+
+    const link = document.getElementById("projectHomeFactConflictsLink");
+    const valueNode = document.getElementById("projectHomeFactConflictsValue");
+    const deltaNode = document.getElementById("projectHomeFactConflictsDelta");
+    if (!link || !valueNode || !deltaNode) return false;
+
+    const facts = homeFactState.activeFacts ?? 0;
+    const conflicts = homeFactState.pendingConflicts ?? 0;
+    const briefs = homeFactState.activeBriefs ?? 0;
+    link.hidden = false;
+    if (conflicts > 0) {
+      valueNode.textContent = `${conflicts} 条待审`;
+      deltaNode.textContent = `有效事实卡 ${facts} 张${briefs > 0 ? ` · 纠偏单 ${briefs} 份` : ""}`;
+    } else if (briefs > 0) {
+      valueNode.textContent = `${briefs} 份纠偏`;
+      deltaNode.textContent = `有效事实卡 ${facts} 张 · 暂无待审冲突`;
+    } else if (facts > 0) {
+      valueNode.textContent = `${facts} 张事实卡`;
+      deltaNode.textContent = "暂无待审幻觉冲突";
+    } else {
+      valueNode.textContent = "0";
+      deltaNode.textContent = "去登记品牌事实卡";
+    }
+    return true;
+  }
+
+  function bindProjectHomeFactMetricHooks() {
+    const baseRenderHome = GEO.renderProjectHome;
+    if (typeof baseRenderHome === "function") {
+      GEO.renderProjectHome = function wrappedFactMetricRenderHome(project) {
+        resetProjectHomeFactMetric(project);
+        return baseRenderHome.apply(this, arguments);
+      };
+    }
+  }
+
   bindStageDrawerHooks();
   bindSkillFormEnhancer();
+  bindProjectHomeFactMetricHooks();
 
   Object.assign(GEO, {
+    localizeExecutionError,
     formatExcerptPlainText,
     renderMarkdownReportHtml,
     enhanceStageDrawerWithResults,
     enhanceSkillBriefForm,
+    syncProjectHomeFactMetric,
+    resetProjectHomeFactMetric,
   });
 })();

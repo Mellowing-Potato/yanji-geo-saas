@@ -659,6 +659,9 @@ final class ContentRemediationBriefService
             if (! $row) {
                 throw ValidationException::withMessages(['fact_conflict_id' => '所选幻觉冲突卡不存在或不属于当前项目。']);
             }
+            if (in_array((string) ($row->human_status ?? ''), ['false_positive', 'resolved'], true)) {
+                throw ValidationException::withMessages(['fact_conflict_id' => '该冲突已人工裁决为规则误报或已解决，无需转为纠偏简报。']);
+            }
             $run = $row->visibility_run_id
                 ? AiVisibilityRun::query()
                     ->where('tenant_id', $project->tenant_id)

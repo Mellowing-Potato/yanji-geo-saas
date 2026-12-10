@@ -422,6 +422,10 @@
       briefsList = Array.isArray(briefsRes?.data) ? briefsRes.data : [];
       renderDiffSection();
       renderBriefsSection();
+      if (typeof GEO.syncProjectHomeFactMetric === "function") {
+        const activeBriefs = briefsList.filter((b) => b.status !== "closed" && b.status !== "archived").length;
+        GEO.syncProjectHomeFactMetric(activeProjectId, { activeBriefs });
+      }
       return { diff: diffPayload, briefs: briefsList };
     } catch (error) {
       if (!isStaleScope(scope, reqDiff, diffRequestId)) {

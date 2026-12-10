@@ -1198,9 +1198,10 @@
 
         if (status.is_terminal || isTerminalExecutionStatus(execution.status)) {
           stopPollingExecution(executionId);
+          const localizedErr = GEO.localizeExecutionError ? GEO.localizeExecutionError(execution.error_message) : execution.error_message;
           const message = execution.status === "completed"
             ? "异步技能执行已完成。"
-            : execution.error_message || "异步技能执行已结束。";
+            : localizedErr || "异步技能执行已结束。";
           const done = execution.status === "completed";
           // 只有用户当前正在看的执行可以更新主结果提示；别的后台任务由未完成窄条
           // 反映状态，不能抢占当前选择。
@@ -1407,9 +1408,10 @@
     const billingLine = skillExecutionBillingLine(execution);
     const recoveryStage = String(execution?.billing?.recovery_stage || "");
     const billingWarning = Boolean(billingLine && recoveryStage);
-    const executionError = execution.error_message && !qualityBlockedDraft;
+    const executionErrorText = execution.error_message ? (GEO.localizeExecutionError ? GEO.localizeExecutionError(execution.error_message) : execution.error_message) : "";
+    const executionError = Boolean(executionErrorText) && !qualityBlockedDraft;
     const qualityWarning = skillQualityWarning(execution);
-    const alertBody = `${billingWarning ? billingLine : ""}${executionError ? `<p>${escapeHtml(execution.error_message)}</p>` : ""}${qualityWarning}`;
+    const alertBody = `${billingWarning ? billingLine : ""}${executionError ? `<p>${escapeHtml(executionErrorText)}</p>` : ""}${qualityWarning}`;
     const alertVariant = executionError ? "danger" : "warning";
     const status = String(execution?.status || "").toLowerCase();
     const badgeVariant = isExecutionInFlight(execution?.status) ? "neutral"
@@ -1464,6 +1466,13 @@
     elements.skillExecutionResult.querySelector("[data-skill-recheck]")?.addEventListener("click", () => {
       if (state.selectedProject?.id) loadSkillExecutions(state.selectedProject.id, execution.id);
     });
+    elements.skillExecutionResult.querySelector("[data-skill-copy-exec-id]")?.addEventListener("click", async (event) => {
+      const execId = String(event.currentTarget?.dataset?.skillCopyExecId || execution.id || "").trim();
+      if (!execId) return;
+      try { await (typeof GEO.copyText === "function" ? GEO.copyText(execId) : navigator.clipboard.writeText(execId)); setMessage(elements.skillMessage, `已复制执行编号 #${execId}，可用于核对模型供应商账单。`, "success"); }
+      catch { setMessage(elements.skillMessage, `当前环境不支持自动复制，请手动记录执行编号 #${execId}。`, "warning"); }
+    });
+    elements.skillExecutionResult.querySelector("[data-skill-open-usage]")?.addEventListener("click", () => (GEO.openWorkspaceView || openWorkspaceView)("usage"));
     elements.skillExecutionResult.querySelector("[data-skill-rerender]")?.addEventListener("click", async (event) => {
       const button = event.currentTarget;
       button.disabled = true;
@@ -1670,12 +1679,20 @@
       if (execution.can_rerender) {
         return `<div class="skill-next-card"><div><span class="meta-label">当前任务</span><strong>重新排版已生成内容</strong><p>内容已经保留，Word 导出排版需要修复。重新排版复用原内容，不调用模型，复用已保存内容。</p></div><div class="skill-next-actions"><button class="button secondary small" type="button" data-skill-rerender>重新排版（复用内容）</button></div></div>`;
       }
-      const known = execution?.billing?.recovery_stage === "known_chunk_identity_conflict";
-      const label = known ? "等待运营核对并恢复这次补写" : status === "billing_pending" ? "等待原请求核验" : "检查失败原因和已保存结果";
-      const hint = known ? "原父段已结算，不能重跑整单。可刷新状态；运营需要先执行只读预演，再决定是否继续缺失步骤。" : status === "billing_pending"
-        ? "请保留当前执行编号，核对原请求后再处理。不要新建相同付费任务。" : "本次没有可交付文章。可查看错误和已保存文本，再决定是否重新执行。";
+      const recoveryStage = String(execution?.billing?.recovery_stage || "");
+      const known = recoveryStage === "known_chunk_identity_conflict";
+      const recorded = recoveryStage === "model_result_recorded";
+      const execNo = execution?.id ? `#${escapeHtml(execution.id)}` : "";
+      const label = known ? "等待运营核对并恢复这次补写" : status === "billing_pending" ? (recorded ? "模型结果已保留，等待恢复交付" : "原请求待核验（未自动重发）") : "检查失败原因和已保存结果";
+      const hint = known ? `原父段已结算，不能重跑整单${execNo ? `（执行编号 ${execNo}）` : ""}。可刷新状态；运营需要先执行只读预演，再决定是否继续缺失步骤。`
+        : status === "billing_pending"
+          ? (recorded ? `执行编号 ${execNo || "—"} 的模型结果已保存，请先点「刷新任务状态」确认交付落库；系统不会重新调用模型，请勿新建相同任务。`
+            : `执行编号 ${execNo || "—"} 因外部响应中断待核验，系统绝不自动重发。请先点「刷新任务状态」；若仍停留在待核验，请按编号与更新时间核对模型供应商后台或「用量明细」，确认未产出有效结果后再手动重新执行。`)
+          : "本次没有可交付文章。可查看错误和已保存文本，再决定是否重新执行。";
       const updated = execution?.updated_at ? new Date(execution.updated_at).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" }) : "未知";
-      return `<div class="skill-next-card"><div><span class="meta-label">当前任务</span><strong>${label}</strong><p>${hint}最后更新：${escapeHtml(updated)}</p></div><div class="skill-next-actions"><button class="button secondary small" type="button" data-skill-recheck>刷新任务状态</button></div></div>`;
+      const billingTools = status === "billing_pending"
+        ? `${execution?.id ? `<button class="button secondary small" type="button" data-skill-copy-exec-id="${escapeHtml(execution.id)}">复制执行编号</button>` : ""}<button class="button secondary small" type="button" data-skill-open-usage>查看用量明细</button>` : "";
+      return `<div class="skill-next-card"><div><span class="meta-label">当前任务</span><strong>${label}</strong><p>${hint}最后更新：${escapeHtml(updated)}</p></div><div class="skill-next-actions"><button class="button secondary small" type="button" data-skill-recheck>刷新任务状态</button>${billingTools}</div></div>`;
     }
     // 执行中不摆「下一步」（09-05 走查拍板）。
     // 这张卡的意思是「这一步完了，往下走」，可它还没完 —— 现场看到的就是

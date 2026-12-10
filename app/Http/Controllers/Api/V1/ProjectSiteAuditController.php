@@ -97,8 +97,12 @@ class ProjectSiteAuditController extends Controller
             ], 422);
         }
 
+        $isTimeoutSnapshot = (($audit->crawl_facts['fetch_status'] ?? null) === 'timeout');
+
         return response()->json([
-            'message' => '已完成客户官网只读技术体检（0 次模型调用）。',
+            'message' => $isTimeoutSnapshot
+                ? '目标页面连接超时，已保存只读阻断诊断快照（0 次模型调用），可直接导出或在周期战报中留存证据。'
+                : '已完成客户官网只读技术体检（0 次模型调用）。',
             'data' => $this->serializeDetail($audit),
         ], 201);
     }
@@ -252,6 +256,7 @@ class ProjectSiteAuditController extends Controller
             'requested_url' => $audit->requested_url,
             'final_url' => $audit->final_url,
             'http_status' => $audit->http_status,
+            'fetch_status' => (string) ($crawl['fetch_status'] ?? ($audit->http_status !== null ? 'ok' : 'unknown')),
             'verdict' => $audit->verdict,
             'has_noindex' => (bool) ($crawl['indexability']['has_noindex'] ?? false),
             'canonical_status' => (string) ($crawl['canonical']['status'] ?? 'unknown'),

@@ -236,4 +236,41 @@ final class AiVisibilityResultNormalizerTest extends TestCase
         $this->assertTrue($result->success);
         $this->assertSame([], $result->sources);
     }
+
+    public function test_anchored_url_citations_populate_answer_citations_and_flag_structured_support(): void
+    {
+        $payload = $this->spikePayload();
+        $answer = (string) $payload['output'][2]['content'][0]['text'];
+        $payload['output'][2]['content'][0]['annotations'] = [
+            [
+                'type' => 'url_citation',
+                'url' => 'https://example.com/anchored',
+                'title' => '带锚点引用',
+                'start_index' => 0,
+                'end_index' => min(6, strlen($answer)),
+            ],
+            [
+                'type' => 'url_citation',
+                'url' => 'https://example.com/retrieval-only',
+                'title' => '仅检索参考',
+            ],
+        ];
+
+        $result = $this->normalizer->normalize('问题', 'volces', 'doubao-seed-2-0-lite', $payload, 12.0);
+
+        $this->assertTrue($result->success);
+        $this->assertCount(2, $result->sources);
+        $this->assertCount(1, $result->answerCitations);
+        $this->assertSame('https://example.com/anchored', $result->answerCitations[0]['url']);
+        $this->assertTrue($result->structuredCitationsSupported);
+
+        // 无字符区间的普通检索结果不得冒充正文引用
+        $unanchored = $this->spikePayload();
+        $unanchored['output'][2]['content'][0]['annotations'] = [
+            ['type' => 'url_citation', 'url' => 'https://example.com/only-ref', 'title' => '仅检索'],
+        ];
+        $res2 = $this->normalizer->normalize('问题', 'volces', 'doubao-seed-2-0-lite', $unanchored, 8.0);
+        $this->assertSame([], $res2->answerCitations);
+        $this->assertFalse($res2->structuredCitationsSupported);
+    }
 }

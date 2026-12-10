@@ -537,8 +537,15 @@ final class MonitoringInsightDiffService
             ->where('tenant_id', $project->tenant_id)
             ->where('project_id', $project->id)
             ->where(static function ($q): void {
-                $q->where('verdict', 'suspected_error')
-                    ->orWhere('human_status', 'confirmed_hallucination');
+                $q->where('human_status', 'confirmed_hallucination')
+                    ->orWhere(static function ($pending): void {
+                        $pending->where('verdict', 'suspected_error')
+                            ->where(static function ($status): void {
+                                $status->whereNull('human_status')
+                                    ->orWhere('human_status', '')
+                                    ->orWhere('human_status', 'pending_review');
+                            });
+                    });
             })
             ->orderByDesc('id')
             ->limit(30)

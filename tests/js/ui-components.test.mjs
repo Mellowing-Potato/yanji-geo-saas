@@ -46,4 +46,12 @@ for (const name of ['focus-shadow', 'chart-1', 'chart-2', 'chart-3']) {
     check((tokens.match(new RegExp(`--md-${name}\\s*:`, 'g')) || []).length === 1, `${name}: declared once`);
 }
 check(/--md-focus-shadow:\s*0 0 0 3px var\(--md-focus-ring\)/.test(tokens), 'focus token uses existing ring');
+const tabIndicatorRule = rules.find(r => r.selector.includes('.md-tab.is-on::after'));
+check(tabIndicatorRule && tabIndicatorRule.declarations.some(d => d.property === 'bottom' && d.value === '0'), 'active tab indicator stays inside 40px box without triggering vertical scrollbars');
+const workspaceUiCss = read('public/geo-workspace-ui.css');
+const workspaceUiRules = parseCssRules(workspaceUiCss);
+const matTabsRule = workspaceUiRules.find(r => r.selectors.includes('.materials-panel .mat-seg-tabs'));
+check(matTabsRule && matTabsRule.declarations.some(d => d.property === 'overflow-y' && d.value === 'hidden'), 'materials tab bar locks overflow-y: hidden');
+const clTabsRule = workspaceUiRules.find(r => r.selectors.includes('.content-library-panel .md-tabs'));
+check(clTabsRule && clTabsRule.declarations.some(d => d.property === 'flex-wrap' && d.value === 'wrap'), 'article status tab bar wraps cleanly instead of clipping trailing tabs');
 console.log(`UI components: ${checks} checks passed`);

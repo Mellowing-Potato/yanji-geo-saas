@@ -308,7 +308,8 @@ body.geo-app :is(.project-workspace, .skill-panel, .result-panel) :is(h2, h3) { 
 
 
 
-.content-library-panel .md-tabs, .materials-panel .mat-seg-tabs { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; }
+.content-library-panel .md-tabs { flex-wrap: wrap; overflow-x: visible; overflow-y: visible; max-width: 100%; }
+.materials-panel .mat-seg-tabs { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; max-width: 100%; }
 .content-library-panel .md-tab,
 .materials-panel .mat-seg-tabs button{ flex: 0 0 auto; white-space: nowrap;}
 
@@ -449,7 +450,7 @@ body.geo-app :is(.publishing-panel, .analytics-panel) :is(h3, h4) { font-size: v
 .analytics-panel .usage-cards { grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: var(--md-space-4); }
 
 
-.analytics-panel .analytics-tabs .md-tabs { flex-wrap: nowrap; max-width: 100%; overflow-x: auto; }
+.analytics-panel .analytics-tabs .md-tabs { flex-wrap: nowrap; max-width: 100%; overflow-x: auto; overflow-y: hidden; }
 .analytics-panel .analytics-tabs .md-tab { flex: 0 0 auto; white-space: nowrap; }
 
 .analytics-panel .analytics-content { min-height: 0; min-width: 0; }

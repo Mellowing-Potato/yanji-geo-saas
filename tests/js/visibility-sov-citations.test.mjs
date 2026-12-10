@@ -786,7 +786,25 @@ const zeroSampleHtml = nodes.get('#sovCitationHost').innerHTML;
 check('零实体命中口径（SOV=null）严格显示「无样本」与「无可判定样本」，绝不伪装成 0% 市占率',
   zeroSampleHtml.includes('无样本')
   && zeroSampleHtml.includes('无可判定样本')
-  && !zeroSampleHtml.includes('<td><strong>0.0%</strong></td>'));
+  && !zeroSampleHtml.includes('<td><strong>0.0%</strong></td>')
+  && !zeroSampleHtml.includes('（unverifiable）'));
+
+// 当上游仅返回检索参考（verifiable=0）但已有官方域名检索命中率时，KPI 优先呈现检索参考命中率并同时明示正文引用无可判定样本
+const noAnchorHtml = (() => {
+  const prev = nodes.get('#sovScopeSelect').value;
+  // zeroSampleHtml 使用的 cohort:1120:cfg_model_a 的 citations 含 verifiable_runs_count:0、brand_domains_confirmed:true
+  return zeroSampleHtml;
+})();
+check('上游未返回正文锚点时证据与总览不泄露英文 unverifiable，并优先展示官方域名检索参考命中率',
+  !noAnchorHtml.includes('unverifiable')
+  && !evidenceHtml.includes('（unverifiable）')
+  && noAnchorHtml.includes('官方域名检索参考命中率（正文引用：无可判定样本）'));
+check('SOV 工程审计口径收纳进可折叠 details 摘要并保留完整配置/实体版本与异常样本提示',
+  unbrandedHtml.includes('<details class="gv-sov-banner gv-audit-details">')
+  && unbrandedHtml.includes('已隔离异常样本 4 条')
+  && !brandedHtml.includes('已隔离异常样本')
+  && unbrandedHtml.includes('展开审计明细')
+  && unbrandedHtml.includes('cfg_model_a'));
 
 // 切换到单批查看模式发起带 batch_id 的查询。
 nodes.get('#sovScopeSelect').value = 'batch:batch-p11-single';

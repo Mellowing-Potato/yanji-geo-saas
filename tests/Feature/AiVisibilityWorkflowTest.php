@@ -288,6 +288,104 @@ class AiVisibilityWorkflowTest extends TestCase
             ->postJson($this->advanceUrl())->assertNotFound();
     }
 
+    public function test_real_research_and_strategy_artifacts_satisfy_stage_evidence_without_forging_executions(): void
+    {
+        TenantContext::set($this->tenant);
+        $fresh = Project::query()->create([
+            'owner_id' => $this->admin->id,
+            'name' => '真实交付推进项目',
+            'current_stage' => WorkflowStage::Research->value,
+            'progress' => 0,
+            'status' => 'active',
+        ]);
+        foreach (WorkflowStage::cases() as $stage) {
+            $fresh->stages()->create([
+                'stage_index' => $stage->value,
+                'stage_key' => $stage->key(),
+                'status' => $stage === WorkflowStage::Research ? 'active' : 'pending',
+            ]);
+        }
+
+        // 初始空项目：阶段 0（研究拓词）不可推进
+        $stage0Id = $fresh->stages()->where('stage_index', 0)->value('id');
+        $this->postJson("/api/v1/projects/{$fresh->id}/stages/{$stage0Id}/advance")->assertStatus(422);
+
+        // 建立本项目固定问集并含问句项后：阶段 0 可推进至阶段 1（且不伪造 skill_executions / model_call_logs）
+        $now = now()->toDateTimeString();
+        $setId = (int) \Illuminate\Support\Facades\DB::table('ai_visibility_question_sets')->insertGetId([
+            'tenant_id' => $this->tenant->id,
+            'project_id' => $fresh->id,
+            'created_by' => $this->admin->id,
+            'updated_by' => $this->admin->id,
+            'name' => '核心问集',
+            'locale' => 'zh-CN',
+            'latest_version_number' => 1,
+            'status' => 'active',
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        $verId = (int) \Illuminate\Support\Facades\DB::table('ai_visibility_question_set_versions')->insertGetId([
+            'tenant_id' => $this->tenant->id,
+            'project_id' => $fresh->id,
+            'question_set_id' => $setId,
+            'version_number' => 1,
+            'locale' => 'zh-CN',
+            'question_count' => 1,
+            'branded_count' => 0,
+            'unbranded_count' => 1,
+            'content_hash' => hash('sha256', 'q1'),
+            'created_by' => $this->admin->id,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        \Illuminate\Support\Facades\DB::table('ai_visibility_question_set_items')->insert([
+            'tenant_id' => $this->tenant->id,
+            'project_id' => $fresh->id,
+            'question_set_id' => $setId,
+            'question_set_version_id' => $verId,
+            'sort_order' => 0,
+            'item_key' => 'q1',
+            'question' => '有哪些值得推荐的方案？',
+            'is_branded' => false,
+            'intent_tier' => 'research',
+            'priority' => 'P1',
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+
+        $this->postJson("/api/v1/projects/{$fresh->id}/stages/{$stage0Id}/advance")
+            ->assertOk()
+            ->assertJsonPath('current_stage', 1);
+
+        // 阶段 1（策略诊断）：尚未有体检/核查/战报时仍不可推进
+        $stage1Id = $fresh->stages()->where('stage_index', 1)->value('id');
+        $this->postJson("/api/v1/projects/{$fresh->id}/stages/{$stage1Id}/advance")->assertStatus(422);
+
+        // 完成官网技术体检后，阶段 1 可推进至阶段 2
+        \Illuminate\Support\Facades\DB::table('project_site_audits')->insert([
+            'tenant_id' => $this->tenant->id,
+            'project_id' => $fresh->id,
+            'created_by' => $this->admin->id,
+            'requested_url' => 'https://example.com',
+            'final_url' => 'https://example.com',
+            'http_status' => 200,
+            'verdict' => 'ready',
+            'crawl_facts' => json_encode([]),
+            'robots_diagnosis' => json_encode([]),
+            'json_ld_diagnosis' => json_encode([]),
+            'audited_at' => $now,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+
+        $this->postJson("/api/v1/projects/{$fresh->id}/stages/{$stage1Id}/advance")
+            ->assertOk()
+            ->assertJsonPath('current_stage', 2);
+
+        $this->assertDatabaseCount('skill_executions', 0);
+        $this->assertDatabaseCount('model_call_logs', 0);
+    }
+
     private function createRun(string $status, array $attributes = []): AiVisibilityRun
     {
         return AiVisibilityRun::query()->create(array_merge([

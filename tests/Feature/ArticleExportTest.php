@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\Article;
+use App\Models\ArticleImage;
+use App\Models\ImageLibrary;
 use App\Models\Project;
 use App\Models\Tenant;
 use App\Models\User;
@@ -10,6 +12,7 @@ use App\Support\TenantContext;
 use DOMDocument;
 use DOMXPath;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 use PhpOffice\PhpWord\Settings;
 use Tests\TestCase;
@@ -164,6 +167,80 @@ class ArticleExportTest extends TestCase
         $this->assertStringContainsString('>170万起</td>', $html);
         $this->assertStringNotContainsString('<script>', $html);
         $this->assertStringNotContainsString('javascript:', $html);
+    }
+
+    public function test_docx_export_embeds_attached_tenant_local_generated_images_without_fetching_external_or_foreign_images(): void
+    {
+        [$tenant, $admin, $article] = $this->article('docx-local-img', "# 带图导出测试\n\n正文段落。");
+        [$otherTenant] = $this->article('docx-other-tenant', '# 其他租户');
+        Sanctum::actingAs($admin, ['*']);
+
+        $pngBytes = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a8bQAAAAASUVORK5CYII=', true);
+        $ownRelative = "generated-images/tenant-{$tenant->id}/test-export-embed.png";
+        $foreignRelative = "generated-images/tenant-{$otherTenant->id}/foreign-secret.png";
+        Storage::disk('local')->put($ownRelative, $pngBytes);
+        Storage::disk('local')->put($foreignRelative, $pngBytes);
+
+        try {
+            TenantContext::set($tenant);
+            $ownImage = ImageLibrary::query()->create([
+                'tenant_id' => $tenant->id,
+                'url' => '/api/v1/materials/images/1/file',
+                'title' => '实景封面图',
+                'alt' => '实景封面',
+                'source' => 'ai_generated',
+                'storage' => 'local:'.$ownRelative,
+            ]);
+            $externalImage = ImageLibrary::query()->create([
+                'tenant_id' => $tenant->id,
+                'url' => 'https://external.example.test/should-not-fetch.png',
+                'title' => '外部图片',
+                'alt' => '外部图片',
+                'source' => 'manual',
+                'storage' => 's3',
+            ]);
+            $traversalImage = ImageLibrary::query()->create([
+                'tenant_id' => $tenant->id,
+                'url' => '/api/v1/materials/images/999/file',
+                'title' => '越界路径',
+                'alt' => '越界路径',
+                'source' => 'ai_generated',
+                'storage' => "local:generated-images/tenant-{$tenant->id}/../tenant-{$otherTenant->id}/foreign-secret.png",
+            ]);
+            ArticleImage::query()->create(['article_id' => $article->id, 'image_library_id' => $ownImage->id, 'position' => 0]);
+            ArticleImage::query()->create(['article_id' => $article->id, 'image_library_id' => $externalImage->id, 'position' => 1]);
+            ArticleImage::query()->create(['article_id' => $article->id, 'image_library_id' => $traversalImage->id, 'position' => 2]);
+            TenantContext::forget();
+
+            $response = $this->forTenant($tenant)
+                ->getJson("/api/v1/articles/{$article->id}/export/docx")
+                ->assertOk();
+
+            $path = tempnam(sys_get_temp_dir(), 'geo-word-img-test-');
+            $zip = new ZipArchive;
+            try {
+                file_put_contents($path, $response->getContent());
+                $this->assertTrue($zip->open($path));
+                $mediaFiles = [];
+                for ($i = 0; $i < $zip->numFiles; $i++) {
+                    $name = (string) $zip->getNameIndex($i);
+                    if (str_starts_with($name, 'word/media/')) {
+                        $mediaFiles[] = $name;
+                    }
+                }
+                $this->assertCount(1, $mediaFiles, '应仅嵌入 1 张通过租户路径校验的本地配图');
+                $xml = (string) $zip->getFromName('word/document.xml');
+                $this->assertStringContainsString('文章配图', $xml);
+                $this->assertStringContainsString('实景封面图', $xml);
+                $this->assertStringNotContainsString('越界路径', $xml);
+                $this->assertStringNotContainsString('external.example.test', (string) $zip->getFromName('word/_rels/document.xml.rels'));
+            } finally {
+                $zip->close();
+                @unlink($path);
+            }
+        } finally {
+            Storage::disk('local')->delete([$ownRelative, $foreignRelative]);
+        }
     }
 
     private function article(string $slug, string $body): array

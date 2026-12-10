@@ -715,8 +715,8 @@
       return `<tr><td>${esc(item.keyword)}</td><td>${esc(item.note || "")}</td><td>${esc(item.category || "")}</td><td>${item.search_volume ?? ""}</td><td>${item.usage_count ?? 0}</td>${actions}</tr>`;
     }
     if (type === "image") {
-      const thumb = item.url ? `<img src="${esc(item.url)}" alt="${esc(item.alt || "")}" class="mat-thumb">` : "—";
-      return `<tr><td>${thumb}</td><td><a href="${esc(item.url)}" target="_blank" rel="noopener">${esc(item.url)}</a></td><td>${esc(item.title || "")}</td><td>${esc(item.source || "")}</td>${actions}</tr>`;
+      if (typeof globalThis.GEO?.renderMaterialImageRow === "function") return globalThis.GEO.renderMaterialImageRow(item, actions, esc);
+      return `<tr><td>—</td><td>${esc(item.url || "—")}</td><td>${esc(item.title || "")}</td><td>${esc(item.source || "")}</td>${actions}</tr>`;
     }
     const avatar = item.avatar_url ? `<img src="${esc(item.avatar_url)}" alt="${esc(item.name)}" class="mat-thumb">` : "—";
     return `<tr><td>${esc(item.name)}</td><td>${esc((item.bio || "").slice(0, 80))}</td><td>${avatar}</td>${actions}</tr>`;

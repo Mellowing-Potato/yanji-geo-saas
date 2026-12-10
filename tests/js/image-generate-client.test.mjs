@@ -111,10 +111,10 @@ function createHarness() {
     return { ok: true, blob: async () => ({ size: 128, type: 'image/png' }) };
   };
   const revoked = [];
-  const FakeURL = {
-    createObjectURL: () => `blob:http://127.0.0.1/mock-${++blobSeq}`,
-    revokeObjectURL: (u) => revoked.push(u),
-  };
+  class FakeURL extends URL {
+    static createObjectURL() { return `blob:http://127.0.0.1/mock-${++blobSeq}`; }
+    static revokeObjectURL(u) { revoked.push(u); }
+  }
 
   vm.runInNewContext(script, {
     window: { GEO, addEventListener() {}, open() {} },
@@ -230,4 +230,43 @@ test('article reading drawer hydrates private thumbnails via authorized blob URL
   assert.match(clScript, /GEO\.renderDrawerImageGrid\(grid,\s*images,\s*escapeHtml\)/);
   assert.match(script, /safeDrawerImageUrl/);
   assert.match(script, /class="cl2-img-thumb"/);
+});
+
+test('material image row avoids unauthenticated src/href for private images and localizes source labels', async () => {
+  const h = createHarness();
+  const escapeHtml = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const actions = '<td><button>编辑</button></td>';
+
+  const privateRow = h.GEO.renderMaterialImageRow(
+    { id: 1, url: '/api/v1/materials/images/1/file', title: '封面图', alt: '封面', source: 'ai_generated' },
+    actions,
+    escapeHtml,
+  );
+  assert.doesNotMatch(privateRow, /src="\/api\/v1\/materials\/images\//, 'Private image row must not emit raw img src that triggers 401.');
+  assert.doesNotMatch(privateRow, /href="\/api\/v1\/materials\/images\//, 'Private image row must not emit raw anchor href that triggers 401.');
+  assert.match(privateRow, /data-private-image-url="\/api\/v1\/materials\/images\/1\/file"/);
+  assert.match(privateRow, /data-private-image-open="\/api\/v1\/materials\/images\/1\/file"/);
+  assert.match(privateRow, /AI 生成/);
+  assert.doesNotMatch(privateRow, /ai_generated/);
+
+  const externalRow = h.GEO.renderMaterialImageRow(
+    { id: 2, url: 'https://cdn.example.com/photo.jpg', title: '外链图', alt: '外链', source: 'manual' },
+    actions,
+    escapeHtml,
+  );
+  assert.match(externalRow, /src="https:\/\/cdn\.example\.com\/photo\.jpg"/);
+  assert.match(externalRow, /href="https:\/\/cdn\.example\.com\/photo\.jpg"/);
+  assert.match(externalRow, /手动录入/);
+
+  const unsafeRow = h.GEO.renderMaterialImageRow(
+    { id: 3, url: 'javascript:alert(1)', title: '恶意', source: 'upload' },
+    actions,
+    escapeHtml,
+  );
+  assert.doesNotMatch(unsafeRow, /href="javascript:/);
+  assert.doesNotMatch(unsafeRow, /src="javascript:/);
+  assert.match(unsafeRow, /本地上传/);
+
+  const clScript = readFileSync(new URL('../../public/geo-entry-content-library.js', import.meta.url), 'utf8');
+  assert.match(clScript, /globalThis\.GEO\.renderMaterialImageRow\(item,\s*actions,\s*esc\)/);
 });

@@ -13,7 +13,11 @@ use RuntimeException;
 
 class ArticleWordExporter
 {
-    public function toDocx(string $title, string $markdown, ?string $summary = null): string
+    /**
+     * @param  list<array{path: string, caption?: ?string}>  $embeddedImages
+     *         仅接受控制器严格校验后的本租户本地私有图片绝对路径，绝不抓取外部 URL。
+     */
+    public function toDocx(string $title, string $markdown, ?string $summary = null, array $embeddedImages = []): string
     {
         // Only Markdown-generated HTML enters PHPWord; it must never fetch article images
         // or treat user-supplied HTML as file paths, stylesheets, or embedded objects.
@@ -49,6 +53,7 @@ class ArticleWordExporter
         if ($path === false) {
             throw new RuntimeException('无法创建 Word 导出文件。');
         }
+        $tempConvertedImages = [];
 
         try {
             Settings::setOutputEscapingEnabled(true);
@@ -61,6 +66,7 @@ class ArticleWordExporter
                 $section->addText($summary);
             }
             Html::addHtml($section, $dom->saveXML($dom->documentElement), true, false);
+            $this->appendLocalImages($section, $embeddedImages, $tempConvertedImages);
             IOFactory::createWriter($document, 'Word2007')->save($path);
             $bytes = file_get_contents($path);
             if ($bytes === false) {
@@ -71,6 +77,86 @@ class ArticleWordExporter
         } finally {
             Settings::setOutputEscapingEnabled($previousEscaping);
             @unlink($path);
+            foreach ($tempConvertedImages as $tmpImg) {
+                @unlink($tmpImg);
+            }
         }
+    }
+
+    /**
+     * @param  list<array{path: string, caption?: ?string}>  $embeddedImages
+     * @param  list<string>  $tempFiles
+     */
+    private function appendLocalImages($section, array $embeddedImages, array &$tempFiles): void
+    {
+        $valid = [];
+        foreach ($embeddedImages as $item) {
+            $imagePath = (string) ($item['path'] ?? '');
+            if ($imagePath === '' || ! is_file($imagePath) || ! is_readable($imagePath)) {
+                continue;
+            }
+            $info = @getimagesize($imagePath);
+            if (! is_array($info) || ($info[0] ?? 0) <= 0 || ($info[1] ?? 0) <= 0) {
+                continue;
+            }
+            $type = (int) ($info[2] ?? 0);
+            $embedPath = $imagePath;
+            if ($type === IMAGETYPE_WEBP) {
+                $converted = $this->convertWebpToTempPng($imagePath);
+                if ($converted === null) {
+                    continue;
+                }
+                $embedPath = $converted;
+                $tempFiles[] = $converted;
+            } elseif (! in_array($type, [IMAGETYPE_PNG, IMAGETYPE_JPEG, IMAGETYPE_GIF], true)) {
+                continue;
+            }
+
+            $valid[] = [
+                'path' => $embedPath,
+                'width_pt' => min(420, max(120, (int) round(((int) $info[0]) * 0.75))),
+                'caption' => trim((string) ($item['caption'] ?? '')),
+            ];
+        }
+
+        if ($valid === []) {
+            return;
+        }
+
+        $section->addTitle('文章配图', 2);
+        foreach ($valid as $img) {
+            $section->addImage($img['path'], ['width' => $img['width_pt']]);
+            if ($img['caption'] !== '') {
+                $section->addText($img['caption'], ['size' => 9, 'color' => '555555']);
+            }
+        }
+    }
+
+    private function convertWebpToTempPng(string $webpPath): ?string
+    {
+        if (! function_exists('imagecreatefromwebp') || ! function_exists('imagepng')) {
+            return null;
+        }
+        $resource = @imagecreatefromwebp($webpPath);
+        if ($resource === false) {
+            return null;
+        }
+        $tmp = tempnam(sys_get_temp_dir(), 'geo-docx-img-');
+        if ($tmp === false) {
+            imagedestroy($resource);
+
+            return null;
+        }
+        $pngPath = $tmp.'.png';
+        @unlink($tmp);
+        $ok = @imagepng($resource, $pngPath);
+        imagedestroy($resource);
+        if (! $ok || ! is_file($pngPath)) {
+            @unlink($pngPath);
+
+            return null;
+        }
+
+        return $pngPath;
     }
 }
