@@ -42,6 +42,8 @@ final class AiVisibilityAnalyticsService
             $sorted = $batchRuns->sortBy('question_index')->values();
             $first = $sorted->first();
 
+            $archivedRun = $sorted->first(static fn (AiVisibilityRun $r): bool => $r->archived_at !== null);
+
             $summaries[] = [
                 'batch_id' => (string) $batchId,
                 'created_at' => optional($first->created_at)->toIso8601String(),
@@ -51,6 +53,9 @@ final class AiVisibilityAnalyticsService
                 'config_version' => $first->config_version,
                 'locale' => $first->locale,
                 'planned_samples' => $first->planned_samples,
+                'is_archived' => $archivedRun !== null,
+                'archived_at' => optional($archivedRun?->archived_at)?->toIso8601String(),
+                'archive_reason' => $archivedRun?->archive_reason,
                 'question_count' => $sorted->count(),
                 'completed_count' => $sorted->where('status', AiVisibilityRun::STATUS_COMPLETED)->count(),
                 'failed_count' => $sorted->where('status', AiVisibilityRun::STATUS_FAILED)->count(),
@@ -122,14 +127,27 @@ final class AiVisibilityAnalyticsService
             ->orderByDesc('created_at')
             ->orderByDesc('id');
 
-        $unversionedCount = (clone $baseQuery)
+        $archivedRunsCount = (clone $baseQuery)
+            ->reorder()
+            ->whereNotNull('archived_at')
+            ->count();
+
+        $archivedBatchesCount = (clone $baseQuery)
+            ->reorder()
+            ->whereNotNull('archived_at')
+            ->distinct()
+            ->count('batch_id');
+
+        $activeBaseQuery = (clone $baseQuery)->whereNull('archived_at');
+
+        $unversionedCount = (clone $activeBaseQuery)
             ->where(function (Builder $q): void {
                 $q->whereNull('question_set_version_id')
                     ->orWhereNull('config_version');
             })
             ->count();
 
-        $cohortQuery = (clone $baseQuery)
+        $cohortQuery = (clone $activeBaseQuery)
             ->whereNotNull('question_set_version_id')
             ->whereNotNull('config_version');
 
@@ -150,6 +168,8 @@ final class AiVisibilityAnalyticsService
                 'brand_name' => $project->brand_name,
                 'brand_evaluated' => $brandTerms !== [],
                 'unversioned_runs_count' => $unversionedCount,
+                'archived_runs_count' => $archivedRunsCount,
+                'archived_batches_count' => $archivedBatchesCount,
                 'cohorts' => [],
             ];
         }
@@ -226,6 +246,8 @@ final class AiVisibilityAnalyticsService
             'brand_name' => $project->brand_name,
             'brand_evaluated' => $brandTerms !== [],
             'unversioned_runs_count' => $unversionedCount,
+            'archived_runs_count' => $archivedRunsCount,
+            'archived_batches_count' => $archivedBatchesCount,
             'cohorts' => $cohorts,
         ];
     }

@@ -149,6 +149,20 @@
 .pr-notes-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 196px), 1fr)); gap: var(--md-space-3); }
 .pr-limit-details { margin-top: 0; }
 .pr-limit-body { display: grid; gap: var(--md-space-2); padding-top: var(--md-space-3); }
+.pr-batch-picker { display: grid; gap: var(--md-space-2); padding: var(--md-space-3); border: 1px solid var(--md-border); border-radius: var(--md-radius-md); background: var(--md-surface-soft); }
+.pr-batch-picker-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--md-space-2); }
+.pr-batch-list { display: grid; gap: var(--md-space-2); }
+.pr-batch-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--md-space-2); padding: var(--md-space-2) var(--md-space-3); border: 1px solid var(--md-border-subtle); border-radius: var(--md-radius-sm); background: var(--md-surface); }
+.pr-batch-row.is-selected { border-color: var(--md-primary); background: var(--md-primary-soft); }
+.pr-batch-row.is-archived { background: var(--md-surface-soft); opacity: 0.85; }
+.pr-batch-main { display: flex; align-items: flex-start; gap: var(--md-space-2); min-width: 0; flex: 1 1 280px; cursor: pointer; }
+.pr-batch-checkbox { margin-top: var(--md-space-1); flex-shrink: 0; }
+.pr-batch-archived-mark { color: var(--md-text-muted); font-size: var(--md-fs-xs); padding: 0 var(--md-space-1); }
+.pr-batch-info { display: grid; gap: var(--md-space-1); min-width: 0; }
+.pr-batch-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--md-space-2); font-size: var(--md-fs-compact); }
+.pr-batch-actions { display: flex; align-items: center; gap: var(--md-space-2); flex-shrink: 0; }
+.pr-archived-details { margin-top: var(--md-space-1); }
+.pr-archived-list { display: grid; gap: var(--md-space-2); padding-top: var(--md-space-2); }
 .pr-history-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--md-space-3); padding: var(--md-space-3); border-bottom: 1px solid var(--md-border-subtle); background: var(--md-surface); }
 .pr-history-row:last-child { border-bottom: 0; }
 .pr-history-row.is-active { background: var(--md-primary-soft); }

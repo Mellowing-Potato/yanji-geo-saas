@@ -64,6 +64,7 @@ final class AiVisibilitySovCitationService
         $cleanConfigVersion = $configVersion !== null ? trim($configVersion) : '';
 
         $unversionedCount = (clone $baseQuery)
+            ->whereNull('archived_at')
             ->where(static function (Builder $q): void {
                 $q->whereNull('question_set_version_id')
                     ->orWhereNull('config_version');
@@ -85,6 +86,7 @@ final class AiVisibilitySovCitationService
             $runs = $batchQuery->get();
         } else {
             $cohortQuery = (clone $baseQuery)
+                ->whereNull('archived_at')
                 ->whereNotNull('question_set_version_id')
                 ->whereNotNull('config_version');
 

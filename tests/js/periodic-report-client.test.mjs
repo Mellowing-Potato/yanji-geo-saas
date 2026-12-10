@@ -243,6 +243,10 @@ function createHarness({
     'periodicReportTitleInput',
     'periodicReportCohortSelect',
     'periodicReportBaselineSelect',
+    'periodicReportBatchPickerWrap',
+    'periodicReportBatchSelectionHint',
+    'periodicReportBatchList',
+    'periodicReportBatchMessage',
     'periodicReportSummaryInput',
     'periodicReportNextActionsInput',
     'periodicReportLimitationsInput',
@@ -705,4 +709,179 @@ test('switching project, workspace, or account discards late responses, and in-m
     'Control check: removing isStaleScope causes late Project 11 response to overwrite Project 22 view',
   );
   assert.match(hControl.nodes.periodicReportSummaryBar.innerHTML, /UNGUARDED_CONTAMINATION_MARKER/);
+});
+
+test('supports explicit batch_ids selection and 0-sample test batch archiving with stale-scope guard', async () => {
+  assert.match(routesPhp, /projects\/\{projectId\}\/periodic-reports\/batches\/\{batchId\}\/archive/);
+  assert.match(projectBlade, /id="periodicReportBatchPickerWrap"/);
+  assert.match(projectBlade, /id="periodicReportBatchList"/);
+
+  const h = createHarness();
+  const batchesInitial = [
+    {
+      batch_id: 'batch_p2_1946',
+      cohort_key: '5:cfg_v1',
+      question_set_name: '核心采购问集',
+      question_set_version_id: 5,
+      version_number: 1,
+      config_version: 'cfg_v1',
+      engine_label: '豆包',
+      created_at: '2026-12-09T11:46:00+00:00',
+      planned_count: 9,
+      qualified_completed_count: 9,
+      coverage_rate: 1.0,
+      is_archived: false,
+      can_archive: false,
+    },
+    {
+      batch_id: 'batch_fakeip_1934',
+      cohort_key: '5:cfg_v1',
+      question_set_name: '核心采购问集',
+      question_set_version_id: 5,
+      version_number: 1,
+      config_version: 'cfg_v1',
+      engine_label: '豆包',
+      created_at: '2026-12-09T11:34:00+00:00',
+      planned_count: 9,
+      qualified_completed_count: 0,
+      coverage_rate: 0,
+      is_archived: false,
+      can_archive: true,
+    },
+    {
+      batch_id: 'batch_p1_1606',
+      cohort_key: '5:cfg_v1',
+      question_set_name: '核心采购问集',
+      question_set_version_id: 5,
+      version_number: 1,
+      config_version: 'cfg_v1',
+      engine_label: '豆包',
+      created_at: '2026-12-09T08:06:00+00:00',
+      planned_count: 9,
+      qualified_completed_count: 9,
+      coverage_rate: 1.0,
+      is_archived: false,
+      can_archive: false,
+    },
+  ];
+
+  const batchesAfterArchive = batchesInitial.map((b) => (
+    b.batch_id === 'batch_fakeip_1934'
+      ? { ...b, is_archived: true, can_archive: false, archive_reason: '代理 Fake-IP 导致 0 样本' }
+      : b
+  ));
+
+  h.setResponder(async (path, options) => {
+    if (path === '/api/v1/projects/11/periodic-reports' && !options?.method) {
+      return {
+        data: [],
+        latest: null,
+        available_cohorts: [
+          {
+            cohort_key: '5:cfg_v1',
+            question_set_name: '核心采购问集',
+            question_set_version_id: 5,
+            version_number: 1,
+            config_version: 'cfg_v1',
+            planned_count: 27,
+            qualified_completed_count: 18,
+          },
+        ],
+        available_batches: batchesInitial,
+      };
+    }
+    if (path === '/api/v1/projects/11/periodic-reports/batches/batch_fakeip_1934/archive') {
+      return {
+        message: '已将该 0 样本测试批标记归档。',
+        data: {
+          batch_id: 'batch_fakeip_1934',
+          archived: true,
+          available_cohorts: [
+            {
+              cohort_key: '5:cfg_v1',
+              question_set_name: '核心采购问集',
+              question_set_version_id: 5,
+              version_number: 1,
+              config_version: 'cfg_v1',
+              planned_count: 18,
+              qualified_completed_count: 18,
+            },
+          ],
+          available_batches: batchesAfterArchive,
+        },
+      };
+    }
+    if (path === '/api/v1/projects/11/periodic-reports' && options?.method === 'POST') {
+      return {
+        message: '已冻结客户周期战报快照。',
+        data: sampleReport({ id: 950, title: '第 2 期战报' }),
+      };
+    }
+    return { data: [], latest: null, available_cohorts: [], available_batches: [] };
+  });
+
+  h.state.selectedProject = { id: 11, name: '青岚项目' };
+  await h.GEO.loadProjectPeriodicReports(h.state.selectedProject);
+
+  assert.equal(h.nodes.periodicReportBatchPickerWrap.hidden, false);
+  const initialHtml = h.nodes.periodicReportBatchList.innerHTML;
+  assert.match(initialHtml, /data-pr-archive-batch="batch_fakeip_1934"/);
+  assert.doesNotMatch(initialHtml, /data-pr-archive-batch="batch_p2_1946"/, 'Real 9/9 batch must not offer archive button');
+  assert.doesNotMatch(initialHtml, /data-pr-archive-batch="batch_p1_1606"/, 'Real 9/9 batch must not offer archive button');
+
+  // 1. Archive the 0/9 Fake-IP test batch
+  const archivedOk = await h.GEO.updatePeriodicReportBatchArchive('batch_fakeip_1934', true);
+  assert.equal(archivedOk, true);
+  const afterArchiveHtml = h.nodes.periodicReportBatchList.innerHTML;
+  assert.match(afterArchiveHtml, /已归档 0 样本故障测试批/);
+  assert.match(afterArchiveHtml, /data-pr-restore-batch="batch_fakeip_1934"/);
+  assert.doesNotMatch(afterArchiveHtml, /data-pr-batch-checkbox="batch_fakeip_1934"/);
+
+  // 2. Tick ONLY batch_p2_1946 (not batch_p1_1606) and submit
+  h.GEO.togglePeriodicReportBatch('batch_p2_1946', true);
+  assert.equal(h.nodes.periodicReportCohortSelect.value, '5:cfg_v1');
+  h.nodes.periodicReportStartInput.value = '2026-12-09';
+  h.nodes.periodicReportEndInput.value = '2026-12-09';
+  const submitted = await h.GEO.submitPeriodicReportForm();
+  assert.equal(submitted, true);
+
+  const postCall = h.apiCalls.find((c) => c.path === '/api/v1/projects/11/periodic-reports' && c.options?.method === 'POST');
+  assert.ok(postCall, 'Expected POST /periodic-reports call');
+  const sentPayload = JSON.parse(postCall.options.body);
+  assert.deepEqual(sentPayload.batch_ids, ['batch_p2_1946']);
+  assert.equal(sentPayload.cohort_key, '5:cfg_v1');
+
+  // 3. Stale archive response after switching project must be discarded
+  const slowArchive = deferred();
+  h.setResponder((path) => {
+    if (path.includes('/batches/batch_fakeip_1934/archive')) return slowArchive.promise;
+    return Promise.resolve({ data: [], latest: null, available_cohorts: [], available_batches: [] });
+  });
+  const stalePromise = h.GEO.updatePeriodicReportBatchArchive('batch_fakeip_1934', false);
+  h.state.selectedProject = { id: 22, name: '乙项目' };
+  await h.GEO.loadProjectPeriodicReports(h.state.selectedProject);
+  slowArchive.resolve({
+    message: 'STALE_ARCHIVE_LEAK',
+    data: { available_batches: batchesInitial, available_cohorts: [] },
+  });
+  assert.equal(await stalePromise, false);
+  assert.doesNotMatch(h.nodes.periodicReportBatchMessage.textContent, /STALE_ARCHIVE_LEAK/);
+
+  // 4. Legacy snapshot with internal auxiliary calls in by_skill must not inflate KPI skill count
+  h.GEO.renderSelectedPeriodicReport(sampleReport({
+    id: 960,
+    completed_work: {
+      skill_executions: {
+        completed_count: 27,
+        by_skill: [
+          { skill_id: 'yao-geo-execution-roadmap', skill_name: 'GEO 综合实施方案', count: 1 },
+          { skill_id: 'ai-visibility', skill_name: 'ai-visibility', count: 18 },
+          { skill_id: 'ai-assist-kb-embedding', skill_name: 'ai-assist-kb-embedding', count: 6 },
+          { skill_id: 'ai-assist-knowledge-query', skill_name: 'ai-assist-knowledge-query', count: 2 },
+        ],
+      },
+    },
+  }));
+  assert.match(h.nodes.periodicReportKpiGrid.innerHTML, /技能 1 · 体检 1/);
+  assert.doesNotMatch(h.nodes.periodicReportKpiGrid.innerHTML, /技能 27/);
 });

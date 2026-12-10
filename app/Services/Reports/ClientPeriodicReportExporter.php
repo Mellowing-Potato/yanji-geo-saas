@@ -377,6 +377,17 @@ final class ClientPeriodicReportExporter
             $html[] = $this->kpiCard('样本缺失率', $this->formatRateText($denom['missing_rate'] ?? null), '失败 '.$this->esc($denom['failed_count'] ?? 0).' · 未知/待核对 '.$this->esc($denom['unknown_count'] ?? 0).' · 未搜索 '.$this->esc($denom['no_search_count'] ?? 0).' · 空回答 '.$this->esc($denom['empty_answer_count'] ?? 0));
             $html[] = '</div>';
             $html[] = '<p class="hint">分母保护规则：失败、待核对/未知（reconciliation_required）、未执行联网搜索或空回答均单列计入缺失拆解，绝不混入合格分母充当「品牌未出现」。</p>';
+            if (($monitoring['selection_mode'] ?? '') === 'explicit_batches' && ! empty($monitoring['batch_ids'])) {
+                $batchCodes = array_map(
+                    fn ($b): string => '<code>'.$this->esc((string) $b).'</code>',
+                    (array) $monitoring['batch_ids'],
+                );
+                $html[] = '<p class="hint">本期按人工勾选的指定监测批次冻结（共 '.count($batchCodes).' 批）：'.implode('、', $batchCodes).'，未混入同日其他批次。</p>';
+            }
+            if ((int) ($monitoring['archived_runs_excluded_count'] ?? 0) > 0) {
+                $archivedBatchCount = count((array) ($monitoring['archived_batch_ids_excluded'] ?? []));
+                $html[] = '<p class="hint">已排除 '.$this->esc($archivedBatchCount).' 个已归档的 0 样本故障测试批（共 '.$this->esc($monitoring['archived_runs_excluded_count']).' 条记录，保留审计留痕但不计入客户战报分母）。</p>';
+            }
         }
         $html[] = '</section>';
 
@@ -688,9 +699,33 @@ final class ClientPeriodicReportExporter
         $verifiedLinks = $pubs['verified_public_links'] ?? [];
         $draftPubs = $pubs['draft_or_unpublished_items'] ?? [];
 
+        // 兼容历史已冻结快照：导出展示层同样过滤掉内部系统辅助调用，防止注水。
+        $rawBySkill = is_array($skills['by_skill'] ?? null) ? $skills['by_skill'] : [];
+        $deliveryBySkill = [];
+        $legacyAuxCount = 0;
+        foreach ($rawBySkill as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            $rowSkillId = (string) ($row['skill_id'] ?? '');
+            $rowCount = (int) ($row['count'] ?? 0);
+            if (ClientPeriodicReportService::isInternalAuxiliarySkill($rowSkillId)) {
+                $legacyAuxCount += $rowCount;
+
+                continue;
+            }
+            $deliveryBySkill[] = $row;
+        }
+        $deliveryCompletedCount = max(0, (int) ($skills['completed_count'] ?? 0) - $legacyAuxCount);
+        $internalAuxiliaryCount = (int) ($skills['internal_auxiliary_count'] ?? 0) + $legacyAuxCount;
+
         $out = [];
         $out[] = '<div class="kpi-grid">';
-        $out[] = $this->kpiCard('已完成 GEO 技能执行', (string) ((int) ($skills['completed_count'] ?? 0)), '仅计 status = completed');
+        $out[] = $this->kpiCard(
+            '已完成 GEO 交付技能',
+            (string) $deliveryCompletedCount,
+            '仅计真实内容 / 诊断交付技能（不含内部辅助调用）',
+        );
         $out[] = $this->kpiCard('官网技术体检快照', (string) ((int) ($audits['total_count'] ?? 0)), sprintf(
             '就绪 %d · 待优化 %d · 阻断 %d',
             (int) ($audits['verdict_counts']['ready'] ?? 0),
@@ -748,17 +783,20 @@ final class ClientPeriodicReportExporter
         $out[] = '</div>';
 
         // 技能执行与官网体检摘要
-        if (! empty($skills['by_skill']) || ! empty($audits['items'])) {
+        if ($deliveryBySkill !== [] || $internalAuxiliaryCount > 0 || ! empty($audits['items'])) {
             $out[] = '<div class="dual-grid">';
-            $out[] = '<div class="subcard"><h3>6.3 已完成技能执行分布</h3>';
-            if (empty($skills['by_skill'])) {
-                $out[] = '<p class="hint">本期无已完成技能执行记录。</p>';
+            $out[] = '<div class="subcard"><h3>6.3 已完成 GEO 交付技能分布</h3>';
+            if ($deliveryBySkill === []) {
+                $out[] = '<p class="hint">本期无已完成的内容 / 诊断交付技能记录。</p>';
             } else {
                 $out[] = '<ul>';
-                foreach ($skills['by_skill'] as $row) {
+                foreach ($deliveryBySkill as $row) {
                     $out[] = '<li><strong>'.$this->esc($row['skill_name'] ?? $row['skill_id'] ?? '').'</strong>：完成 '.$this->esc($row['count'] ?? 0).' 次</li>';
                 }
                 $out[] = '</ul>';
+            }
+            if ($internalAuxiliaryCount > 0) {
+                $out[] = '<p class="hint">注：另含 '.$this->esc($internalAuxiliaryCount).' 次内部系统辅助调用（联网监测、向量化、知识库检索等），已从交付技能统计中排除。</p>';
             }
             $out[] = '</div>';
 

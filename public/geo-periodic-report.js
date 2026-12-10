@@ -18,10 +18,14 @@
   let listRequestId = 0;
   let detailRequestId = 0;
   let exportRequestId = 0;
+  let archiveRequestId = 0;
   let submitBusy = false;
   let exportBusy = false;
+  let archiveBusy = false;
 
   let availableCohorts = [];
+  let availableBatches = [];
+  let selectedBatchIds = new Set();
   let reportHistory = [];
   let selectedReport = null;
 
@@ -148,10 +152,10 @@
     const exportJsonBtn = byId("periodicReportExportJsonButton");
 
     if (submitBtn) {
-      submitBtn.disabled = !hasProject || submitBusy;
+      submitBtn.disabled = !hasProject || submitBusy || archiveBusy;
       submitBtn.textContent = submitBusy ? "正在冻结快照…" : "冻结快照并生成战报";
     }
-    if (reloadBtn) reloadBtn.disabled = !hasProject || submitBusy;
+    if (reloadBtn) reloadBtn.disabled = !hasProject || submitBusy || archiveBusy;
     if (exportHtmlBtn) exportHtmlBtn.disabled = !hasSelected || exportBusy;
     if (exportCsvBtn) exportCsvBtn.disabled = !hasSelected || exportBusy;
     if (exportJsonBtn) exportJsonBtn.disabled = !hasSelected || exportBusy;
@@ -175,6 +179,200 @@
       select.value = previous;
     } else {
       select.value = "";
+    }
+  }
+
+  function renderBatchPicker() {
+    const wrap = byId("periodicReportBatchPickerWrap");
+    const listEl = byId("periodicReportBatchList");
+    const hintEl = byId("periodicReportBatchSelectionHint");
+    if (!wrap || !listEl) return;
+
+    if (!Array.isArray(availableBatches) || availableBatches.length === 0) {
+      wrap.hidden = true;
+      listEl.innerHTML = "";
+      selectedBatchIds.clear();
+      return;
+    }
+
+    const selectedCohortKey = String(byId("periodicReportCohortSelect")?.value || "").trim();
+    const visibleBatches = selectedCohortKey
+      ? availableBatches.filter((b) => String(b.cohort_key || "") === selectedCohortKey)
+      : availableBatches;
+
+    const validActiveIds = new Set(
+      visibleBatches.filter((b) => !b.is_archived).map((b) => String(b.batch_id)),
+    );
+    for (const id of Array.from(selectedBatchIds)) {
+      if (!validActiveIds.has(id)) {
+        selectedBatchIds.delete(id);
+      }
+    }
+
+    if (visibleBatches.length === 0) {
+      wrap.hidden = true;
+      listEl.innerHTML = "";
+      return;
+    }
+
+    wrap.hidden = false;
+    if (hintEl) {
+      hintEl.textContent = selectedBatchIds.size > 0
+        ? `已选定 ${selectedBatchIds.size} 个监测批次（仅汇总勾选批次，不混入同日其他批次）。`
+        : "不勾选则按上方日期范围汇总（已自动排除已归档的 0 样本故障测试批）；同日多轮监测可仅勾选本期批次。";
+    }
+
+    const activeBatches = visibleBatches.filter((b) => !b.is_archived);
+    const archivedBatches = visibleBatches.filter((b) => b.is_archived);
+
+    const renderRow = (batch) => {
+      const batchId = String(batch.batch_id || "");
+      const checked = selectedBatchIds.has(batchId);
+      const qualified = Number(batch.qualified_completed_count || 0);
+      const planned = Number(batch.planned_count || 0);
+      const rateLabel = planned > 0 ? `${fmtNum(qualified)}/${fmtNum(planned)}（${fmtRate(batch.coverage_rate)}）` : "0/0";
+      const statusBadge = batch.is_archived
+        ? `<span class="md-badge md-badge--neutral">已归档（不计入战报）</span>`
+        : (qualified > 0
+          ? `<span class="md-badge md-badge--success">合格 ${esc(rateLabel)}</span>`
+          : `<span class="md-badge md-badge--warning">0 样本 ${esc(rateLabel)}</span>`);
+      const cohortTag = `${batch.question_set_name || "固定问集"} · v${batch.version_number ?? "?"} · ${batch.engine_label || batch.provider || "—"}`;
+      const actionBtn = batch.is_archived
+        ? `<button class="md-btn md-btn--ghost md-btn--sm" type="button" data-pr-restore-batch="${esc(batchId)}"${archiveBusy ? " disabled" : ""}>恢复</button>`
+        : (batch.can_archive
+          ? `<button class="md-btn md-btn--secondary md-btn--sm" type="button" data-pr-archive-batch="${esc(batchId)}"${archiveBusy ? " disabled" : ""}>归档测试批</button>`
+          : "");
+      const checkboxHtml = batch.is_archived
+        ? `<span class="pr-batch-archived-mark" aria-hidden="true">—</span>`
+        : `<input class="pr-batch-checkbox" type="checkbox" data-pr-batch-checkbox="${esc(batchId)}" data-pr-batch-cohort="${esc(batch.cohort_key || "")}"${checked ? " checked" : ""}${submitBusy || archiveBusy ? " disabled" : ""}>`;
+      const reasonLine = batch.is_archived && batch.archive_reason
+        ? `<span class="pr-hint">归档原因：${esc(batch.archive_reason)}</span>`
+        : "";
+
+      return `<div class="pr-batch-row${batch.is_archived ? " is-archived" : ""}${checked ? " is-selected" : ""}">
+        <label class="pr-batch-main">
+          ${checkboxHtml}
+          <span class="pr-batch-info">
+            <span class="pr-batch-meta">
+              ${statusBadge}
+              <span class="md-code">${esc(batchId)}</span>
+              <span class="pr-history-time">${esc(fmtDate(batch.created_at))}</span>
+              <span class="pr-hint">${esc(cohortTag)}</span>
+            </span>
+            ${reasonLine}
+          </span>
+        </label>
+        ${actionBtn ? `<div class="pr-batch-actions">${actionBtn}</div>` : ""}
+      </div>`;
+    };
+
+    const parts = [];
+    if (activeBatches.length > 0) {
+      parts.push(activeBatches.map(renderRow).join(""));
+    } else {
+      parts.push(`<p class="pr-hint">当前切片下暂无未归档监测批次。</p>`);
+    }
+    if (archivedBatches.length > 0) {
+      parts.push(`<details class="pj-more-fields pr-archived-details">
+        <summary class="pj-more-summary">
+          <span class="pj-more-title">已归档 0 样本故障测试批（${esc(fmtNum(archivedBatches.length))} 批 · 保留审计留痕，不计入战报分母）</span>
+        </summary>
+        <div class="pr-archived-list">${archivedBatches.map(renderRow).join("")}</div>
+      </details>`);
+    }
+
+    listEl.innerHTML = parts.join("");
+  }
+
+  function toggleBatchSelection(batchId, checked) {
+    const id = String(batchId || "").trim();
+    if (!id) return;
+    const batch = availableBatches.find((b) => String(b.batch_id) === id && !b.is_archived);
+    if (!batch) return;
+
+    if (checked) {
+      const targetCohort = String(batch.cohort_key || "");
+      // 严禁跨口径混选批次：若新勾批次属于不同切片，自动切换仅保留同口径批次。
+      for (const existingId of Array.from(selectedBatchIds)) {
+        const existing = availableBatches.find((b) => String(b.batch_id) === existingId);
+        if (existing && String(existing.cohort_key || "") !== targetCohort) {
+          selectedBatchIds.delete(existingId);
+        }
+      }
+      selectedBatchIds.add(id);
+      const cohortSelect = byId("periodicReportCohortSelect");
+      if (cohortSelect && targetCohort && availableCohorts.some((c) => String(c.cohort_key) === targetCohort)) {
+        cohortSelect.value = targetCohort;
+        renderBaselineOptions();
+      }
+    } else {
+      selectedBatchIds.delete(id);
+    }
+
+    renderBatchPicker();
+  }
+
+  async function updateBatchArchiveState(batchId, archived) {
+    if (archiveBusy) return false;
+    const project = state.selectedProject;
+    const projectId = Number(project?.id || 0);
+    const id = String(batchId || "").trim();
+    if (!projectId || !id) return false;
+
+    const statusNode = byId("periodicReportBatchMessage") || byId("periodicReportMessage");
+    const scope = currentScope(project);
+    const reqId = ++archiveRequestId;
+    archiveBusy = true;
+    syncPeriodicReportControls();
+    renderBatchPicker();
+    showStatus(statusNode, archived ? `正在归档 0 样本测试批 ${id}…` : `正在恢复监测批次 ${id}…`);
+
+    try {
+      const response = await api(
+        `/api/v1/projects/${encodeURIComponent(projectId)}/periodic-reports/batches/${encodeURIComponent(id)}/archive`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            archived: Boolean(archived),
+            reason: archived ? "基建/代理/误配置导致 0 样本测试批" : "人工取消归档",
+          }),
+        },
+      );
+      if (isStaleScope(scope, reqId, archiveRequestId)) {
+        return false;
+      }
+      archiveBusy = false;
+      const data = response?.data || {};
+      if (Array.isArray(data.available_cohorts)) {
+        availableCohorts = data.available_cohorts;
+      }
+      if (Array.isArray(data.available_batches)) {
+        availableBatches = data.available_batches;
+      }
+      if (archived) {
+        selectedBatchIds.delete(id);
+      }
+      renderCohortOptions();
+      renderBatchPicker();
+      renderBaselineOptions();
+      showStatus(statusNode, response?.message || (archived ? "已归档测试批。" : "已恢复批次。"), "success");
+      syncPeriodicReportControls();
+      return true;
+    } catch (error) {
+      if (isStaleScope(scope, reqId, archiveRequestId)) {
+        return false;
+      }
+      archiveBusy = false;
+      showStatus(statusNode, errorText(error, archived ? "归档测试批失败。" : "恢复批次失败。"), "danger");
+      renderBatchPicker();
+      syncPeriodicReportControls();
+      return false;
+    } finally {
+      if (scope === currentScope() && archiveBusy) {
+        archiveBusy = false;
+        syncPeriodicReportControls();
+      }
     }
   }
 
@@ -358,9 +556,19 @@
           sub: `草稿 / 未公开单列：${fmtNum(pubs.draft_or_unpublished_count || 0)} 条（绝不计入已发布）`,
         },
         {
-          label: "已完成技能与官网体检",
-          value: `技能 ${fmtNum(work.skill_executions?.completed_count || 0)} · 体检 ${fmtNum(work.site_audits?.total_count || 0)}`,
-          sub: `文章新增 ${fmtNum(work.articles?.created_count || 0)} / 修订 ${fmtNum(work.articles?.updated_count || 0)}`,
+          label: "已完成交付技能与官网体检",
+          value: (() => {
+            const se = work.skill_executions || {};
+            const legacyAux = (Array.isArray(se.by_skill) ? se.by_skill : [])
+              .filter((r) => {
+                const sid = String(r?.skill_id || "").toLowerCase();
+                return sid === "ai-visibility" || sid.startsWith("ai-assist-");
+              })
+              .reduce((sum, r) => sum + Number(r?.count || 0), 0);
+            const deliveryCount = Math.max(0, Number(se.completed_count || 0) - legacyAux);
+            return `技能 ${fmtNum(deliveryCount)} · 体检 ${fmtNum(work.site_audits?.total_count || 0)}`;
+          })(),
+          sub: `仅计交付技能（不含内部辅助） · 文章新增 ${fmtNum(work.articles?.created_count || 0)} / 修订 ${fmtNum(work.articles?.updated_count || 0)}`,
         },
       ];
       kpiGrid.innerHTML = cards.map((c) => `<div class="pr-kpi-card">
@@ -463,9 +671,13 @@
     listRequestId++;
     detailRequestId++;
     exportRequestId++;
+    archiveRequestId++;
     submitBusy = false;
     exportBusy = false;
+    archiveBusy = false;
     availableCohorts = [];
+    availableBatches = [];
+    selectedBatchIds.clear();
     reportHistory = [];
     selectedReport = null;
 
@@ -485,8 +697,10 @@
     if (limitInput) limitInput.value = "";
 
     renderCohortOptions();
+    renderBatchPicker();
     renderBaselineOptions();
     showStatus(byId("periodicReportMessage"), "");
+    showStatus(byId("periodicReportBatchMessage"), "");
     showStatus(byId("periodicReportExportMessage"), "");
     renderSelectedReport(null);
   }
@@ -509,8 +723,10 @@
         return false;
       }
       availableCohorts = Array.isArray(response?.available_cohorts) ? response.available_cohorts : [];
+      availableBatches = Array.isArray(response?.available_batches) ? response.available_batches : [];
       reportHistory = Array.isArray(response?.data) ? response.data : [];
       renderCohortOptions();
+      renderBatchPicker();
       renderSelectedReport(response?.latest || null);
       return true;
     } catch (error) {
@@ -518,8 +734,11 @@
         return false;
       }
       availableCohorts = [];
+      availableBatches = [];
+      selectedBatchIds.clear();
       reportHistory = [];
       renderCohortOptions();
+      renderBatchPicker();
       renderSelectedReport(null);
       showStatus(byId("periodicReportMessage"), errorText(error, "读取项目历史周期战报失败。"), "danger");
       return false;
@@ -588,6 +807,7 @@
     };
     if (title) body.title = title;
     if (cohortKey) body.cohort_key = cohortKey;
+    if (selectedBatchIds.size > 0) body.batch_ids = Array.from(selectedBatchIds);
     if (baselineRaw) body.baseline_report_id = Number(baselineRaw);
     if (notesSummary) body.notes_summary = notesSummary;
     if (notesNextActions) body.notes_next_actions = notesNextActions;
@@ -770,7 +990,26 @@
       void loadProjectPeriodicReports();
     });
     byId("periodicReportCohortSelect")?.addEventListener("change", () => {
+      renderBatchPicker();
       renderBaselineOptions();
+    });
+    byId("periodicReportBatchList")?.addEventListener("change", (event) => {
+      const checkbox = event.target?.closest?.("[data-pr-batch-checkbox]")
+        || (event.target?.dataset?.prBatchCheckbox ? event.target : null);
+      if (checkbox) {
+        toggleBatchSelection(checkbox.dataset.prBatchCheckbox, Boolean(checkbox.checked));
+      }
+    });
+    byId("periodicReportBatchList")?.addEventListener("click", (event) => {
+      const archiveBtn = event.target?.closest?.("[data-pr-archive-batch]");
+      if (archiveBtn) {
+        void updateBatchArchiveState(archiveBtn.dataset.prArchiveBatch, true);
+        return;
+      }
+      const restoreBtn = event.target?.closest?.("[data-pr-restore-batch]");
+      if (restoreBtn) {
+        void updateBatchArchiveState(restoreBtn.dataset.prRestoreBatch, false);
+      }
     });
     byId("periodicReportHistoryList")?.addEventListener("click", (event) => {
       const btn = event.target?.closest?.("[data-periodic-report-select]");
@@ -815,6 +1054,8 @@
     loadProjectPeriodicReports,
     selectPeriodicReportSnapshot,
     submitPeriodicReportForm,
+    togglePeriodicReportBatch: toggleBatchSelection,
+    updatePeriodicReportBatchArchive: updateBatchArchiveState,
     downloadPeriodicReportExport,
     renderSelectedPeriodicReport: renderSelectedReport,
     bindPeriodicReportControls,

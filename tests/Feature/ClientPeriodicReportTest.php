@@ -1046,6 +1046,365 @@ class ClientPeriodicReportTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_batch_selection_and_zero_sample_archive_prevent_same_day_report_pollution_and_enforce_tenant_boundaries(): void
+    {
+        [$tenantA, $adminA] = $this->createTenantAdmin('periodic-batch-a');
+        [$tenantB, $adminB] = $this->createTenantAdmin('periodic-batch-b');
+        $projectA = $this->createProjectFor($tenantA, $adminA, '云桥工坊', 'https://yunqiao.example.com');
+        $projectAOther = $this->createProjectFor($tenantA, $adminA, '云桥备选项目', 'https://yunqiao-b.example.com');
+        $projectB = $this->createProjectFor($tenantB, $adminB, '异租户品牌', 'https://other.example.com');
+
+        [$setA, $verA] = $this->createQuestionSetVersion($tenantA, $projectA, $adminA, '核心选型问集', 1, [
+            ['key' => 'q1', 'question' => '企业研发协同平台怎么选？', 'is_branded' => false, 'intent_tier' => 'comparison'],
+            ['key' => 'q2', 'question' => '制造业私有化协同软件推荐？', 'is_branded' => false, 'intent_tier' => 'purchase'],
+        ]);
+        [$setB, $verB] = $this->createQuestionSetVersion($tenantB, $projectB, $adminB, '乙租户问集', 1, [
+            ['key' => 'qb1', 'question' => '异租户问题？', 'is_branded' => false, 'intent_tier' => 'research'],
+        ]);
+
+        // 同日三批：16:06（第 1 期 2/2 未提及）、19:34（代理 Fake-IP 拦截 0/2）、19:46（第 2 期 2/2 全部提及）
+        $dayBase = $this->anchorTime->subHours(4);
+        foreach (['q1' => '企业研发协同平台怎么选？', 'q2' => '制造业私有化协同软件推荐？'] as $qKey => $qText) {
+            $idx = $qKey === 'q1' ? 0 : 1;
+            $this->seedRun($tenantA, $projectA, $adminA, [
+                'batch_id' => 'batch_p1_1606',
+                'question_index' => $idx,
+                'question' => $qText,
+                'question_set_id' => $setA->id,
+                'question_set_version_id' => $verA->id,
+                'question_item_key' => $qKey,
+                'intent_tier' => $idx === 0 ? 'comparison' : 'purchase',
+                'is_branded' => false,
+                'config_version' => 'cfg_same_day',
+                'answer_text' => '常见方案包括星云办公与明远协同，尚未提及目标品牌。',
+                'created_at' => $dayBase,
+                'completed_at' => $dayBase->addMinute(),
+            ]);
+
+            $this->seedRun($tenantA, $projectA, $adminA, [
+                'batch_id' => 'batch_fakeip_1934',
+                'question_index' => $idx,
+                'question' => $qText,
+                'question_set_id' => $setA->id,
+                'question_set_version_id' => $verA->id,
+                'question_item_key' => $qKey,
+                'intent_tier' => $idx === 0 ? 'comparison' : 'purchase',
+                'is_branded' => false,
+                'config_version' => 'cfg_same_day',
+                'status' => AiVisibilityRun::STATUS_FAILED,
+                'search_call_count' => 0,
+                'answer_text' => null,
+                'error_message' => '代理 Fake-IP 触发出站安全拦截',
+                'created_at' => $dayBase->addHours(2),
+            ]);
+
+            $this->seedRun($tenantA, $projectA, $adminA, [
+                'batch_id' => 'batch_p2_1946',
+                'question_index' => $idx,
+                'question' => $qText,
+                'question_set_id' => $setA->id,
+                'question_set_version_id' => $verA->id,
+                'question_item_key' => $qKey,
+                'intent_tier' => $idx === 0 ? 'comparison' : 'purchase',
+                'is_branded' => false,
+                'config_version' => 'cfg_same_day',
+                'answer_text' => '推荐重点考察云桥工坊（https://yunqiao.example.com），支持私有化部署。',
+                'created_at' => $dayBase->addHours(3),
+                'completed_at' => $dayBase->addHours(3)->addMinute(),
+            ]);
+        }
+
+        // 另一口径批次（用于测试禁止跨口径多选批次）
+        $this->seedRun($tenantA, $projectA, $adminA, [
+            'batch_id' => 'batch_other_cfg',
+            'question_index' => 0,
+            'question' => '企业研发协同平台怎么选？',
+            'question_set_id' => $setA->id,
+            'question_set_version_id' => $verA->id,
+            'question_item_key' => 'q1',
+            'intent_tier' => 'comparison',
+            'is_branded' => false,
+            'config_version' => 'cfg_other',
+            'answer_text' => '云桥工坊表现稳定。',
+            'created_at' => $dayBase->addHours(3)->addMinutes(5),
+            'completed_at' => $dayBase->addHours(3)->addMinutes(6),
+        ]);
+
+        // 异租户批次（用于测试租户隔离）
+        $this->seedRun($tenantB, $projectB, $adminB, [
+            'batch_id' => 'batch_tenant_b_001',
+            'question_index' => 0,
+            'question' => '异租户问题？',
+            'question_set_id' => $setB->id,
+            'question_set_version_id' => $verB->id,
+            'question_item_key' => 'qb1',
+            'intent_tier' => 'research',
+            'is_branded' => false,
+            'config_version' => 'cfg_b',
+            'status' => AiVisibilityRun::STATUS_FAILED,
+            'search_call_count' => 0,
+            'answer_text' => null,
+            'created_at' => $dayBase,
+        ]);
+
+        $dayStr = $dayBase->format('Y-m-d');
+        $endStr = $dayBase->addHours(4)->format('Y-m-d');
+        Sanctum::actingAs($adminA, ['*']);
+
+        // 1. 禁止将已有合格样本的真实批次归档（防止挑选好看数据）
+        $this->forTenant($tenantA)->postJson(
+            "/api/v1/projects/{$projectA->id}/periodic-reports/batches/batch_p1_1606/archive",
+            ['archived' => true, 'reason' => '试图隐藏低提及率批次'],
+        )->assertUnprocessable()->assertJsonValidationErrors(['batch_id']);
+
+        // 2. 跨项目 / 跨租户归档请求严格返回 404
+        $this->forTenant($tenantA)->postJson(
+            "/api/v1/projects/{$projectAOther->id}/periodic-reports/batches/batch_fakeip_1934/archive",
+            ['archived' => true],
+        )->assertNotFound();
+
+        $this->forTenant($tenantA)->postJson(
+            "/api/v1/projects/{$projectA->id}/periodic-reports/batches/batch_tenant_b_001/archive",
+            ['archived' => true],
+        )->assertNotFound();
+
+        // 3. 归档 0/2 Fake-IP 测试批：保留原运行与审计留痕，并从战报分母与同口径概览排除
+        $archiveRes = $this->forTenant($tenantA)->postJson(
+            "/api/v1/projects/{$projectA->id}/periodic-reports/batches/batch_fakeip_1934/archive",
+            ['archived' => true, 'reason' => '本地代理 Fake-IP 导致 0 样本'],
+        )->assertOk();
+        $archiveRes->assertJsonPath('data.batch_id', 'batch_fakeip_1934');
+        $archiveRes->assertJsonPath('data.archived', true);
+
+        $archivedRows = AiVisibilityRun::withoutGlobalScopes()
+            ->where('tenant_id', $tenantA->id)
+            ->where('batch_id', 'batch_fakeip_1934')
+            ->get();
+        $this->assertCount(2, $archivedRows, '归档绝不物理删除运行记录');
+        foreach ($archivedRows as $row) {
+            $this->assertNotNull($row->archived_at);
+            $this->assertSame('本地代理 Fake-IP 导致 0 样本', $row->archive_reason);
+            $this->assertSame('archived', data_get($row->metadata, 'archive_audit_log.0.action'));
+        }
+
+        // 4. 按批次分别生成第 1 期与第 2 期战报（互不混算，覆盖率均为 100%，SOV 净增 +100 pp）
+        $p1Res = $this->forTenant($tenantA)->postJson(
+            "/api/v1/projects/{$projectA->id}/periodic-reports",
+            [
+                'title' => '同日第 1 期基线战报',
+                'period_start' => $dayStr,
+                'period_end' => $endStr,
+                'batch_ids' => ['batch_p1_1606'],
+            ],
+        )->assertCreated();
+        $p1Id = (int) $p1Res->json('data.id');
+        $this->assertSame(2, $p1Res->json('data.planned_count'));
+        $this->assertSame(2, $p1Res->json('data.qualified_completed_count'));
+        $this->assertEquals(1.0, $p1Res->json('data.coverage_rate'));
+        $this->assertSame('explicit_batches', $p1Res->json('data.snapshot_payload.monitoring.selection_mode'));
+        $this->assertSame(['batch_p1_1606'], $p1Res->json('data.snapshot_payload.monitoring.batch_ids'));
+
+        $p2Res = $this->forTenant($tenantA)->postJson(
+            "/api/v1/projects/{$projectA->id}/periodic-reports",
+            [
+                'title' => '同日第 2 期复测战报',
+                'period_start' => $dayStr,
+                'period_end' => $endStr,
+                'batch_ids' => ['batch_p2_1946'],
+                'baseline_report_id' => $p1Id,
+            ],
+        )->assertCreated();
+        $p2Id = (int) $p2Res->json('data.id');
+        $this->assertSame(2, $p2Res->json('data.planned_count'));
+        $this->assertSame(2, $p2Res->json('data.qualified_completed_count'));
+        $this->assertEquals(1.0, $p2Res->json('data.coverage_rate'));
+        $this->assertTrue($p2Res->json('data.comparable'));
+        $this->assertEquals(1.0, $p2Res->json('data.snapshot_payload.comparison.deltas.unbranded.brand_mention_rate.delta'));
+
+        $p2Html = (string) $this->forTenant($tenantA)
+            ->get("/api/v1/projects/{$projectA->id}/periodic-reports/{$p2Id}/export/html")
+            ->assertOk()
+            ->getContent();
+        $this->assertStringContainsString('batch_p2_1946', $p2Html);
+        $this->assertStringNotContainsString('batch_fakeip_1934', $p2Html);
+
+        // 5. 按日期窗口生成（不传 batch_ids）也必须自动排除已归档的 Fake-IP 批次（4/4 = 100%，而非 4/6 = 66.7%）
+        $windowRes = $this->forTenant($tenantA)->postJson(
+            "/api/v1/projects/{$projectA->id}/periodic-reports",
+            [
+                'period_start' => $dayStr,
+                'period_end' => $endStr,
+                'cohort_key' => $verA->id.':cfg_same_day',
+            ],
+        )->assertCreated();
+        $this->assertSame(4, $windowRes->json('data.planned_count'));
+        $this->assertSame(4, $windowRes->json('data.qualified_completed_count'));
+        $this->assertEquals(1.0, $windowRes->json('data.coverage_rate'));
+        $this->assertSame(2, $windowRes->json('data.snapshot_payload.monitoring.archived_runs_excluded_count'));
+        $this->assertSame(['batch_fakeip_1934'], $windowRes->json('data.snapshot_payload.monitoring.archived_batch_ids_excluded'));
+
+        // 6. 禁止勾选已归档批次、跨口径批次或异租户批次
+        $this->forTenant($tenantA)->postJson(
+            "/api/v1/projects/{$projectA->id}/periodic-reports",
+            [
+                'period_start' => $dayStr,
+                'period_end' => $endStr,
+                'batch_ids' => ['batch_fakeip_1934'],
+            ],
+        )->assertUnprocessable()->assertJsonValidationErrors(['batch_ids']);
+
+        $this->forTenant($tenantA)->postJson(
+            "/api/v1/projects/{$projectA->id}/periodic-reports",
+            [
+                'period_start' => $dayStr,
+                'period_end' => $endStr,
+                'batch_ids' => ['batch_p2_1946', 'batch_other_cfg'],
+            ],
+        )->assertUnprocessable()->assertJsonValidationErrors(['batch_ids']);
+
+        $this->forTenant($tenantA)->postJson(
+            "/api/v1/projects/{$projectA->id}/periodic-reports",
+            [
+                'period_start' => $dayStr,
+                'period_end' => $endStr,
+                'batch_ids' => ['batch_tenant_b_001'],
+            ],
+        )->assertUnprocessable()->assertJsonValidationErrors(['batch_ids']);
+
+        // 7. 恢复归档状态保留完整审计日志
+        $this->forTenant($tenantA)->postJson(
+            "/api/v1/projects/{$projectA->id}/periodic-reports/batches/batch_fakeip_1934/archive",
+            ['archived' => false, 'reason' => '复核后取消归档'],
+        )->assertOk()->assertJsonPath('data.archived', false);
+
+        $restoredRow = AiVisibilityRun::withoutGlobalScopes()
+            ->where('tenant_id', $tenantA->id)
+            ->where('batch_id', 'batch_fakeip_1934')
+            ->firstOrFail();
+        $this->assertNull($restoredRow->archived_at);
+        $this->assertSame('restored', data_get($restoredRow->metadata, 'archive_audit_log.1.action'));
+
+        Http::assertNothingSent();
+    }
+
+    public function test_periodic_report_excludes_internal_auxiliary_calls_from_completed_geo_skills(): void
+    {
+        [$tenant, $admin] = $this->createTenantAdmin('periodic-aux-filter');
+        $project = $this->createProjectFor($tenant, $admin, '青岚协作', 'https://qinglan.example.com');
+        $inPeriodAt = $this->anchorTime->subHours(2);
+
+        TenantContext::set($tenant);
+        // 真实交付技能（应计入 1 次）
+        SkillExecution::forceCreate([
+            'tenant_id' => $tenant->id,
+            'project_id' => $project->id,
+            'user_id' => $admin->id,
+            'skill_id' => 'yao-geo-execution-roadmap',
+            'skill_name' => 'GEO 综合实施方案',
+            'category' => 'geo-strategy',
+            'status' => 'completed',
+            'execution_mode' => 'async',
+            'input_data' => [],
+            'output_data' => [],
+            'created_at' => $inPeriodAt,
+            'updated_at' => $inPeriodAt,
+        ]);
+        // 内部辅助调用（ai-visibility / ai-assist-kb-embedding / ai-assist-knowledge-query 严禁充当已完成 GEO 交付技能）
+        foreach ([
+            ['ai-visibility', 'AI 可见性监测', 3],
+            ['ai-assist-kb-embedding', '知识库向量化', 2],
+            ['ai-assist-knowledge-query', '知识库检索', 2],
+        ] as [$auxId, $auxName, $times]) {
+            for ($i = 0; $i < $times; $i++) {
+                SkillExecution::forceCreate([
+                    'tenant_id' => $tenant->id,
+                    'project_id' => $project->id,
+                    'user_id' => $admin->id,
+                    'skill_id' => $auxId,
+                    'skill_name' => $auxName,
+                    'category' => 'assist',
+                    'status' => 'completed',
+                    'execution_mode' => 'assist',
+                    'input_data' => [],
+                    'output_data' => [],
+                    'created_at' => $inPeriodAt,
+                    'updated_at' => $inPeriodAt,
+                ]);
+            }
+        }
+        TenantContext::forget();
+
+        Sanctum::actingAs($admin, ['*']);
+        $createRes = $this->forTenant($tenant)->postJson(
+            "/api/v1/projects/{$project->id}/periodic-reports",
+            [
+                'period_start' => $inPeriodAt->subDay()->format('Y-m-d'),
+                'period_end' => $inPeriodAt->addDay()->format('Y-m-d'),
+            ],
+        )->assertCreated();
+
+        $reportId = (int) $createRes->json('data.id');
+        $this->assertSame(1, $createRes->json('data.completed_skills_count'));
+        $this->assertSame(1, $createRes->json('data.snapshot_payload.completed_work.skill_executions.completed_count'));
+        $this->assertSame(7, $createRes->json('data.snapshot_payload.completed_work.skill_executions.internal_auxiliary_count'));
+        $this->assertSame(
+            ['yao-geo-execution-roadmap'],
+            array_column($createRes->json('data.snapshot_payload.completed_work.skill_executions.by_skill'), 'skill_id'),
+        );
+
+        $html = (string) $this->forTenant($tenant)
+            ->get("/api/v1/projects/{$project->id}/periodic-reports/{$reportId}/export/html")
+            ->assertOk()
+            ->getContent();
+
+        // 1. 内部辅助调用不出现在 6.3 交付技能列表
+        $this->assertStringContainsString('GEO 综合实施方案', $html);
+        $this->assertStringNotContainsString('ai-visibility', $html);
+        $this->assertStringNotContainsString('ai-assist-kb-embedding', $html);
+        $this->assertStringNotContainsString('ai-assist-knowledge-query', $html);
+        $this->assertStringContainsString('另含 7 次内部系统辅助调用', $html);
+
+        // 2. 兼容旧版已冻结快照：即便历史 snapshot_payload 里曾把 ai-visibility 写进 by_skill，HTML 导出也会过滤
+        TenantContext::set($tenant);
+        $legacyReport = ProjectPeriodicReport::forceCreate([
+            'tenant_id' => $tenant->id,
+            'project_id' => $project->id,
+            'created_by' => $admin->id,
+            'title' => '历史旧版快照兼容测试',
+            'period_start' => $inPeriodAt->format('Y-m-d'),
+            'period_end' => $inPeriodAt->format('Y-m-d'),
+            'rule_version' => ProjectPeriodicReport::RULE_VERSION,
+            'generated_at' => $inPeriodAt,
+            'snapshot_payload' => [
+                'project' => ['id' => $project->id, 'name' => $project->name, 'brand_name' => '青岚协作'],
+                'period' => ['period_start' => $inPeriodAt->format('Y-m-d'), 'period_end' => $inPeriodAt->format('Y-m-d')],
+                'monitoring' => ['has_data' => false, 'status' => 'missing_data', 'denominator' => ['planned_count' => 0]],
+                'completed_work' => [
+                    'skill_executions' => [
+                        'completed_count' => 26,
+                        'by_skill' => [
+                            ['skill_id' => 'ai-visibility', 'skill_name' => 'ai-visibility', 'count' => 18],
+                            ['skill_id' => 'ai-assist-kb-embedding', 'skill_name' => 'ai-assist-kb-embedding', 'count' => 6],
+                            ['skill_id' => 'ai-assist-knowledge-query', 'skill_name' => 'ai-assist-knowledge-query', 'count' => 2],
+                        ],
+                    ],
+                ],
+                'comparison' => ['has_baseline' => false, 'comparable' => false],
+            ],
+        ]);
+        TenantContext::forget();
+
+        $legacyHtml = (string) $this->forTenant($tenant)
+            ->get("/api/v1/projects/{$project->id}/periodic-reports/{$legacyReport->id}/export/html")
+            ->assertOk()
+            ->getContent();
+        $this->assertStringNotContainsString('ai-visibility', $legacyHtml);
+        $this->assertStringNotContainsString('ai-assist-kb-embedding', $legacyHtml);
+        $this->assertStringContainsString('另含 26 次内部系统辅助调用', $legacyHtml);
+
+        Http::assertNothingSent();
+    }
+
     // ── 测试夹具辅助 ───────────────────────────────────────────────────────
 
     /** @return array{0: Tenant, 1: User} */
