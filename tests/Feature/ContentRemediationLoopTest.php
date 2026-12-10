@@ -389,6 +389,121 @@ class ContentRemediationLoopTest extends TestCase
         $this->forTenant($tenantB)->postJson("/api/v1/projects/{$projectB->id}/remediation/briefs/{$briefA1}/retests", ['retest_batch_id' => 'batch-a1'])->assertNotFound();
     }
 
+    public function test_remediation_fact_conflicts_exclude_false_positive_resolved_and_outdated_rulings(): void
+    {
+        [$tenant, $admin] = $this->createTenantAdmin('remed-fc-filter');
+        $project = $this->createProjectFor($tenant, $admin, '北辰储能', 'https://beichen.example.com');
+
+        Sanctum::actingAs($admin, ['*']);
+
+        $now = $this->anchorTime->toDateTimeString();
+        $cardId = (int) \Illuminate\Support\Facades\DB::table('project_brand_fact_cards')->insertGetId([
+            'tenant_id' => $tenant->id,
+            'project_id' => $project->id,
+            'created_by' => $admin->id,
+            'fact_type' => 'pricing',
+            'subject' => '北辰储能',
+            'predicate' => '标准套餐起售价',
+            'fact_value' => '170万起',
+            'numeric_value' => 170,
+            'unit' => '万起',
+            'locale' => 'zh-CN',
+            'aliases' => json_encode(['北辰']),
+            'forbidden_claims' => json_encode([]),
+            'evidence_tier' => 'self_reported',
+            'evidence_source_status' => 'intact',
+            'review_status' => 'approved',
+            'version_number' => 1,
+            'is_public_exportable' => true,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+
+        $auditRunId = (int) \Illuminate\Support\Facades\DB::table('project_fact_audit_runs')->insertGetId([
+            'tenant_id' => $tenant->id,
+            'project_id' => $project->id,
+            'created_by' => $admin->id,
+            'audit_mode' => 'deterministic_rules',
+            'rule_version' => 'geo05_rules_v1',
+            'checked_runs_count' => 1,
+            'skipped_runs_count' => 0,
+            'active_facts_count' => 1,
+            'expired_or_unapproved_facts_count' => 0,
+            'suspected_conflict_count' => 4,
+            'needs_verification_count' => 1,
+            'not_mentioned_count' => 0,
+            'consistent_count' => 0,
+            'facts_snapshot' => json_encode([]),
+            'summary_payload' => json_encode([]),
+            'audited_at' => $now,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+
+        $insertConflict = function (string $verdict, string $humanStatus, string $claim) use ($tenant, $project, $auditRunId, $cardId, $now): int {
+            return (int) \Illuminate\Support\Facades\DB::table('project_fact_conflicts')->insertGetId([
+                'tenant_id' => $tenant->id,
+                'project_id' => $project->id,
+                'audit_run_id' => $auditRunId,
+                'fact_card_id' => $cardId,
+                'fact_version_number' => 1,
+                'visibility_run_id' => null,
+                'verdict' => $verdict,
+                'rule_code' => 'numeric_value_mismatch',
+                'confidence_level' => 'deterministic',
+                'answer_excerpt' => '回答片段：'.$claim,
+                'observed_claim' => $claim,
+                'expected_fact_snapshot' => json_encode(['subject' => '北辰储能', 'predicate' => '标准套餐起售价', 'fact_value' => '170万起']),
+                'remediation_target_url' => 'https://beichen.example.com/pricing',
+                'remediation_suggestion' => '核对定价页口径',
+                'human_status' => $humanStatus,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+        };
+
+        $pendingId = $insertConflict('suspected_error', 'pending_review', '198.5万');
+        $confirmedId = $insertConflict('needs_verification', 'confirmed_hallucination', '210万起');
+        $falsePositiveId = $insertConflict('suspected_error', 'false_positive', '12月');
+        $resolvedId = $insertConflict('suspected_error', 'resolved', '205万');
+        $outdatedId = $insertConflict('suspected_error', 'fact_outdated', '160万');
+
+        $diffRes = $this->forTenant($tenant)
+            ->getJson("/api/v1/projects/{$project->id}/remediation/diff")
+            ->assertOk();
+
+        $returnedIds = array_map(
+            static fn (array $row): int => (int) $row['id'],
+            $diffRes->json('fact_conflicts') ?? [],
+        );
+
+        $this->assertContains($pendingId, $returnedIds);
+        $this->assertContains($confirmedId, $returnedIds);
+        $this->assertNotContains($falsePositiveId, $returnedIds);
+        $this->assertNotContains($resolvedId, $returnedIds);
+        $this->assertNotContains($outdatedId, $returnedIds);
+
+        // 人工裁决为规则误报或已解决的冲突不得再转为纠偏简报
+        $this->forTenant($tenant)->postJson("/api/v1/projects/{$project->id}/remediation/briefs", [
+            'source_type' => 'fact_conflict',
+            'insight_type' => 'fact_hallucination',
+            'fact_conflict_id' => $falsePositiveId,
+        ])->assertStatus(422);
+
+        $this->forTenant($tenant)->postJson("/api/v1/projects/{$project->id}/remediation/briefs", [
+            'source_type' => 'fact_conflict',
+            'insight_type' => 'fact_hallucination',
+            'fact_conflict_id' => $resolvedId,
+        ])->assertStatus(422);
+
+        // 确认幻觉的冲突可正常转为纠偏简报
+        $this->forTenant($tenant)->postJson("/api/v1/projects/{$project->id}/remediation/briefs", [
+            'source_type' => 'fact_conflict',
+            'insight_type' => 'fact_hallucination',
+            'fact_conflict_id' => $confirmedId,
+        ])->assertCreated();
+    }
+
     /** @return array{0: Tenant, 1: User} */
     private function createTenantAdmin(string $subdomain): array
     {
