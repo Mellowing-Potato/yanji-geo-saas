@@ -453,3 +453,56 @@ test('switching project or workspace discards late list and submit responses wit
   assert.doesNotMatch(h.nodes.siteAuditMessage.textContent, /旧工作区结果/);
   assert.doesNotMatch(h.nodes.siteAuditSummaryBar.innerHTML, /ws-alpha-leak/);
 });
+
+test('timeout blocked snapshot renders clear unreachable labels instead of HTTP dash or false noindex-clear', async () => {
+  const h = createHarness();
+  const timeoutAudit = sampleAudit({
+    id: 702,
+    http_status: null,
+    verdict: 'blocked',
+    crawl_facts: {
+      requested_url: 'https://slow.example.com/',
+      final_url: 'https://slow.example.com/',
+      http_status: null,
+      fetch_status: 'timeout',
+      fetch_error_message: '目标页面在 15 秒内无响应。',
+      redirect_chain: [],
+      html_bytes: 0,
+      first_paint_char_count: 0,
+      h1_count: 0,
+      readability_label: '目标页面在 15 秒内无响应或连接超时，未获取到网页正文',
+      indexability: { has_noindex: false, has_nosnippet: false, status: 'unreachable_timeout' },
+      canonical: { status: 'unavailable', label: '页面未响应，无法读取 Canonical' },
+      sitemap: { exists: false, skipped_reason: '主页面连接超时，已跳过补充抓取' },
+      evidence_snippets: { http_response: '连接超时（15 秒无响应）· https://slow.example.com/' },
+    },
+    robots_diagnosis: {
+      target_path: '/',
+      search_status: 'unreachable',
+      training_status: 'unreachable',
+      guidance: '主页面在 15 秒内连接超时，未能核验。',
+      search_bots: [],
+      training_bots: [],
+    },
+    json_ld_diagnosis: {
+      status: 'skipped_unavailable_html',
+      skip_reason: '目标页面连接超时，跳过 JSON-LD 核验。',
+    },
+  });
+
+  h.setResponder((path) => {
+    if (path === '/api/v1/projects/11/site-audits') {
+      return Promise.resolve({ data: [timeoutAudit], latest: timeoutAudit });
+    }
+    return Promise.resolve({ data: [], latest: null });
+  });
+
+  h.state.selectedProject = { id: 11, name: '超时站点项目', brand_url: 'https://slow.example.com/' };
+  await h.GEO.loadProjectSiteAudits(h.state.selectedProject);
+  assert.equal(h.nodes.siteAuditResultWrap.hidden, false);
+  assert.match(h.nodes.siteAuditCrawlFacts.innerHTML, /连接超时（未响应）/);
+  assert.doesNotMatch(h.nodes.siteAuditCrawlFacts.innerHTML, /HTTP —/);
+  assert.match(h.nodes.siteAuditCrawlFacts.innerHTML, /页面未响应（无法核验）/);
+  assert.doesNotMatch(h.nodes.siteAuditCrawlFacts.innerHTML, /未检出 noindex \/ nosnippet/);
+  assert.match(h.nodes.siteAuditCrawlFacts.innerHTML, /主页面超时，已跳过核验/);
+});

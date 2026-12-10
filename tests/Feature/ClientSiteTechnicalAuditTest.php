@@ -13,6 +13,7 @@ use App\Models\ProjectSiteAudit;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Outbound\OutboundRequestBlockedException;
+use App\Services\Outbound\OutboundRequestFailedException;
 use App\Services\Outbound\ResolvedOutboundTarget;
 use App\Services\Outbound\SafeOutboundHttpClient;
 use App\Services\Outbound\SecureHttpFactory;
@@ -571,6 +572,52 @@ XML;
             ->assertForbidden();
     }
 
+    public function test_public_url_transport_timeout_persists_blocked_diagnostic_snapshot_while_ssrf_remains_rejected(): void
+    {
+        [$tenant, $admin] = $this->createTenantAdmin('site-timeout');
+        $project = $this->createProjectFor($tenant, $admin, '远航制造', 'https://slow-site.example.com');
+
+        $this->bindFakeOutbound(
+            dnsMap: ['slow-site.example.com' => ['93.184.216.34']],
+            routes: [
+                'https://slow-site.example.com/' => ['throw_failed' => true],
+            ],
+        );
+
+        Sanctum::actingAs($admin, ['*']);
+
+        $res = $this->forTenant($tenant)->postJson(
+            "/api/v1/projects/{$project->id}/site-audits",
+            ['url' => 'https://slow-site.example.com/'],
+        )->assertCreated();
+
+        $auditId = (int) $res->json('data.id');
+        $this->assertGreaterThan(0, $auditId);
+        $this->assertSame('blocked', $res->json('data.verdict'));
+        $this->assertNull($res->json('data.http_status'));
+        $this->assertSame('timeout', $res->json('data.fetch_status'));
+        $this->assertSame('timeout', $res->json('data.crawl_facts.fetch_status'));
+        $this->assertSame('unreachable', $res->json('data.robots_diagnosis.search_status'));
+        $this->assertSame('skipped_unavailable_html', $res->json('data.json_ld_diagnosis.status'));
+        $this->assertCount(1, $this->outboundCalls, '超时后不应继续探测 robots.txt 或 sitemap.xml');
+
+        // 导出的 Markdown 报告应清晰呈现连接超时诊断证据
+        $md = (string) $this->forTenant($tenant)
+            ->get("/api/v1/projects/{$project->id}/site-audits/{$auditId}/export/markdown")
+            ->assertOk()
+            ->getContent();
+        $this->assertStringContainsString('连接超时', $md);
+        $this->assertStringContainsString('未核验', $md);
+
+        // 私网地址仍严格拒绝 422 且不增加落库记录
+        $this->forTenant($tenant)->postJson(
+            "/api/v1/projects/{$project->id}/site-audits",
+            ['url' => 'http://127.0.0.1/internal'],
+        )->assertStatus(422)->assertJsonPath('error_code', 'private_address');
+
+        $this->assertSame(1, ProjectSiteAudit::withoutGlobalScopes()->where('project_id', $project->id)->count());
+    }
+
     /**
      * @param  array<string, list<string>>  $dnsMap
      * @param  array<string, array<string, mixed>|string>  $routes
@@ -617,6 +664,9 @@ XML;
                 ];
 
                 $spec = $this->routes[$target->url] ?? ['status' => 404, 'body' => ''];
+                if (is_array($spec) && ! empty($spec['throw_failed'])) {
+                    throw new OutboundRequestFailedException('Simulated transport timeout');
+                }
                 if (is_string($spec)) {
                     $spec = [
                         'status' => 200,

@@ -109,9 +109,14 @@ class ClientSiteTechnicalAuditService
         } catch (OutboundRequestBlockedException $exception) {
             throw $this->translateBlockedException($requestedInput, $exception);
         } catch (OutboundRequestFailedException) {
-            throw new SiteAuditBlockedException(
-                'timeout',
-                __('page_audit.fetch.timeout', ['seconds' => self::TIMEOUT_SECONDS]),
+            return $this->recordUnreachableTimeoutAudit(
+                project: $project,
+                tenantId: (int) $tenantId,
+                createdBy: isset($options['created_by']) ? (int) $options['created_by'] : null,
+                requestedInput: $requestedInput,
+                normalizedFetchUrl: $fetchUrl,
+                finalUrl: $finalUrl,
+                redirectChain: $redirectChain,
             );
         } catch (Throwable $exception) {
             Log::error('ClientSiteTechnicalAuditService: unexpected fetch error', [
@@ -236,6 +241,143 @@ class ClientSiteTechnicalAuditService
             'final_url' => $finalUrl,
             'http_status' => $statusCode,
             'verdict' => $verdict,
+            'crawl_facts' => $crawlFacts,
+            'robots_diagnosis' => $robotsDiagnosis,
+            'json_ld_diagnosis' => $jsonLdDiagnosis,
+            'llms_txt_draft' => null,
+            'audited_at' => $auditedAt,
+        ]);
+    }
+
+    /**
+     * 合法公网地址在通过 SafeOutboundHttpClient 安全链校验后发生连接超时/网络中断时，
+     * 落库为只读阻断（blocked）诊断快照，使客户战报与历史记录可保留客观超时证据；
+     * SSRF/内网/非法协议/超体积等安全拦截仍走 SiteAuditBlockedException，绝不落库。
+     *
+     * @param  list<array{hop:int,from:string,to:string}>  $redirectChain
+     */
+    private function recordUnreachableTimeoutAudit(
+        Project $project,
+        int $tenantId,
+        ?int $createdBy,
+        string $requestedInput,
+        string $normalizedFetchUrl,
+        string $finalUrl,
+        array $redirectChain,
+    ): ProjectSiteAudit {
+        $auditedAt = now();
+        $auditedAtIso = $auditedAt->toIso8601String();
+        $timeoutMessage = __('page_audit.fetch.timeout', ['seconds' => self::TIMEOUT_SECONDS]);
+        $origin = $this->originOf($finalUrl);
+        $targetPath = RobotsRuleEvaluator::extractTargetPathAndQuery($finalUrl);
+
+        $crawlFacts = [
+            'requested_url' => $requestedInput,
+            'normalized_fetch_url' => $normalizedFetchUrl,
+            'final_url' => $finalUrl,
+            'http_status' => null,
+            'fetch_status' => 'timeout',
+            'fetch_error_code' => 'timeout',
+            'fetch_error_message' => $timeoutMessage,
+            'redirected' => $redirectChain !== [],
+            'redirect_count' => count($redirectChain),
+            'redirect_chain' => $redirectChain,
+            'content_type' => null,
+            'html_bytes' => 0,
+            'is_html' => false,
+            'wildcard_robots_allowed' => true,
+            'lang' => null,
+            'title' => null,
+            'meta_description' => null,
+            'h1_count' => 0,
+            'h1_texts' => [],
+            'heading_skips' => [],
+            'first_paint_char_count' => 0,
+            'first_paint_sample' => '',
+            'readability_status' => 'unreachable_timeout',
+            'readability_label' => sprintf('目标页面在 %d 秒内无响应或连接超时，未获取到网页正文', self::TIMEOUT_SECONDS),
+            'indexability' => [
+                'has_noindex' => false,
+                'has_nosnippet' => false,
+                'status' => 'unreachable_timeout',
+                'meta_robots' => null,
+                'meta_googlebot' => null,
+                'x_robots_tag' => null,
+            ],
+            'canonical' => [
+                'status' => 'unavailable',
+                'label' => '页面未响应，无法读取 Canonical',
+                'raw_href' => null,
+                'resolved_url' => null,
+            ],
+            'sitemap' => [
+                'exists' => false,
+                'valid_xml' => false,
+                'url' => $origin.'/sitemap.xml',
+                'url_count' => 0,
+                'contains_target_url' => false,
+                'skipped_reason' => '主页面连接超时，已跳过同源 Sitemap 补充抓取',
+            ],
+            'evidence_snippets' => [
+                'http_response' => sprintf('连接超时（%d 秒无响应）· %s', self::TIMEOUT_SECONDS, $finalUrl),
+            ],
+            'fetched_at' => $auditedAtIso,
+            'crawl_disclaimer' => self::CRAWL_DISCLAIMER,
+        ];
+
+        $robotsDiagnosis = [
+            'robots_txt' => [
+                'exists' => false,
+                'url' => $origin.'/robots.txt',
+                'status' => null,
+                'reason' => 'main_fetch_timeout',
+                'fetched_at' => $auditedAtIso,
+                'declared_sitemaps' => [],
+            ],
+            'target_path' => $targetPath,
+            'wildcard_agent' => [
+                'bot' => '*',
+                'tier' => 'wildcard',
+                'allowed' => null,
+                'matched_agent' => null,
+                'raw_rule_line' => null,
+                'line_number' => null,
+                'purpose_label' => '通用爬虫（主页面连接超时，未完成核验）',
+            ],
+            'search_bots' => [],
+            'training_bots' => [],
+            'search_status' => 'unreachable',
+            'training_status' => 'unreachable',
+            'guidance' => sprintf('主页面在 %d 秒内连接超时，未能核验页面内容与 robots.txt 策略；建议优先排查服务器公网响应速度、TLS 握手与防火墙拦截策略后复测。', self::TIMEOUT_SECONDS),
+            'separation_notice' => RobotsRuleEvaluator::SEPARATION_NOTICE,
+        ];
+
+        $skipReason = sprintf('目标页面在 %d 秒内连接超时，未获取到可解析的 HTML 正文，跳过 JSON-LD 核验。', self::TIMEOUT_SECONDS);
+        $jsonLdDiagnosis = [
+            'status' => 'skipped_unavailable_html',
+            'skip_reason' => $skipReason,
+            'block_count' => 0,
+            'invalid_block_count' => 0,
+            'detected_types' => [],
+            'syntax_errors' => [],
+            'missing_fields' => [],
+            'fact_conflicts' => [],
+            'recommended_types' => [],
+            'recommended_json_ld' => null,
+            'recommended_script_html' => null,
+            'same_as_links_used' => [],
+            'manual_review_notes' => [$skipReason],
+            'deployment_notice' => JsonLdConsistencyAnalyzer::DEPLOYMENT_NOTICE,
+        ];
+
+        return ProjectSiteAudit::query()->create([
+            'tenant_id' => $tenantId,
+            'project_id' => (int) $project->id,
+            'created_by' => $createdBy,
+            'requested_url' => $requestedInput,
+            'final_url' => $finalUrl,
+            'http_status' => null,
+            'verdict' => ProjectSiteAudit::VERDICT_BLOCKED,
             'crawl_facts' => $crawlFacts,
             'robots_diagnosis' => $robotsDiagnosis,
             'json_ld_diagnosis' => $jsonLdDiagnosis,

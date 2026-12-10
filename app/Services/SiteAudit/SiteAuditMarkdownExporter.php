@@ -28,7 +28,8 @@ final class SiteAuditMarkdownExporter
         $lines[] = '- 体检快照 ID：#'.$audit->id;
         $lines[] = '- 请求地址：'.$audit->requested_url;
         $lines[] = '- 最终规范地址：'.($audit->final_url ?? '未到达');
-        $lines[] = '- HTTP 状态码：'.($audit->http_status ?? '未获取');
+        $isTimeout = (($crawl['fetch_status'] ?? null) === 'timeout');
+        $lines[] = '- HTTP 状态码：'.($audit->http_status ?? ($isTimeout ? '未获取（连接超时）' : '未获取'));
         $lines[] = '- 诊断结论：'.$verdictLabel;
         $lines[] = '- 体检时间：'.($audit->audited_at?->toIso8601String() ?? ($crawl['fetched_at'] ?? ''));
         $lines[] = '- 计费说明：零模型调用（纯确定性协议与 DOM 规则核验，只读不改站）';
@@ -46,8 +47,13 @@ final class SiteAuditMarkdownExporter
         }
         $lines[] = '- Content-Type：'.($crawl['content_type'] ?? '未返回');
         $lines[] = '- 静态首屏可见字数：'.(int) ($crawl['first_paint_char_count'] ?? 0).'（状态：'.($crawl['readability_label'] ?? $crawl['readability_status'] ?? '未知').'）';
-        $lines[] = '- noindex 状态：'.(($crawl['indexability']['has_noindex'] ?? false) ? '检出 noindex（阻断收录）' : '未检出 noindex');
-        $lines[] = '- nosnippet 状态：'.(($crawl['indexability']['has_nosnippet'] ?? false) ? '检出 nosnippet / max-snippet:0（限制摘要引用）' : '未检出 nosnippet');
+        if ($isTimeout) {
+            $lines[] = '- noindex 状态：页面连接超时，未核验';
+            $lines[] = '- nosnippet 状态：页面连接超时，未核验';
+        } else {
+            $lines[] = '- noindex 状态：'.(($crawl['indexability']['has_noindex'] ?? false) ? '检出 noindex（阻断收录）' : '未检出 noindex');
+            $lines[] = '- nosnippet 状态：'.(($crawl['indexability']['has_nosnippet'] ?? false) ? '检出 nosnippet / max-snippet:0（限制摘要引用）' : '未检出 nosnippet');
+        }
         $lines[] = '- Canonical 状态：'.($crawl['canonical']['label'] ?? $crawl['canonical']['status'] ?? '未知')
             .(! empty($crawl['canonical']['resolved_url']) ? '（'.$crawl['canonical']['resolved_url'].'）' : '');
         $sitemap = is_array($crawl['sitemap'] ?? null) ? $crawl['sitemap'] : [];

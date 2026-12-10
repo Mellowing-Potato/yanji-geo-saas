@@ -200,30 +200,46 @@
       ? "0 跳（直达目标）"
       : `${fmtNum(redirects.length)} 跳 → ${crawl.final_url || ""}`;
 
+    const isTimeout = crawl.fetch_status === "timeout" || (crawl.http_status == null && audit.http_status == null);
     const indexability = crawl.indexability || {};
-    const indexLabel = indexability.has_noindex
-      ? "检出 noindex（阻断收录）"
-      : (indexability.has_nosnippet ? "允许索引 · 检出 nosnippet" : "未检出 noindex / nosnippet");
-    const indexSub = [
-      indexability.meta_robots ? `meta robots: ${indexability.meta_robots}` : null,
-      indexability.meta_googlebot ? `googlebot: ${indexability.meta_googlebot}` : null,
-      indexability.x_robots_tag ? `X-Robots-Tag: ${indexability.x_robots_tag}` : null,
-    ].filter(Boolean).join(" · ") || "响应头与 meta 未声明限制指令";
+    const indexLabel = isTimeout || indexability.status === "unreachable_timeout"
+      ? "页面未响应（无法核验）"
+      : (indexability.has_noindex
+        ? "检出 noindex（阻断收录）"
+        : (indexability.has_nosnippet ? "允许索引 · 检出 nosnippet" : "未检出 noindex / nosnippet"));
+    const indexSub = isTimeout || indexability.status === "unreachable_timeout"
+      ? (crawl.fetch_error_message || "目标页面连接超时，未能读取响应头与 meta 标签")
+      : ([
+        indexability.meta_robots ? `meta robots: ${indexability.meta_robots}` : null,
+        indexability.meta_googlebot ? `googlebot: ${indexability.meta_googlebot}` : null,
+        indexability.x_robots_tag ? `X-Robots-Tag: ${indexability.x_robots_tag}` : null,
+      ].filter(Boolean).join(" · ") || "响应头与 meta 未声明限制指令");
 
     const canonical = crawl.canonical || {};
     const sitemap = crawl.sitemap || {};
-    const sitemapValue = sitemap.exists
-      ? (sitemap.valid_xml ? `已检出（${fmtNum(sitemap.url_count || 0)} 条 URL）` : "已返回但 XML 格式无效")
-      : "未检出有效同源 Sitemap";
-    const sitemapSub = sitemap.exists
-      ? `${sitemap.url || ""} · 包含当前页：${sitemap.contains_target_url ? "是" : "否"}`
-      : (sitemap.url || "默认探测 /sitemap.xml");
+    const sitemapValue = isTimeout
+      ? "主页面超时，已跳过核验"
+      : (sitemap.exists
+        ? (sitemap.valid_xml ? `已检出（${fmtNum(sitemap.url_count || 0)} 条 URL）` : "已返回但 XML 格式无效")
+        : "未检出有效同源 Sitemap");
+    const sitemapSub = isTimeout
+      ? (sitemap.skipped_reason || sitemap.url || "主页面未响应")
+      : (sitemap.exists
+        ? `${sitemap.url || ""} · 包含当前页：${sitemap.contains_target_url ? "是" : "否"}`
+        : (sitemap.url || "默认探测 /sitemap.xml"));
+
+    const httpValue = isTimeout
+      ? "连接超时（未响应）"
+      : `HTTP ${crawl.http_status ?? audit.http_status ?? "—"}`;
+    const httpSub = isTimeout
+      ? (crawl.fetch_error_message || "目标页面在限定时间内无响应")
+      : `${crawl.content_type || "未知类型"} · ${fmtNum(crawl.html_bytes || 0)} bytes`;
 
     const cards = [
       {
         label: "HTTP 状态与类型",
-        value: `HTTP ${crawl.http_status ?? audit.http_status ?? "—"}`,
-        sub: `${crawl.content_type || "未知类型"} · ${fmtNum(crawl.html_bytes || 0)} bytes`,
+        value: httpValue,
+        sub: httpSub,
       },
       {
         label: "重定向链与规范地址",

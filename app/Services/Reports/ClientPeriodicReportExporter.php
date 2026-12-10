@@ -813,7 +813,10 @@ final class ClientPeriodicReportExporter
                 $out[] = '<ul>';
                 foreach (array_slice($audits['items'], 0, 10) as $a) {
                     $urlNode = $this->renderSafeLink($a['final_url'] ?: ($a['requested_url'] ?? null));
-                    $out[] = '<li>快照 #'.$this->esc($a['id'] ?? '').' · '.$urlNode.' · 结论 <strong>'.$this->esc($this->formatSiteAuditVerdictLabel($a['verdict'] ?? null)).'</strong>（HTTP '.$this->esc($a['http_status'] ?? '—').' · 搜索爬虫 '.$this->esc($this->formatBotStatusLabel($a['search_bots_status'] ?? null)).'）</li>';
+                    $httpText = isset($a['http_status']) && $a['http_status'] !== ''
+                        ? 'HTTP '.$this->esc($a['http_status'])
+                        : '连接超时未响应';
+                    $out[] = '<li>快照 #'.$this->esc($a['id'] ?? '').' · '.$urlNode.' · 结论 <strong>'.$this->esc($this->formatSiteAuditVerdictLabel($a['verdict'] ?? null)).'</strong>（'.$httpText.' · 搜索爬虫 '.$this->esc($this->formatBotStatusLabel($a['search_bots_status'] ?? null)).'）</li>';
                 }
                 $out[] = '</ul>';
             }
@@ -946,6 +949,7 @@ final class ClientPeriodicReportExporter
             'partially_restricted' => '部分受限',
             'partial' => '部分允许',
             'not_found' => '未配置',
+            'unreachable' => '超时未核验',
             'unknown', '' => '未知',
             default => (string) $status,
         };
