@@ -41,7 +41,10 @@ class VisibilityRunClaimController extends Controller
             if ($unexpected !== []) {
                 throw ValidationException::withMessages(['payload' => '请求包含未授权的参数字段。']);
             }
-            $maxCohortQuestions = max(1, min(20, (int) config('geo.visibility.max_cohort_questions', 20)));
+            $maxCohortQuestions = max(1, min(
+                \App\Models\AiVisibilityQuestionSet::MAX_QUESTIONS,
+                (int) config('geo.visibility.max_cohort_questions', \App\Models\AiVisibilityQuestionSet::MAX_QUESTIONS),
+            ));
             $maxSamples = max(1, min(5, (int) config('geo.visibility.max_sample_count', 3)));
             $engineMultiplier = is_array($rawPayload['connection_ids'] ?? null)
                 ? max(1, min($maxEngines, count(array_unique(array_map('strval', $rawPayload['connection_ids'])))))

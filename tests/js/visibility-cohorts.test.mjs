@@ -62,7 +62,8 @@ const elementIds = [
   'cohortsSummaryPanel', 'summaryProjectId', 'refreshCohortsBtn', 'cohortsSummaryHost',
   'cohortRunPanel', 'cohortRunForm', 'cohortProjectId', 'cohortSetSelect', 'cohortVersionSelect',
   'cohortSampleCount', 'cohortBudgetPreview', 'cohortBudgetConfirmed', 'cohortBudgetConfirmLabel', 'cohortSubmitBtn',
-  'questionSetPanel', 'editorSetSelect', 'newQuestionSetBtn', 'importSuggestionsToSetBtn', 'addQuestionSetItemBtn',
+  'questionSetPanel', 'editorSetSelect', 'newQuestionSetBtn', 'importSuggestionsToSetBtn',
+  'importQuestionSetFileBtn', 'questionSetImportFile', 'downloadQuestionSetTemplateBtn', 'exportQuestionSetCsvBtn', 'addQuestionSetItemBtn',
   'editorVersionInfo', 'questionSetMsg', 'questionSetForm', 'questionSetName', 'questionSetLocale',
   'questionSetItemsHost', 'questionSetCountHelp', 'questionSetConfirmed', 'saveQuestionSetBtn',
 ];
@@ -177,6 +178,26 @@ function fakeFetch(path, options = {}) {
     return Promise.resolve(found ? response({ data: found }) : response({ message: 'Not Found' }, 404));
   }
 
+  if (method === 'POST' && path === '/api/v1/visibility/question-sets/import-preview') {
+    return Promise.resolve(response({
+      data: {
+        items: [
+          { question: '表格导入非品牌问题一', brand_type: 'unbranded', intent_tier: 'research', priority: 'P0', source_cluster: '选型' },
+          { question: '表格导入品牌对比问题二', brand_type: 'branded', intent_tier: 'comparison', priority: 'P1', source_cluster: '对比' },
+        ],
+        warnings: ['第 4 行与前文重复，已自动去重。'],
+        skipped_count: 1,
+        total_rows: 3,
+        max_questions: 100,
+      },
+    }));
+  }
+  if (method === 'GET' && path === '/api/v1/visibility/question-sets/template') {
+    return Promise.resolve(response('序号,问题'));
+  }
+  if (method === 'GET' && /\/api\/v1\/visibility\/question-sets\/\d+\/export/.test(path)) {
+    return Promise.resolve(response('序号,问题'));
+  }
   if ((method === 'POST' || method === 'PATCH') && path.startsWith('/api/v1/visibility/question-sets')) {
     const parsed = JSON.parse(options.body || '{}');
     const buildSaved = () => {
@@ -375,6 +396,10 @@ const browser = {
     createObjectURL: () => 'blob:geo07-export',
     revokeObjectURL: () => {},
   }),
+  FormData: class FakeFormData {
+    constructor() { this.entries = []; }
+    append(k, v) { this.entries.push([k, v]); }
+  },
   sessionStorage,
   localStorage: { getItem() { return null; }, setItem() {} },
   fetch: fakeFetch,
@@ -626,6 +651,23 @@ await flush();
 check('分母导出按钮调用受鉴权批次导出接口并触发文件下载',
   requests.some((r) => r.path === '/api/v1/visibility/batches/batch-p22-r2/export/csv')
   && downloads.some((d) => d.download === 'yanji-geo-ai-visibility-cohort-batch-p22-r2.csv'));
+
+// 5b. 固定问集 CSV/XLSX 导入预览、模板下载与当前问集导出。
+nodes.get('#downloadQuestionSetTemplateBtn').trigger('click');
+await flush();
+check('点击下载导入模板调用受鉴权模板接口并触发下载',
+  requests.some((r) => r.path === '/api/v1/visibility/question-sets/template')
+  && downloads.some((d) => d.download === 'yanji-geo-question-set-template.csv'));
+
+nodes.get('#questionSetConfirmed').checked = true;
+nodes.get('#questionSetImportFile').files = [{ name: '100-questions.xlsx' }];
+nodes.get('#questionSetImportFile').trigger('change');
+await flush();
+check('表格导入预览仅填充草稿题目并取消人工确认勾选，不自动落库或跑监测',
+  requests.some((r) => r.method === 'POST' && r.path === '/api/v1/visibility/question-sets/import-preview')
+  && nodes.get('#questionSetItemsHost').innerHTML.includes('表格导入非品牌问题一')
+  && nodes.get('#questionSetConfirmed').checked === false
+  && nodes.get('#questionSetMsg').textContent.includes('已从表格导入 2 条候选问题到草稿'));
 
 // 6. 内存反向对照：移除迟到响应守卫时，旧项目响应确实会污染当前项目概览（证明上述断言非空转）。
 const unguardedSource = instrumented.replace(

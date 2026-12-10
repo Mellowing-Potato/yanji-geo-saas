@@ -216,7 +216,7 @@ class AiVisibilityQuestionSetCohortTest extends TestCase
         $this->assertNotEmpty($suggestions->json('data.0.suggested_intent_tier'));
         $this->assertDatabaseCount('ai_visibility_question_sets', 0);
 
-        // 2. 未经人工确认保存、超过 20 题、重复题目均拒绝。
+        // 2. 未经人工确认保存、超过 100 题、重复题目均拒绝。
         $baseItems = [
             [
                 'item_key' => 'core_research_brand',
@@ -249,7 +249,7 @@ class AiVisibilityQuestionSetCohortTest extends TestCase
         ])->assertStatus(422)->assertJsonValidationErrors(['confirmed']);
 
         $tooMany = [];
-        for ($i = 1; $i <= 21; $i++) {
+        for ($i = 1; $i <= 101; $i++) {
             $tooMany[] = [
                 'question' => '核心监测问题 #'.$i,
                 'is_branded' => false,
@@ -943,6 +943,79 @@ class AiVisibilityQuestionSetCohortTest extends TestCase
         ])->assertOk();
 
         return (string) $response->json('batch_id');
+    }
+
+    public function test_supports_100_question_set_csv_xlsx_import_preview_template_and_formula_safe_export(): void
+    {
+        $this->actingAsUser($this->userA);
+
+        // 1. 下载模板（UTF-8 BOM + 私有头）
+        $tpl = $this->forTenant($this->tenantA)
+            ->get('/api/v1/visibility/question-sets/template')
+            ->assertOk();
+        $tplContent = $tpl->getContent();
+        $this->assertStringStartsWith("\xEF\xBB\xBF", $tplContent);
+        $this->assertStringContainsString('序号,问题,是否含品牌词,意图分层,优先级,主题分组', $tplContent);
+
+        // 2. CSV 文本导入预览（中英文列兼容、去重、不落库）
+        $csvText = "\xEF\xBB\xBF问题,是否含品牌词,意图分层,优先级,主题分组\n"
+            ."工商业储能怎么选型？,非品牌词,研究认知,P0,品类认知\n"
+            ."工商业储能怎么选型？,非品牌词,研究认知,P0,重复行\n"
+            ."=SUM(A1) 品牌参考报价多少？,含品牌词,购买决策,P1,品牌转化\n";
+
+        $preview = $this->forTenant($this->tenantA)
+            ->postJson('/api/v1/visibility/question-sets/import-preview', [
+                'csv_text' => $csvText,
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.max_questions', 100)
+            ->assertJsonPath('data.skipped_count', 1);
+
+        $items = $preview->json('data.items');
+        $this->assertCount(2, $items);
+        $this->assertSame('unbranded', $items[0]['brand_type']);
+        $this->assertSame('research', $items[0]['intent_tier']);
+        $this->assertSame('branded', $items[1]['brand_type']);
+        $this->assertSame('purchase', $items[1]['intent_tier']);
+        $this->assertSame(0, AiVisibilityQuestionSet::query()->count(), '导入预览不得直接写入问集表');
+
+        // 3. 100 题问集允许人工确认后保存，并支持 CSV 导出（含公式前缀转义）
+        $hundred = [];
+        for ($i = 1; $i <= 100; $i++) {
+            $hundred[] = [
+                'question' => $i === 1 ? '=1+1 核心监测问题 #1' : '核心监测问题 #'.$i,
+                'brand_type' => $i % 5 === 0 ? 'branded' : 'unbranded',
+                'intent_tier' => ['research', 'comparison', 'purchase'][$i % 3],
+                'priority' => $i <= 20 ? 'P0' : 'P1',
+            ];
+        }
+
+        $created = $this->forTenant($this->tenantA)->postJson('/api/v1/visibility/question-sets', [
+            'project_id' => $this->projectA->id,
+            'name' => '100 问全量基准问集',
+            'confirmed' => true,
+            'items' => $hundred,
+        ])->assertCreated()
+            ->assertJsonPath('data.current_version.question_count', 100);
+
+        $setId = (int) $created->json('data.id');
+        $exported = $this->forTenant($this->tenantA)
+            ->get('/api/v1/visibility/question-sets/'.$setId.'/export?project_id='.$this->projectA->id)
+            ->assertOk();
+        $csvOut = $exported->getContent();
+        $this->assertStringStartsWith("\xEF\xBB\xBF", $csvOut);
+        $this->assertStringContainsString("'=1+1 核心监测问题 #1", $csvOut);
+        $this->assertStringContainsString('核心监测问题 #100', $csvOut);
+
+        // 4. 跨项目/跨租户导出必须 404
+        $this->forTenant($this->tenantA)
+            ->get('/api/v1/visibility/question-sets/'.$setId.'/export?project_id='.$this->projectA2->id)
+            ->assertNotFound();
+
+        $this->actingAsUser($this->userB);
+        $this->forTenant($this->tenantB)
+            ->get('/api/v1/visibility/question-sets/'.$setId.'/export')
+            ->assertNotFound();
     }
 
     /**

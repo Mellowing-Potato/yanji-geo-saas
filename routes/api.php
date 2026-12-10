@@ -503,9 +503,16 @@ Route::prefix('v1')
 
         Route::get('visibility/question-sets', [AiVisibilityQuestionSetController::class, 'index'])
             ->middleware('can:project:view', 'scope:projects:read');
+        Route::get('visibility/question-sets/template', [AiVisibilityQuestionSetController::class, 'template'])
+            ->middleware('can:project:view', 'scope:projects:read');
+        Route::post('visibility/question-sets/import-preview', [AiVisibilityQuestionSetController::class, 'importPreview'])
+            ->middleware('can:project:create', 'scope:projects:write', 'throttle:20,1');
         Route::post('visibility/question-sets', [AiVisibilityQuestionSetController::class, 'store'])
             ->middleware('can:project:create', 'scope:projects:write');
         Route::get('visibility/question-sets/{questionSetId}', [AiVisibilityQuestionSetController::class, 'show'])
+            ->whereNumber('questionSetId')
+            ->middleware('can:project:view', 'scope:projects:read');
+        Route::get('visibility/question-sets/{questionSetId}/export', [AiVisibilityQuestionSetController::class, 'export'])
             ->whereNumber('questionSetId')
             ->middleware('can:project:view', 'scope:projects:read');
         Route::match(['put', 'patch'], 'visibility/question-sets/{questionSetId}', [AiVisibilityQuestionSetController::class, 'update'])

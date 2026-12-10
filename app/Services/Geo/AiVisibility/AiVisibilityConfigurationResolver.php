@@ -302,7 +302,10 @@ final class AiVisibilityConfigurationResolver
 
     public function maxCohortQuestions(): int
     {
-        return max(1, min(20, (int) config('geo.visibility.max_cohort_questions', 20)));
+        return max(1, min(
+            \App\Models\AiVisibilityQuestionSet::MAX_QUESTIONS,
+            (int) config('geo.visibility.max_cohort_questions', \App\Models\AiVisibilityQuestionSet::MAX_QUESTIONS),
+        ));
     }
 
     public function maxSampleCount(): int
