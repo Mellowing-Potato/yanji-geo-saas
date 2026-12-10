@@ -910,7 +910,9 @@
         '<h3>' + esc(eng.engine_label || eng.provider_name) + '</h3>' +
         '<div class="muted">供应商：' + esc(eng.provider_name || eng.provider) + ' · 模型：<strong>' + esc(eng.model) + '</strong></div>' +
         '<div class="muted">协议：<span class="gv-mono">' + esc(eng.protocol_version) + '</span> · 语言：' + esc(eng.locale || 'zh-CN') + '</div>' +
-        '<div class="muted">独立切片：<span class="gv-mono">' + esc(eng.config_version || '—') + '</span></div>' +
+        (eng.config_version
+          ? ('<div class="muted">独立切片：<span class="gv-mono">' + esc(eng.config_version) + '</span></div>')
+          : '<div class="muted">采样模式：自由提问（单引擎独立对比）</div>') +
         '<div class="gv-meta-line">合格完成 <strong>' + fmtInt(eng.qualified_completed_count || 0) + '</strong> / 计划 ' + fmtInt(eng.planned_count || 0) +
           ' · 待核对 ' + fmtInt(eng.unknown_count || 0) +
           ' · 未搜索 ' + fmtInt(eng.no_search_count || 0) +

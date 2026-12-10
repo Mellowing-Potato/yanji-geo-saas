@@ -311,6 +311,21 @@ function createHarness({ mutatedEnginesSource = null } = {}) {
             no_search_count: 0,
             failed_count: 0,
           },
+          {
+            engine_key: 'legacy:visibility',
+            engine_label: '火山方舟（豆包）',
+            provider: 'volces',
+            provider_name: '火山方舟（豆包）',
+            model: 'doubao-seed-2-0-lite',
+            protocol_version: 'ark_responses_v1',
+            locale: 'zh-CN',
+            config_version: null,
+            planned_count: 1,
+            qualified_completed_count: 1,
+            unknown_count: 0,
+            no_search_count: 0,
+            failed_count: 0,
+          },
         ],
         questions: [{
           question_key: 'q1',
@@ -777,6 +792,10 @@ check('上游仅返回检索参考且 citation_status=unverifiable 时优先展�
   cmpHtml.includes('检索参考 24 条')
   && cmpHtml.includes('正文内联引注未提供（上游仅返回检索参考，不臆造正文引用）')
   && !cmpHtml.includes('正文引用 0 条'));
+check('固定问集引擎保留独立切片标识，自由提问引擎（config_version=null）显示明确采样模式而非「独立切片：—」',
+  cmpHtml.includes('独立切片：<span class="gv-mono">cfg_openai_v1</span>')
+  && cmpHtml.includes('采样模式：自由提问（单引擎独立对比）')
+  && !cmpHtml.includes('独立切片：<span class="gv-mono">—</span>'));
 
 // ── 5. 切项目、切账号与编辑连接表单时的迟到响应守卫 ──
 h.setHoldComparison(11);
