@@ -637,23 +637,41 @@
       '<div class="kpi"><div class="k-num">' + esc(citationKpiValue) + '</div><div class="k-label">' + esc(citationKpiLabel) + '</div></div>' +
     '</div>';
 
-    var bannerHtml = '<div class="gv-sov-banner">' +
-      '<div><strong>同口径标识：</strong>' + esc(slice.question_set_name) +
-      (slice.version_number != null ? (' · 问集 v' + esc(slice.version_number)) : '') +
-      ' · 模型 <strong>' + esc(slice.model || '—') + '</strong>' +
-      ' · 配置版本 <strong>' + esc(slice.config_version || '单批次') + '</strong>' +
-      ' · 实体版本 <strong>' + esc(slice.entity_config_version || '') + '</strong></div>' +
-      '<div><strong>分母保护拆解（当前 ' + esc(stratumLabel) + '）：</strong>合格联网回答 ' + fmtInt(qualified) +
-      ' 条 · 失败 ' + fmtInt(denom.failed_count || 0) +
-      ' 条 · 未知/待核对 ' + fmtInt(denom.unknown_count || 0) +
-      ' 条 · 未执行搜索 ' + fmtInt(denom.no_search_count || 0) +
-      ' 条 · 空回答 ' + fmtInt(denom.empty_answer_count || 0) +
-      ' 条（以上异常样本全部单列，绝不混入提及率与 SOV 分母）。</div>' +
-      '<div><strong>反误导声明：</strong>SOV 为当前样本回答声量占比，非真实市场份额；正文引用不可判定样本共 ' + fmtInt(unverifiable) +
-      ' 条（其中孤立 [n] 编号 ' + fmtInt(unvBreak.orphan_markers_count || 0) +
-      ' 条、仅返回检索列表无内联锚点 ' + fmtInt(unvBreak.sources_without_inline_anchors_count || 0) +
-      ' 条），均不臆造编号映射。</div>' +
-    '</div>';
+    var excludedTotal = Number(denom.failed_count || 0)
+      + Number(denom.unknown_count || 0)
+      + Number(denom.no_search_count || 0)
+      + Number(denom.empty_answer_count || 0);
+    var excludedBadge = excludedTotal > 0
+      ? (' · 已隔离异常样本 ' + fmtInt(excludedTotal) + ' 条')
+      : '';
+    var bannerHtml = '<details class="gv-sov-banner gv-audit-details">' +
+      '<summary class="gv-audit-summary">' +
+        '<span><strong>统计口径：</strong>' + esc(slice.question_set_name) +
+        (slice.version_number != null ? (' v' + esc(slice.version_number)) : '') +
+        ' · ' + esc(slice.model || '—') +
+        ' · 合格分母 ' + fmtInt(qualified) + '/' + fmtInt(planned) +
+        excludedBadge +
+        '（样本声量非市场份额）</span>' +
+        '<span class="gv-audit-toggle">展开审计明细</span>' +
+      '</summary>' +
+      '<div class="gv-audit-body">' +
+        '<div><strong>同口径标识：</strong>' + esc(slice.question_set_name) +
+        (slice.version_number != null ? (' · 问集 v' + esc(slice.version_number)) : '') +
+        ' · 模型 <strong>' + esc(slice.model || '—') + '</strong>' +
+        ' · 配置版本 <strong>' + esc(slice.config_version || '单批次') + '</strong>' +
+        ' · 实体版本 <strong>' + esc(slice.entity_config_version || '') + '</strong></div>' +
+        '<div><strong>分母保护拆解（当前 ' + esc(stratumLabel) + '）：</strong>合格联网回答 ' + fmtInt(qualified) +
+        ' 条 · 失败 ' + fmtInt(denom.failed_count || 0) +
+        ' 条 · 未知/待核对 ' + fmtInt(denom.unknown_count || 0) +
+        ' 条 · 未执行搜索 ' + fmtInt(denom.no_search_count || 0) +
+        ' 条 · 空回答 ' + fmtInt(denom.empty_answer_count || 0) +
+        ' 条（以上异常样本全部单列，绝不混入提及率与 SOV 分母）。</div>' +
+        '<div><strong>反误导声明：</strong>SOV 为当前样本回答声量占比，非真实市场份额；正文引用不可判定样本共 ' + fmtInt(unverifiable) +
+        ' 条（其中孤立 [n] 编号 ' + fmtInt(unvBreak.orphan_markers_count || 0) +
+        ' 条、仅返回检索列表无内联锚点 ' + fmtInt(unvBreak.sources_without_inline_anchors_count || 0) +
+        ' 条），均不臆造编号映射。</div>' +
+      '</div>' +
+    '</details>';
 
     var entityRowsHtml = entities.map(function (ent, idx) {
       var typeBadge = ent.entity_type === 'brand'

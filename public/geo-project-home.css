@@ -192,6 +192,10 @@
 .pr-note-text { margin: 0; font-size: var(--md-fs-compact); color: var(--md-text-secondary); white-space: pre-wrap; overflow-wrap: anywhere; }
 .pr-delta-up { color: var(--md-success-ink); font-weight: var(--md-weight-semibold); }
 .pr-delta-down { color: var(--md-danger-ink); font-weight: var(--md-weight-semibold); }
+.pr-audit-summary, .fc-audit-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--md-space-2); cursor: pointer; list-style: none; }
+.pr-audit-summary::-webkit-details-marker, .fc-audit-summary::-webkit-details-marker { display: none; }
+.pr-audit-toggle, .fc-audit-toggle { color: var(--md-primary); font-weight: var(--md-weight-medium); white-space: nowrap; }
+.pr-audit-body, .fc-audit-body { display: grid; gap: var(--md-space-1); margin-top: var(--md-space-2); padding-top: var(--md-space-2); border-top: 1px solid var(--md-border-subtle); }
 
 /* GEO-05: Brand fact cards & deterministic hallucination audit inside project home. */
 .fc-head-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--md-space-2); }

@@ -799,6 +799,12 @@ check('上游未返回正文锚点时证据与总览不泄露英文 unverifiable
   !noAnchorHtml.includes('unverifiable')
   && !evidenceHtml.includes('（unverifiable）')
   && noAnchorHtml.includes('官方域名检索参考命中率（正文引用：无可判定样本）'));
+check('SOV 工程审计口径收纳进可折叠 details 摘要并保留完整配置/实体版本与异常样本提示',
+  unbrandedHtml.includes('<details class="gv-sov-banner gv-audit-details">')
+  && unbrandedHtml.includes('已隔离异常样本 4 条')
+  && !brandedHtml.includes('已隔离异常样本')
+  && unbrandedHtml.includes('展开审计明细')
+  && unbrandedHtml.includes('cfg_model_a'));
 
 // 切换到单批查看模式发起带 batch_id 的查询。
 nodes.get('#sovScopeSelect').value = 'batch:batch-p11-single';

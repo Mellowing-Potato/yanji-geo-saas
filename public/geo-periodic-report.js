@@ -520,17 +520,30 @@
       const hasData = monitoring.status === "ready";
       const statusLabel = monitoring.status_label || "监测缺数 / 无样本";
       const cohortBadge = cohort.question_set_version_id
-        ? `问集 #${cohort.question_set_version_id} · ${cohort.config_version || ""}`
+        ? `问集 #${cohort.question_set_version_id}${cohort.model ? ` · ${cohort.model}` : ""}`
         : "未绑定固定问集切片";
       summaryBar.innerHTML = `<span class="md-badge md-badge--${hasData ? "success" : "warning"}">${esc(statusLabel)}</span>
         <strong>快照 #${esc(selectedReport.id)} · ${esc(selectedReport.title || "客户周期战报")}</strong>
         <span class="md-badge md-badge--neutral">${esc(`${selectedReport.period_start || ""} 至 ${selectedReport.period_end || ""}`)}</span>
-        <span class="md-code">${esc(cohortBadge)}</span>
+        <span class="md-badge md-badge--neutral">${esc(cohortBadge)}</span>
         <span class="pr-history-time">冻结于 ${esc(fmtDate(selectedReport.generated_at))}</span>`;
     }
 
     if (disclaimersEl) {
-      disclaimersEl.innerHTML = `<strong>统计口径声明：</strong>${esc(disclaimers.sov_scope || "样本回答声量（SOV）非市场份额。")} ${esc(disclaimers.api_sampling_boundary || "供应商联网 API 采样不等同消费端排名。")} ${esc(disclaimers.no_fabricated_effect || "")}`;
+      const auditMeta = [
+        cohort.config_version ? `配置版本 ${cohort.config_version}` : "",
+        cohort.entity_config_version ? `实体版本 ${cohort.entity_config_version}` : "",
+      ].filter(Boolean).join(" · ");
+      disclaimersEl.innerHTML = `<details class="pr-audit-details">
+        <summary class="pr-audit-summary">
+          <span><strong>统计口径：</strong>样本声量（SOV）非市场份额 · API 采样不等同消费端排名 · 缺数诚实标注</span>
+          <span class="pr-audit-toggle">展开审计声明</span>
+        </summary>
+        <div class="pr-audit-body">
+          ${auditMeta ? `<div><strong>同口径版本：</strong><span class="md-code">${esc(auditMeta)}</span></div>` : ""}
+          <div><strong>统计口径声明：</strong>${esc(disclaimers.sov_scope || "样本回答声量（SOV）非市场份额。")} ${esc(disclaimers.api_sampling_boundary || "供应商联网 API 采样不等同消费端排名。")} ${esc(disclaimers.no_fabricated_effect || "")}</div>
+        </div>
+      </details>`;
     }
 
     if (kpiGrid) {

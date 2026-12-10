@@ -460,11 +460,20 @@
     const disclaimersNode = byId("factAuditDisclaimers");
     const disclaimers = selectedAuditRun.summary_payload?.disclaimers || {};
     if (disclaimersNode) {
-      disclaimersNode.textContent = [
+      const fullDisclaimer = [
         disclaimers.deterministic_boundary,
         disclaimers.no_false_error,
         disclaimers.remediation_boundary,
       ].filter(Boolean).join(" ");
+      disclaimersNode.innerHTML = fullDisclaimer
+        ? `<details class="fc-audit-details">
+            <summary class="fc-audit-summary">
+              <span><strong>核查说明：</strong>确定性规则比对（0 次额外模型调用 · 疑似错误须人工终审 · 未提及绝不判错）</span>
+              <span class="fc-audit-toggle">展开边界声明</span>
+            </summary>
+            <div class="fc-audit-body">${esc(fullDisclaimer)}</div>
+          </details>`
+        : "";
     }
 
     const metricsGrid = byId("factAuditMetricsGrid");
