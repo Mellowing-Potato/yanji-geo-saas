@@ -8,6 +8,7 @@ use App\Models\ArticleImage;
 use App\Models\ArticleReview;
 use App\Models\ArticleVersion;
 use App\Models\Author;
+use App\Models\ImageLibrary;
 use App\Models\Project;
 use App\Services\Content\ArticleMarkdownRenderer;
 use App\Services\Content\ArticleWordExporter;
@@ -21,6 +22,7 @@ use App\Support\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -486,13 +488,75 @@ class ArticleController extends Controller
         $title = OperationalTextRedactor::redact($article->title ?? '', truncate: false) ?? '';
         $body = OperationalTextRedactor::redact($article->body_markdown ?? '', truncate: false) ?? '';
         $summary = OperationalTextRedactor::redact($article->summary ?? '', truncate: false) ?? '';
+        $embeddedImages = $this->resolveExportableLocalImages($article);
 
         $filename = ExportFilename::prefixed('article-'.$article->id, 'docx');
 
-        return response($this->wordExporter->toDocx($title, $body, $summary), 200, [
+        return response($this->wordExporter->toDocx($title, $body, $summary, $embeddedImages), 200, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
             'Content-Disposition' => 'attachment; filename="'.$filename.'"',
         ]);
+    }
+
+    /**
+     * 仅解析挂接在当前文章下且归属本租户本地私有目录的生成配图，绝不读取外部 URL 或跨租户路径。
+     *
+     * @return list<array{path: string, caption: ?string}>
+     */
+    private function resolveExportableLocalImages(Article $article): array
+    {
+        $tenantId = (int) $article->tenant_id;
+        if ($tenantId <= 0) {
+            return [];
+        }
+
+        $tenantRoot = realpath(Storage::disk('local')->path('generated-images/tenant-'.$tenantId));
+        if ($tenantRoot === false || ! is_dir($tenantRoot)) {
+            return [];
+        }
+        $tenantRootPrefix = rtrim($tenantRoot, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR;
+        $storagePrefix = 'local:generated-images/tenant-'.$tenantId.'/';
+
+        $links = $article->articleImages()
+            ->with(['image:id,tenant_id,url,title,alt,storage'])
+            ->orderBy('position')
+            ->orderBy('id')
+            ->get();
+
+        $out = [];
+        $seen = [];
+        foreach ($links as $link) {
+            $img = $link->image;
+            if (! $img instanceof ImageLibrary || (int) $img->tenant_id !== $tenantId) {
+                continue;
+            }
+            $storage = (string) ($img->storage ?? '');
+            if (! str_starts_with($storage, $storagePrefix)) {
+                continue;
+            }
+            $relative = substr($storage, strlen('local:'));
+            if ($relative === '' || str_contains($relative, '..') || str_contains($relative, '\\')) {
+                continue;
+            }
+            $real = realpath(Storage::disk('local')->path($relative));
+            if ($real === false || ! str_starts_with($real, $tenantRootPrefix) || ! is_file($real)) {
+                continue;
+            }
+            if (isset($seen[$real])) {
+                continue;
+            }
+            $seen[$real] = true;
+            $caption = OperationalTextRedactor::redact(
+                trim((string) ($img->title ?: $img->alt ?: '')),
+                truncate: false,
+            );
+            $out[] = [
+                'path' => $real,
+                'caption' => $caption !== '' ? $caption : null,
+            ];
+        }
+
+        return $out;
     }
 
     /**
