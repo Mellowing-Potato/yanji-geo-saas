@@ -67,7 +67,8 @@
                             <form class="form-grid" id="kbUploadForm">
                                 <label class="span-2">
                                     上传文档
-                                    <input name="document" type="file" accept=".pdf,.txt,.md,.docx,.csv">
+                                    <input name="document" type="file" accept=".pdf,.txt,.md,.docx,.pptx,.xlsx,.csv">
+                                    <span class="hint">支持 PDF、PPTX、XLSX、DOCX、CSV、Markdown、TXT（单个文件不超过 10 MB）。</span>
                                 </label>
                                 <label class="span-2" id="kbUploadProjectField" hidden>
                                     归属项目（解析费用记到该项目）
