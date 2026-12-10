@@ -218,6 +218,10 @@ Route::prefix('v1')
         Route::post('projects/{projectId}/periodic-reports', [ProjectPeriodicReportController::class, 'store'])
             ->whereNumber('projectId')
             ->middleware('can:project:create', 'scope:projects:write');
+        Route::post('projects/{projectId}/periodic-reports/batches/{batchId}/archive', [ProjectPeriodicReportController::class, 'archiveBatch'])
+            ->whereNumber('projectId')
+            ->where('batchId', '[A-Za-z0-9_-]+')
+            ->middleware('can:project:create', 'scope:projects:write');
         Route::get('projects/{projectId}/periodic-reports/{reportId}', [ProjectPeriodicReportController::class, 'show'])
             ->whereNumber('projectId')
             ->whereNumber('reportId')

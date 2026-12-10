@@ -19,7 +19,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from render_formats import OutputFormats, weasy_pdf
+from render_formats import OutputFormats, optional_unavailable_from_status, weasy_pdf
 from typing import Any
 from xml.sax.saxutils import escape as xe
 
@@ -435,12 +435,14 @@ def docx_profile(path: Path) -> dict[str, Any]:
     }
 
 
-def quality(data: dict[str, Any], paths: dict[str, Path]) -> dict[str, Any]:
+def quality(data: dict[str, Any], paths: dict[str, Path], formats: OutputFormats | None = None) -> dict[str, Any]:
     evidence_ids = {item.get("id") for item in data["evidence"]}
     entity_ids = {item.get("id") for item in data["entities"]}
     entity_types = {item.get("type") for item in data["entities"]}
     issues: list[str] = []
     warnings: list[str] = []
+    optional_unavailable = optional_unavailable_from_status(formats)
+    pdf_unavailable = "pdf" in optional_unavailable
     missing_types = sorted(CORE_TYPES - entity_types)
     if missing_types:
         warnings.append("缺少核心实体类型：" + "、".join(missing_types))
@@ -475,9 +477,11 @@ def quality(data: dict[str, Any], paths: dict[str, Path]) -> dict[str, Any]:
             if evidence_id not in evidence_ids:
                 issues.append(f"三元组引用不存在证据：{evidence_id}")
     for label, path in paths.items():
+        if label == "pdf" and pdf_unavailable:
+            continue
         if not path.exists() or path.stat().st_size == 0:
             issues.append(f"{label} 文件缺失或为空")
-    docx = docx_profile(paths["docx"])
+    docx = docx_profile(paths["docx"]) if paths["docx"].exists() else {"table_count": 0, "auto_table_count": 0, "max_grid_width": 0}
     expected_tables = 7 + (1 if data.get("platform_test_scenarios") else 0) + sum(1 for key, _, _ in ENRICHED_SECTIONS if data.get(key))
     if docx["table_count"] < expected_tables:
         issues.append(f"DOCX 表格不足：{docx['table_count']}<{expected_tables}")
@@ -485,14 +489,17 @@ def quality(data: dict[str, Any], paths: dict[str, Path]) -> dict[str, Any]:
         issues.append(f"DOCX 仍存在自动表宽：{docx['auto_table_count']}")
     if docx["max_grid_width"] > WORD_CONTENT_WIDTH:
         issues.append(f"DOCX 表格宽度超过正文宽度：{docx['max_grid_width']}>{WORD_CONTENT_WIDTH}")
-    pdf = {"pages": 0, "text_chars": 0}
-    if paths["pdf"].exists():
-        try:
-            pdf = pdf_profile(paths["pdf"])
-        except ImportError:
-            issues.append("PDF 检查缺少 pypdf")
-    if pdf["pages"] <= 0 or pdf["text_chars"] <= 100:
-        issues.append("PDF 页数或文本不足")
+    if pdf_unavailable:
+        pdf = {"pages": 0, "text_chars": 0, "status": "unavailable"}
+    else:
+        pdf = {"pages": 0, "text_chars": 0}
+        if paths["pdf"].exists():
+            try:
+                pdf = pdf_profile(paths["pdf"])
+            except ImportError:
+                issues.append("PDF 检查缺少 pypdf")
+        if pdf["pages"] <= 0 or pdf["text_chars"] <= 100:
+            issues.append("PDF 页数或文本不足")
     html_text = paths["html"].read_text(encoding="utf-8") if paths["html"].exists() else ""
     html_sticky_nav_present = "report-nav" in html_text and "position:sticky" in html_text.replace(" ", "")
     html_overflow_protection_present = "overflow-wrap:anywhere" in html_text and "word-break:break-word" in html_text.replace(" ", "")
@@ -509,6 +516,7 @@ def quality(data: dict[str, Any], paths: dict[str, Path]) -> dict[str, Any]:
         "skill_id": "yao-geo-brand-graph",
         "generated_at": dt.datetime.now().isoformat(timespec="seconds"),
         "status": "pass" if not issues else "fail",
+        "optional_unavailable": optional_unavailable,
         "issues": issues,
         "warnings": warnings,
         "checks": {
@@ -553,7 +561,7 @@ def main() -> None:
     formats = OutputFormats(output_dir)
     formats.write("docx", paths["docx"], lambda: render_docx(data, paths["docx"]))
     formats.write("pdf", paths["pdf"], lambda: weasy_pdf(paths["pdf"], filename=str(paths["html"])))
-    result = quality(data, paths)
+    result = quality(data, paths, formats=formats)
     quality_path = output_dir / "quality-report.json"
     quality_path.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps({"ok": result["status"] == "pass", "outputs": {key: str(path) for key, path in paths.items()}, "quality_report": str(quality_path)}, ensure_ascii=False, indent=2))

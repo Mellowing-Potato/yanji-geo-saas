@@ -56,6 +56,8 @@ class ProjectPeriodicReportController extends Controller
             'question_set_id' => 'nullable|integer|min:1',
             'question_set_version_id' => 'nullable|integer|min:1',
             'config_version' => 'nullable|string|max:120',
+            'batch_ids' => 'nullable|array|max:100',
+            'batch_ids.*' => ['required', 'string', 'max:120', 'regex:/^[A-Za-z0-9_-]+$/'],
             'baseline_report_id' => 'nullable|integer|min:1',
             'notes_summary' => 'nullable|string|max:5000',
             'notes_limitations' => 'nullable|string|max:5000',
@@ -73,6 +75,37 @@ class ProjectPeriodicReportController extends Controller
                 'message' => '已冻结客户周期战报快照（0 次额外模型调用）。',
                 'data' => $this->reportService->serializeDetail($report),
             ], 201),
+        );
+    }
+
+    /**
+     * POST /api/v1/projects/{projectId}/periodic-reports/batches/{batchId}/archive
+     */
+    public function archiveBatch(Request $request, int $projectId, string $batchId): JsonResponse
+    {
+        $project = $this->resolveCurrentTenantProject($projectId);
+
+        $validated = $request->validate([
+            'archived' => 'sometimes|boolean',
+            'reason' => 'nullable|string|max:200',
+        ]);
+
+        $archived = array_key_exists('archived', $validated) ? (bool) $validated['archived'] : true;
+        $result = $this->reportService->setBatchArchiveState(
+            project: $project,
+            batchId: $batchId,
+            archived: $archived,
+            reason: $validated['reason'] ?? null,
+            actorUserId: $request->user()?->id,
+        );
+
+        return $this->withPrivateHeaders(
+            response()->json([
+                'message' => $archived
+                    ? '已将该 0 样本测试批标记归档（保留审计留痕，不再计入客户战报分母）。'
+                    : '已恢复该监测批次归档状态。',
+                'data' => $result,
+            ]),
         );
     }
 

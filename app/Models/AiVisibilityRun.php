@@ -72,6 +72,9 @@ class AiVisibilityRun extends Model
         'metadata',
         'started_at',
         'completed_at',
+        'archived_at',
+        'archived_by',
+        'archive_reason',
     ];
 
     protected $hidden = ['model_connection_snapshot'];
@@ -98,6 +101,8 @@ class AiVisibilityRun extends Model
             'model_connection_snapshot' => 'array',
             'started_at' => 'datetime',
             'completed_at' => 'datetime',
+            'archived_at' => 'datetime',
+            'archived_by' => 'integer',
         ];
     }
 
@@ -134,6 +139,11 @@ class AiVisibilityRun extends Model
     public function isTerminal(): bool
     {
         return in_array($this->status, self::TERMINAL_STATUSES, true);
+    }
+
+    public function isArchived(): bool
+    {
+        return $this->archived_at !== null;
     }
 
     /**

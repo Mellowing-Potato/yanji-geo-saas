@@ -480,6 +480,39 @@
       '（<strong>' + (pct !== null ? pct : '无样本') + '</strong>）';
   }
 
+  var INTENT_TIER_LABELS = {
+    research: '研究认知',
+    comparison: '方案对比',
+    purchase: '购买决策'
+  };
+
+  function fmtIntentTier(tier) {
+    var key = String(tier || '').trim().toLowerCase();
+    return INTENT_TIER_LABELS[key] || String(tier || '');
+  }
+
+  function formatExcerptPlainText(raw) {
+    var s = String(raw == null ? '' : raw);
+    if (!s) return '';
+    s = s.replace(/!\[([^\]]*)\]\([^)]+\)/g, '$1');
+    s = s.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
+    s = s.replace(/(?:\|\s*:?-{2,}:?\s*)+\|?/g, ' ');
+    s = s.replace(/\|\s*\|/g, '；');
+    s = s.replace(/^\s*\|+|\|+\s*$/gm, '');
+    s = s.replace(/\s*\|\s*/g, ' · ');
+    s = s.replace(/(?:^|\s)(?:-{3,}|\*{3,}|_{3,})(?=\s|$)/g, ' ');
+    s = s.replace(/(?:^|\s)#{1,6}\s+/g, ' ');
+    s = s.replace(/(?:^|\n)\s*>\s?/g, ' ');
+    s = s.replace(/`([^`]+)`/g, '$1');
+    s = s.replace(/~~([^~]+)~~/g, '$1');
+    s = s.replace(/\*\*|__/g, '');
+    s = s.replace(/(^|\s)\*([^*\s][^*]*?)\*(?=\s|$|[，。！？、：；,.!?;:])/g, '$1$2');
+    s = s.replace(/\s+-\s+(?=\S)/g, ' · ');
+    s = s.replace(/(?:[；·]\s*){2,}/g, '；');
+    s = s.replace(/^[；·\s]+|[·\s]+$/g, '');
+    return s.replace(/\s{2,}/g, ' ').trim();
+  }
+
   function renderEvidenceBox() {
     var ev = state.activeEvidence;
     if (!ev) return '';
@@ -489,7 +522,7 @@
     var qHtml = questions.length
       ? '<div class="gv-tag-list">' + questions.map(function (q) {
           var qText = typeof q === 'string' ? q : (q && q.question || '');
-          var tier = q && q.intent_tier ? (' · ' + q.intent_tier) : '';
+          var tier = q && q.intent_tier ? (' · ' + fmtIntentTier(q.intent_tier)) : '';
           return '<span class="pill neutral">' + esc(qText + tier) + '</span>';
         }).join('') + '</div>'
       : '';
@@ -521,7 +554,7 @@
         ? '<div class="muted">检索摘要：' + esc(r.source_snippet) + '</div>'
         : '';
       var excerptLine = r.answer_excerpt
-        ? '<div class="gv-evidence-quote">原回答片段：' + esc(r.answer_excerpt) + '</div>'
+        ? '<div class="gv-evidence-quote">原回答片段：' + esc(formatExcerptPlainText(r.answer_excerpt)) + '</div>'
         : '';
 
       return '<div class="gv-evidence-item">' +

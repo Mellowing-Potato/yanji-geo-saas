@@ -400,3 +400,70 @@ test('fact card renderer does not duplicate unit when fact_value already include
   assert.doesNotMatch(html, /万起\s+万起/);
   assert.match(html, /200 ms/);
 });
+
+test('fact-check conflict list cleans raw Markdown in answer_excerpt and localizes rule_code with XSS escaping', async () => {
+  const { elements, GEO } = createHarness({
+    selectedProject: null,
+    api: async (path) => {
+      if (path.endsWith('/fact-cards')) {
+        return {
+          project: { id: 11, name: '青岚项目', brand_name: '青岚协作' },
+          summary: { active_ground_truth_count: 1 },
+          knowledge_documents: [{ id: 3, title: '产品白皮书', status: 'ready' }],
+          data: [],
+        };
+      }
+      if (path.endsWith('/fact-audits')) {
+        return { data: [{ id: 901, suspected_conflict_count: 1, needs_verification_count: 0, not_mentioned_count: 0, checked_runs_count: 1, skipped_runs_count: 0 }] };
+      }
+      if (path.endsWith('/fact-audits/901')) {
+        return {
+          data: {
+            id: 901,
+            checked_runs_count: 1,
+            skipped_runs_count: 0,
+            active_facts_count: 1,
+            expired_or_unapproved_facts_count: 0,
+            suspected_conflict_count: 1,
+            needs_verification_count: 0,
+            consistent_count: 0,
+            not_mentioned_count: 0,
+            summary_payload: { disclaimers: {} },
+            conflicts: [{
+              id: 8001,
+              verdict: 'suspected_error',
+              verdict_label: '疑似错误',
+              human_status: 'pending_review',
+              rule_code: 'official_domain_mismatch',
+              fact_version_number: 2,
+              visibility_run_id: 55,
+              visibility_run: { engine_label: '豆包', question: '青岚协作官网是什么？' },
+              expected_fact_snapshot: { subject: '青岚协作', predicate: '官网域名', fact_value: 'qinglan.example.com' },
+              answer_excerpt: '### 官网信息\n**青岚协作**官网为[误报域名](https://wrong.example.com)\n| 项 | 值 |\n| --- | --- |\n| 域名 | wrong.example.com | <script>alert(2)</script>',
+              observed_claim: 'wrong.example.com',
+              remediation_suggestion: '补充官网声明',
+            }],
+          },
+        };
+      }
+      return { data: [] };
+    },
+  });
+
+  GEO.renderProjectHome({ id: 11, name: '青岚项目', brand_name: '青岚协作' });
+  await new Promise((r) => setTimeout(r, 15));
+
+  const docSelectHtml = elements.get('factCardEvidenceDocSelect').innerHTML;
+  assert.match(docSelectHtml, /已就绪/);
+  assert.doesNotMatch(docSelectHtml, /（ready）/);
+
+  const conflictHtml = elements.get('factConflictsList').innerHTML;
+  assert.match(conflictHtml, /规则：官网域名不一致/);
+  assert.doesNotMatch(conflictHtml, /official_domain_mismatch/);
+  assert.match(conflictHtml, /青岚协作/);
+  assert.doesNotMatch(conflictHtml, /###/);
+  assert.doesNotMatch(conflictHtml, /\*\*/);
+  assert.doesNotMatch(conflictHtml, /\| --- \|/);
+  assert.doesNotMatch(conflictHtml, /<script>/i);
+  assert.match(conflictHtml, /&lt;script&gt;/);
+});

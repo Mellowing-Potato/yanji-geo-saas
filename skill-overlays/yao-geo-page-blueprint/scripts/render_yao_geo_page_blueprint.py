@@ -19,7 +19,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from render_formats import OutputFormats, weasy_pdf
+from render_formats import OutputFormats, optional_unavailable_from_status, weasy_pdf
 from typing import Any
 from xml.sax.saxutils import escape as xe
 
@@ -325,8 +325,15 @@ def docx_layout_issues(path: Path) -> list[str]:
     return [issue for issue in issues if issue]
 
 
-def review(paths: dict[str, Path]) -> dict[str, Any]:
-    issues = [f"{key} 文件缺失或过小" for key, path in paths.items() if not path.exists() or path.stat().st_size < 300]
+def review(paths: dict[str, Path], formats: OutputFormats | None = None) -> dict[str, Any]:
+    optional_unavailable = optional_unavailable_from_status(formats)
+    pdf_unavailable = "pdf" in optional_unavailable
+    issues = [
+        f"{key} 文件缺失或过小"
+        for key, path in paths.items()
+        if not (key == "pdf" and pdf_unavailable)
+        and (not path.exists() or path.stat().st_size < 300)
+    ]
     html_text = paths["html"].read_text(encoding="utf-8")
     combined = paths["markdown"].read_text(encoding="utf-8") + html_text
     issues += [f"缺少关键词：{keyword}" for keyword in KEYWORDS if keyword not in combined]
@@ -339,6 +346,7 @@ def review(paths: dict[str, Path]) -> dict[str, Any]:
         "skill_id": "yao-geo-page-blueprint",
         "reviewed_at": dt.datetime.now(dt.timezone.utc).isoformat(),
         "passed": not issues,
+        "optional_unavailable": optional_unavailable,
         "issues": issues,
         "files": {key: str(path) for key, path in paths.items()},
     }
@@ -366,7 +374,7 @@ def main() -> None:
     formats = OutputFormats(out)
     formats.write("docx", paths["docx"], lambda: render_docx(data, paths["docx"]))
     formats.write("pdf", paths["pdf"], lambda: weasy_pdf(paths["pdf"], string=html_text, base_url=str(out)))
-    result = review(paths)
+    result = review(paths, formats=formats)
     review_path = out / f"{slug}-quality-review.json"
     review_path.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     if not result["passed"]:

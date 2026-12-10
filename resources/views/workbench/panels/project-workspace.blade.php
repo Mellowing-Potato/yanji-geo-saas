@@ -313,6 +313,14 @@
                                         </select>
                                     </div>
                                 </div>
+                                <div class="pr-batch-picker" id="periodicReportBatchPickerWrap" hidden>
+                                    <div class="pr-batch-picker-head">
+                                        <span class="md-field-label">按监测批次精确选定本期样本（选填）</span>
+                                        <span class="pr-hint" id="periodicReportBatchSelectionHint">不勾选则按上方日期范围汇总（已自动排除已归档的 0 样本故障测试批）；同日多轮监测可仅勾选本期批次。</span>
+                                    </div>
+                                    <div class="pr-batch-list" id="periodicReportBatchList"></div>
+                                    <p class="md-status" id="periodicReportBatchMessage" role="status" aria-live="polite"></p>
+                                </div>
                                 <div class="pr-notes-grid">
                                     <div class="md-field">
                                         <label class="md-field-label" for="periodicReportSummaryInput">本期行动总结（选填）</label>

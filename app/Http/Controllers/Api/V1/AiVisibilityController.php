@@ -665,6 +665,9 @@ class AiVisibilityController extends Controller
             'project_id' => $run->project_id,
             'created_at' => optional($run->created_at)->toIso8601String(),
             'completed_at' => optional($run->completed_at)?->toIso8601String(),
+            'is_archived' => $run->archived_at !== null,
+            'archived_at' => optional($run->archived_at)?->toIso8601String(),
+            'archive_reason' => $run->archive_reason,
             'duration_seconds' => (float) $run->duration_seconds,
             'total_tokens' => data_get($run->metadata, 'usage_available') === true
                 ? (int) $run->prompt_tokens + (int) $run->completion_tokens : null,

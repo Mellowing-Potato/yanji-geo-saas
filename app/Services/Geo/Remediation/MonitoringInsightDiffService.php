@@ -125,6 +125,7 @@ final class MonitoringInsightDiffService
         $runs = AiVisibilityRun::query()
             ->where('tenant_id', $project->tenant_id)
             ->where('project_id', $project->id)
+            ->whereNull('archived_at')
             ->whereNotNull('batch_id')
             ->where('batch_id', '!=', '')
             ->orderByDesc('created_at')

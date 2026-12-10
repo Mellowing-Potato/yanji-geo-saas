@@ -18,6 +18,7 @@ use App\Support\ArticleAssetClassifier;
 use App\Support\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -90,17 +91,132 @@ final class ClientPeriodicReportService
 
         $latest = $reports->first();
 
+        $availableBatches = $this->listProjectBatches($project);
+
         return [
             'data' => $reports->map(fn (ProjectPeriodicReport $row): array => $this->serializeSummary($row))->values()->all(),
             'latest' => $latest instanceof ProjectPeriodicReport ? $this->serializeDetail($latest) : null,
             'available_cohorts' => array_values($availableCohorts),
+            'available_batches' => $availableBatches,
             'unversioned_runs_count' => (int) ($cohortsSummary['unversioned_runs_count'] ?? 0),
+            'archived_batches_count' => (int) ($cohortsSummary['archived_batches_count'] ?? 0),
             'project' => [
                 'id' => $project->id,
                 'name' => $project->name,
                 'brand_name' => $project->brand_name,
                 'brand_url' => $project->brand_url,
             ],
+        ];
+    }
+
+    /**
+     * 标记归档或恢复 0 合格样本的失败测试批（保留完整运行与扣费审计留痕，仅排除出客户战报分母）。
+     *
+     * @return array<string, mixed>
+     */
+    public function setBatchArchiveState(
+        Project $project,
+        string $batchId,
+        bool $archived,
+        ?string $reason = null,
+        ?int $actorUserId = null,
+    ): array {
+        $this->assertTenantOwnership($project);
+
+        $cleanBatchId = trim($batchId);
+        if ($cleanBatchId === '' || preg_match('/^[A-Za-z0-9_-]{1,120}$/', $cleanBatchId) !== 1) {
+            throw ValidationException::withMessages([
+                'batch_id' => ['监测批次标识格式无效。'],
+            ]);
+        }
+
+        $cleanReason = $this->cleanOptionalText($reason, 200);
+        $now = CarbonImmutable::now('UTC');
+
+        $updatedCount = DB::transaction(function () use ($project, $cleanBatchId, $archived, $cleanReason, $actorUserId, $now): int {
+            $runs = AiVisibilityRun::query()
+                ->where('tenant_id', $project->tenant_id)
+                ->where('project_id', $project->id)
+                ->where('batch_id', $cleanBatchId)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+
+            if ($runs->isEmpty()) {
+                abort(404);
+            }
+
+            $runIds = $runs->pluck('id')->map(static fn ($id): int => (int) $id)->all();
+            $sourcesByRun = AiVisibilitySource::query()
+                ->where('tenant_id', $project->tenant_id)
+                ->whereIn('run_id', $runIds)
+                ->get(['id', 'run_id'])
+                ->groupBy('run_id');
+
+            $qualifiedCount = 0;
+            $inProgressCount = 0;
+            foreach ($runs as $run) {
+                $bucket = $this->classifyRunBucket($run, $sourcesByRun->get($run->id, collect()));
+                if ($bucket === 'qualified') {
+                    $qualifiedCount++;
+                } elseif ($bucket === 'in_progress') {
+                    $inProgressCount++;
+                }
+            }
+
+            if ($archived) {
+                if ($inProgressCount > 0) {
+                    throw ValidationException::withMessages([
+                        'batch_id' => ['该监测批次仍在执行中，请等待全部问题结束后再决定是否归档。'],
+                    ]);
+                }
+
+                if ($qualifiedCount > 0) {
+                    throw ValidationException::withMessages([
+                        'batch_id' => [sprintf('该批次包含 %d 条合格联网样本，不能作为 0 样本失败测试批归档；如需排除真实历史批次，请在生成战报时按批次勾选本期样本。', $qualifiedCount)],
+                    ]);
+                }
+            }
+
+            $effectiveReason = $archived
+                ? ($cleanReason ?? '基建/代理/误配置导致 0 样本测试批')
+                : ($cleanReason ?? '人工取消归档');
+
+            foreach ($runs as $run) {
+                $meta = is_array($run->metadata) ? $run->metadata : [];
+                $auditLog = is_array($meta['archive_audit_log'] ?? null) ? $meta['archive_audit_log'] : [];
+                $auditLog[] = [
+                    'action' => $archived ? 'archived' : 'restored',
+                    'reason' => $effectiveReason,
+                    'user_id' => $actorUserId,
+                    'at' => $now->toIso8601String(),
+                ];
+                if (count($auditLog) > 20) {
+                    $auditLog = array_slice($auditLog, -20);
+                }
+                $meta['archive_audit_log'] = $auditLog;
+
+                $run->archived_at = $archived ? $now : null;
+                $run->archived_by = $archived ? $actorUserId : null;
+                $run->archive_reason = $archived ? $effectiveReason : null;
+                $run->metadata = $meta;
+                $run->save();
+            }
+
+            return $runs->count();
+        });
+
+        $listState = $this->listForProject($project, limit: 1);
+        $updatedBatch = collect($listState['available_batches'] ?? [])
+            ->firstWhere('batch_id', $cleanBatchId);
+
+        return [
+            'batch_id' => $cleanBatchId,
+            'archived' => $archived,
+            'updated_runs_count' => $updatedCount,
+            'batch' => $updatedBatch,
+            'available_cohorts' => $listState['available_cohorts'] ?? [],
+            'available_batches' => $listState['available_batches'] ?? [],
         ];
     }
 
@@ -119,6 +235,7 @@ final class ClientPeriodicReportService
         );
 
         [$requestedSetId, $requestedVersionId, $requestedConfigVersion] = $this->parseRequestedCohort($project, $input);
+        $requestedBatchIds = $this->parseRequestedBatchIds($input['batch_ids'] ?? null);
 
         $baselineReport = null;
         if (isset($input['baseline_report_id']) && $input['baseline_report_id'] !== null && $input['baseline_report_id'] !== '') {
@@ -157,6 +274,7 @@ final class ClientPeriodicReportService
             requestedSetId: $requestedSetId,
             requestedVersionId: $requestedVersionId,
             requestedConfigVersion: $requestedConfigVersion,
+            requestedBatchIds: $requestedBatchIds,
         );
 
         $finalSetId = $monitoringSnapshot['cohort']['question_set_id'] ?? null;
@@ -242,6 +360,15 @@ final class ClientPeriodicReportService
         $work = is_array($payload['completed_work'] ?? null) ? $payload['completed_work'] : [];
         $comparison = is_array($payload['comparison'] ?? null) ? $payload['comparison'] : [];
 
+        $skillExecWork = is_array($work['skill_executions'] ?? null) ? $work['skill_executions'] : [];
+        $legacyAuxSkillCount = 0;
+        foreach ($skillExecWork['by_skill'] ?? [] as $row) {
+            if (is_array($row) && self::isInternalAuxiliarySkill((string) ($row['skill_id'] ?? ''))) {
+                $legacyAuxSkillCount += (int) ($row['count'] ?? 0);
+            }
+        }
+        $deliverySkillsCount = max(0, (int) ($skillExecWork['completed_count'] ?? 0) - $legacyAuxSkillCount);
+
         return [
             'id' => $report->id,
             'project_id' => $report->project_id,
@@ -263,7 +390,7 @@ final class ClientPeriodicReportService
             'coverage_rate' => $denom['coverage_rate'] ?? null,
             'verified_public_links_count' => (int) ($work['publications']['verified_public_count'] ?? 0),
             'draft_or_unpublished_count' => (int) ($work['publications']['draft_or_unpublished_count'] ?? 0),
-            'completed_skills_count' => (int) ($work['skill_executions']['completed_count'] ?? 0),
+            'completed_skills_count' => $deliverySkillsCount,
             'site_audits_count' => (int) ($work['site_audits']['total_count'] ?? 0),
             'has_baseline' => (bool) ($comparison['has_baseline'] ?? false),
             'comparable' => (bool) ($comparison['comparable'] ?? false),
@@ -285,6 +412,24 @@ final class ClientPeriodicReportService
             'notes_next_actions' => $report->notes_next_actions,
             'snapshot_payload' => is_array($report->snapshot_payload) ? $report->snapshot_payload : [],
         ];
+    }
+
+    /**
+     * 区分真实内容/诊断交付技能与内部系统辅助调用（联网监测、向量化、检索、辅助推荐等）。
+     * 内部辅助调用严禁计入客户战报「已完成 GEO 交付技能」总数，避免被质疑注水。
+     */
+    public static function isInternalAuxiliarySkill(?string $skillId, ?string $executionMode = null): bool
+    {
+        if ($executionMode !== null && strtolower(trim($executionMode)) === 'assist') {
+            return true;
+        }
+
+        $normalized = strtolower(trim((string) ($skillId ?? '')));
+        if ($normalized === '' || $normalized === 'ai-visibility' || str_starts_with($normalized, 'ai-assist-')) {
+            return true;
+        }
+
+        return false;
     }
 
     /**
@@ -328,6 +473,7 @@ final class ClientPeriodicReportService
 
     /**
      * @param  array<string, mixed>  $entityConfig
+     * @param  list<string>  $requestedBatchIds
      * @return array<string, mixed>
      */
     private function buildMonitoringSnapshot(
@@ -338,60 +484,137 @@ final class ClientPeriodicReportService
         ?int $requestedSetId,
         ?int $requestedVersionId,
         ?string $requestedConfigVersion,
+        array $requestedBatchIds = [],
     ): array {
-        $periodRuns = AiVisibilityRun::query()
-            ->where('tenant_id', $project->tenant_id)
-            ->where('project_id', $project->id)
-            ->where('created_at', '>=', $startAt)
-            ->where('created_at', '<', $endExclusiveAt)
-            ->orderByDesc('created_at')
-            ->orderBy('question_index')
-            ->orderBy('id')
-            ->get();
-
-        $unversionedRuns = $periodRuns->filter(static fn (AiVisibilityRun $r): bool => $r->question_set_version_id === null
-            || $r->config_version === null
-            || trim((string) $r->config_version) === ''
-        )->values();
-
-        $versionedRuns = $periodRuns->filter(static fn (AiVisibilityRun $r): bool => $r->question_set_version_id !== null
-            && $r->config_version !== null
-            && trim((string) $r->config_version) !== ''
-        )->values();
-
         $selectedRuns = collect();
         $selectedSetId = $requestedSetId;
         $selectedVersionId = $requestedVersionId;
         $selectedConfigVersion = $requestedConfigVersion;
         $excludedOtherCohortCount = 0;
+        $unversionedRuns = collect();
+        $archivedRunsExcluded = collect();
+        $selectionMode = $requestedBatchIds !== [] ? 'explicit_batches' : 'period_window';
 
-        if ($requestedVersionId !== null && $requestedConfigVersion !== null) {
-            $selectedRuns = $versionedRuns->filter(
-                static fn (AiVisibilityRun $r): bool => (int) $r->question_set_version_id === $requestedVersionId
-                    && (string) $r->config_version === $requestedConfigVersion,
-            )->values();
-            $excludedOtherCohortCount = $versionedRuns->count() - $selectedRuns->count();
-        } else {
-            $groupedByCohort = $versionedRuns->groupBy(
-                static fn (AiVisibilityRun $r): string => $r->question_set_version_id.'|'.$r->config_version,
-            );
+        if ($requestedBatchIds !== []) {
+            $batchRuns = AiVisibilityRun::query()
+                ->where('tenant_id', $project->tenant_id)
+                ->where('project_id', $project->id)
+                ->whereIn('batch_id', $requestedBatchIds)
+                ->orderByDesc('created_at')
+                ->orderBy('question_index')
+                ->orderBy('id')
+                ->get();
 
-            if ($groupedByCohort->count() > 1) {
+            $foundBatchIds = $batchRuns->pluck('batch_id')->map(static fn ($b): string => (string) $b)->unique()->values()->all();
+            $missingBatchIds = array_values(array_diff($requestedBatchIds, $foundBatchIds));
+            if ($missingBatchIds !== []) {
                 throw ValidationException::withMessages([
-                    'cohort_key' => ['所选周期内存在多个不同口径的监测切片（不同问集版本或模型配置），严禁混算平均；请先选择一个固定同口径切片。'],
+                    'batch_ids' => ['所选监测批次不存在或不属于当前项目：'.implode(', ', array_slice($missingBatchIds, 0, 5))],
                 ]);
             }
 
-            if ($groupedByCohort->count() === 1) {
-                /** @var Collection<int, AiVisibilityRun> $onlyGroup */
-                $onlyGroup = $groupedByCohort->first();
-                $firstRun = $onlyGroup->first();
-                $selectedRuns = $onlyGroup->values();
-                $selectedSetId = $firstRun->question_set_id;
-                $selectedVersionId = (int) $firstRun->question_set_version_id;
-                $selectedConfigVersion = (string) $firstRun->config_version;
+            $archivedSelected = $batchRuns->filter(static fn (AiVisibilityRun $r): bool => $r->archived_at !== null);
+            if ($archivedSelected->isNotEmpty()) {
+                throw ValidationException::withMessages([
+                    'batch_ids' => ['所选批次包含已归档的 0 样本失败测试批，不能纳入客户战报；如需纳入请先取消归档。'],
+                ]);
+            }
+
+            $unversionedSelected = $batchRuns->filter(static fn (AiVisibilityRun $r): bool => $r->question_set_version_id === null
+                || $r->config_version === null
+                || trim((string) $r->config_version) === ''
+            );
+            if ($unversionedSelected->isNotEmpty()) {
+                throw ValidationException::withMessages([
+                    'batch_ids' => ['所选批次包含非固定问集自由提问，缺少版本化测量口径，不能混入客户周期战报。'],
+                ]);
+            }
+
+            $groupedSelected = $batchRuns->groupBy(
+                static fn (AiVisibilityRun $r): string => $r->question_set_version_id.'|'.$r->config_version,
+            );
+            if ($groupedSelected->count() > 1) {
+                throw ValidationException::withMessages([
+                    'batch_ids' => ['所选批次跨越多个不同的问集版本或模型配置，严禁混算平均；请仅勾选同一口径下的批次。'],
+                ]);
+            }
+
+            $firstRun = $batchRuns->first();
+            $batchVersionId = (int) $firstRun->question_set_version_id;
+            $batchConfigVersion = (string) $firstRun->config_version;
+
+            if ($requestedVersionId !== null && $requestedConfigVersion !== null) {
+                if ($batchVersionId !== $requestedVersionId || $batchConfigVersion !== $requestedConfigVersion) {
+                    throw ValidationException::withMessages([
+                        'batch_ids' => ['所选监测批次与指定的同口径切片（cohort_key）不一致，请重新确认。'],
+                    ]);
+                }
+            }
+
+            $selectedRuns = $batchRuns->values();
+            $selectedSetId = $firstRun->question_set_id;
+            $selectedVersionId = $batchVersionId;
+            $selectedConfigVersion = $batchConfigVersion;
+        } else {
+            $periodRuns = AiVisibilityRun::query()
+                ->where('tenant_id', $project->tenant_id)
+                ->where('project_id', $project->id)
+                ->where('created_at', '>=', $startAt)
+                ->where('created_at', '<', $endExclusiveAt)
+                ->orderByDesc('created_at')
+                ->orderBy('question_index')
+                ->orderBy('id')
+                ->get();
+
+            $archivedRunsExcluded = $periodRuns->filter(static fn (AiVisibilityRun $r): bool => $r->archived_at !== null)->values();
+            $activePeriodRuns = $periodRuns->filter(static fn (AiVisibilityRun $r): bool => $r->archived_at === null)->values();
+
+            $unversionedRuns = $activePeriodRuns->filter(static fn (AiVisibilityRun $r): bool => $r->question_set_version_id === null
+                || $r->config_version === null
+                || trim((string) $r->config_version) === ''
+            )->values();
+
+            $versionedRuns = $activePeriodRuns->filter(static fn (AiVisibilityRun $r): bool => $r->question_set_version_id !== null
+                && $r->config_version !== null
+                && trim((string) $r->config_version) !== ''
+            )->values();
+
+            if ($requestedVersionId !== null && $requestedConfigVersion !== null) {
+                $selectedRuns = $versionedRuns->filter(
+                    static fn (AiVisibilityRun $r): bool => (int) $r->question_set_version_id === $requestedVersionId
+                        && (string) $r->config_version === $requestedConfigVersion,
+                )->values();
+                $excludedOtherCohortCount = $versionedRuns->count() - $selectedRuns->count();
+            } else {
+                $groupedByCohort = $versionedRuns->groupBy(
+                    static fn (AiVisibilityRun $r): string => $r->question_set_version_id.'|'.$r->config_version,
+                );
+
+                if ($groupedByCohort->count() > 1) {
+                    throw ValidationException::withMessages([
+                        'cohort_key' => ['所选周期内存在多个不同口径的监测切片（不同问集版本或模型配置），严禁混算平均；请先选择一个固定同口径切片。'],
+                    ]);
+                }
+
+                if ($groupedByCohort->count() === 1) {
+                    /** @var Collection<int, AiVisibilityRun> $onlyGroup */
+                    $onlyGroup = $groupedByCohort->first();
+                    $firstRun = $onlyGroup->first();
+                    $selectedRuns = $onlyGroup->values();
+                    $selectedSetId = $firstRun->question_set_id;
+                    $selectedVersionId = (int) $firstRun->question_set_version_id;
+                    $selectedConfigVersion = (string) $firstRun->config_version;
+                }
             }
         }
+
+        $archivedBatchIdsExcluded = $archivedRunsExcluded
+            ->pluck('batch_id')
+            ->map(static fn ($b): string => (string) $b)
+            ->filter(static fn (string $b): bool => $b !== '')
+            ->unique()
+            ->values()
+            ->all();
 
         $frozenEntityMeta = $this->compactEntityConfig($entityConfig);
 
@@ -424,8 +647,12 @@ final class ClientPeriodicReportService
                 'status_label' => $isUnversionedOnly
                     ? '监测缺数（本期仅有非固定问集自由提问，不混入同口径声量）'
                     : '监测缺数 / 无样本',
+                'selection_mode' => $selectionMode,
+                'selected_batch_ids' => $requestedBatchIds,
                 'run_ids' => [],
                 'batch_ids' => [],
+                'archived_runs_excluded_count' => $archivedRunsExcluded->count(),
+                'archived_batch_ids_excluded' => $archivedBatchIdsExcluded,
                 'unversioned_runs_in_period_count' => $unversionedRuns->count(),
                 'excluded_other_cohort_runs_count' => $excludedOtherCohortCount,
                 'cohort' => [
@@ -519,8 +746,12 @@ final class ClientPeriodicReportService
             'status_label' => $qualifiedTotal > 0
                 ? '已冻结同口径监测样本'
                 : '本期已发起采样但有效合格联网样本为 0（缺数）',
+            'selection_mode' => $selectionMode,
+            'selected_batch_ids' => $requestedBatchIds,
             'run_ids' => $runIds,
             'batch_ids' => $batchIds,
+            'archived_runs_excluded_count' => $archivedRunsExcluded->count(),
+            'archived_batch_ids_excluded' => $archivedBatchIdsExcluded,
             'unversioned_runs_in_period_count' => $unversionedRuns->count(),
             'excluded_other_cohort_runs_count' => $excludedOtherCohortCount,
             'cohort' => [
@@ -582,6 +813,7 @@ final class ClientPeriodicReportService
         $allCohortIdsSorted = AiVisibilityRun::query()
             ->where('tenant_id', $project->tenant_id)
             ->where('project_id', $project->id)
+            ->whereNull('archived_at')
             ->where('question_set_version_id', $questionSetVersionId)
             ->where('config_version', $configVersion)
             ->pluck('id')
@@ -849,12 +1081,6 @@ final class ClientPeriodicReportService
                     $hostMap[$host]['unbranded_retrieval_run_count'] += (int) ($h['unbranded_retrieval_run_count'] ?? 0);
                     $hostMap[$host]['branded_retrieval_run_count'] += (int) ($h['branded_retrieval_run_count'] ?? 0);
                 }
-                $hostMap[$host]['retrieval_rate'] = $qualifiedCount > 0
-                    ? round($hostMap[$host]['retrieval_run_count'] / $qualifiedCount, 4)
-                    : null;
-                $hostMap[$host]['answer_citation_rate'] = $verifiableCount > 0
-                    ? round($hostMap[$host]['answer_citation_run_count'] / $verifiableCount, 4)
-                    : null;
             }
 
             foreach ($board['urls'] ?? [] as $u) {
@@ -870,13 +1096,25 @@ final class ClientPeriodicReportService
                     $urlMap[$url]['unbranded_retrieval_run_count'] += (int) ($u['unbranded_retrieval_run_count'] ?? 0);
                     $urlMap[$url]['branded_retrieval_run_count'] += (int) ($u['branded_retrieval_run_count'] ?? 0);
                 }
-                $urlMap[$url]['retrieval_rate'] = $qualifiedCount > 0
-                    ? round($urlMap[$url]['retrieval_run_count'] / $qualifiedCount, 4)
-                    : null;
-                $urlMap[$url]['answer_citation_rate'] = $verifiableCount > 0
-                    ? round($urlMap[$url]['answer_citation_run_count'] / $verifiableCount, 4)
-                    : null;
             }
+        }
+
+        foreach ($hostMap as $host => $entry) {
+            $hostMap[$host]['retrieval_rate'] = $qualifiedCount > 0
+                ? round($entry['retrieval_run_count'] / $qualifiedCount, 4)
+                : null;
+            $hostMap[$host]['answer_citation_rate'] = $verifiableCount > 0
+                ? round($entry['answer_citation_run_count'] / $verifiableCount, 4)
+                : null;
+        }
+
+        foreach ($urlMap as $url => $entry) {
+            $urlMap[$url]['retrieval_rate'] = $qualifiedCount > 0
+                ? round($entry['retrieval_run_count'] / $qualifiedCount, 4)
+                : null;
+            $urlMap[$url]['answer_citation_rate'] = $verifiableCount > 0
+                ? round($entry['answer_citation_run_count'] / $verifiableCount, 4)
+                : null;
         }
 
         $hosts = array_values($hostMap);
@@ -1104,7 +1342,7 @@ final class ClientPeriodicReportService
         $tenantId = (int) $project->tenant_id;
         $projectId = (int) $project->id;
 
-        // 1. 已完成技能执行（status = completed）
+        // 1. 已完成技能执行（status = completed）：严格区分真实内容/诊断交付技能与内部辅助调用
         $completedExecutions = SkillExecution::query()
             ->where('tenant_id', $tenantId)
             ->where('project_id', $projectId)
@@ -1115,13 +1353,34 @@ final class ClientPeriodicReportService
             ->orderByDesc('id')
             ->get();
 
+        $deliveryExecutions = collect();
+        $auxiliaryExecutions = collect();
         $bySkill = [];
+        $auxiliaryBySkill = [];
+
         foreach ($completedExecutions as $exec) {
             $skillKey = (string) ($exec->skill_id ?: 'unknown');
+            $skillName = (string) ($exec->skill_name ?: $skillKey);
+
+            if (self::isInternalAuxiliarySkill($exec->skill_id, $exec->execution_mode)) {
+                $auxiliaryExecutions->push($exec);
+                if (! isset($auxiliaryBySkill[$skillKey])) {
+                    $auxiliaryBySkill[$skillKey] = [
+                        'skill_id' => $skillKey,
+                        'skill_name' => $skillName,
+                        'count' => 0,
+                    ];
+                }
+                $auxiliaryBySkill[$skillKey]['count']++;
+
+                continue;
+            }
+
+            $deliveryExecutions->push($exec);
             if (! isset($bySkill[$skillKey])) {
                 $bySkill[$skillKey] = [
                     'skill_id' => $skillKey,
-                    'skill_name' => (string) ($exec->skill_name ?: $skillKey),
+                    'skill_name' => $skillName,
                     'count' => 0,
                 ];
             }
@@ -1377,9 +1636,11 @@ final class ClientPeriodicReportService
 
         return [
             'skill_executions' => [
-                'completed_count' => $completedExecutions->count(),
+                'completed_count' => $deliveryExecutions->count(),
                 'by_skill' => array_values($bySkill),
-                'items' => $completedExecutions->take(self::MAX_WORK_ITEMS_PER_SECTION)->map(static fn (SkillExecution $e): array => [
+                'internal_auxiliary_count' => $auxiliaryExecutions->count(),
+                'internal_auxiliary_by_skill' => array_values($auxiliaryBySkill),
+                'items' => $deliveryExecutions->take(self::MAX_WORK_ITEMS_PER_SECTION)->map(static fn (SkillExecution $e): array => [
                     'id' => $e->id,
                     'skill_id' => (string) $e->skill_id,
                     'skill_name' => (string) ($e->skill_name ?: $e->skill_id),
@@ -1751,6 +2012,166 @@ final class ClientPeriodicReportService
         return [$setId, $versionId, $configVersion !== '' ? $configVersion : null];
     }
 
+    /**
+     * 列出当前项目全部固定问集监测批次（含已归档 0 样本故障测试批，供战报按批次勾选与审计归档）。
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function listProjectBatches(Project $project): array
+    {
+        $runs = AiVisibilityRun::query()
+            ->where('tenant_id', $project->tenant_id)
+            ->where('project_id', $project->id)
+            ->whereNotNull('question_set_version_id')
+            ->whereNotNull('config_version')
+            ->where('config_version', '!=', '')
+            ->whereNotNull('batch_id')
+            ->where('batch_id', '!=', '')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit(1500)
+            ->get([
+                'id', 'batch_id', 'question_set_id', 'question_set_version_id',
+                'config_version', 'provider', 'model', 'engine_label', 'status',
+                'answer_text', 'search_call_count', 'search_performed', 'metadata',
+                'created_at', 'archived_at', 'archive_reason',
+            ]);
+
+        if ($runs->isEmpty()) {
+            return [];
+        }
+
+        $runIds = $runs->pluck('id')->map(static fn ($id): int => (int) $id)->all();
+        $sourcesByRun = AiVisibilitySource::query()
+            ->where('tenant_id', $project->tenant_id)
+            ->whereIn('run_id', $runIds)
+            ->get(['id', 'run_id'])
+            ->groupBy('run_id');
+
+        $versionIds = $runs->pluck('question_set_version_id')->filter()->unique()->values()->all();
+        $setIds = $runs->pluck('question_set_id')->filter()->unique()->values()->all();
+
+        $versions = AiVisibilityQuestionSetVersion::query()
+            ->where('tenant_id', $project->tenant_id)
+            ->where('project_id', $project->id)
+            ->whereIn('id', $versionIds)
+            ->get(['id', 'question_set_id', 'version_number'])
+            ->keyBy('id');
+
+        $sets = AiVisibilityQuestionSet::query()
+            ->where('tenant_id', $project->tenant_id)
+            ->where('project_id', $project->id)
+            ->whereIn('id', $setIds)
+            ->get(['id', 'name'])
+            ->keyBy('id');
+
+        $batches = [];
+        foreach ($runs->groupBy('batch_id') as $batchId => $batchRuns) {
+            if (count($batches) >= 100) {
+                break;
+            }
+            /** @var Collection<int, AiVisibilityRun> $batchRuns */
+            $first = $batchRuns->first();
+            $planned = $batchRuns->count();
+            $qualified = 0;
+            $failed = 0;
+            $unknown = 0;
+            $noSearch = 0;
+            $emptyAnswer = 0;
+            $inProgress = 0;
+            $archivedRun = null;
+
+            foreach ($batchRuns as $run) {
+                if ($archivedRun === null && $run->archived_at !== null) {
+                    $archivedRun = $run;
+                }
+                match ($this->classifyRunBucket($run, $sourcesByRun->get($run->id, collect()))) {
+                    'qualified' => $qualified++,
+                    'failed' => $failed++,
+                    'unknown' => $unknown++,
+                    'no_search' => $noSearch++,
+                    'empty_answer' => $emptyAnswer++,
+                    'in_progress' => $inProgress++,
+                    default => $failed++,
+                };
+            }
+
+            $version = $versions->get($first->question_set_version_id);
+            $set = $sets->get($first->question_set_id);
+            $isArchived = $archivedRun !== null;
+
+            $batches[] = [
+                'batch_id' => (string) $batchId,
+                'cohort_key' => $first->question_set_version_id.':'.$first->config_version,
+                'question_set_id' => $first->question_set_id ? (int) $first->question_set_id : null,
+                'question_set_name' => $set?->name ?? ('固定问集 #'.$first->question_set_id),
+                'question_set_version_id' => (int) $first->question_set_version_id,
+                'version_number' => $version?->version_number,
+                'config_version' => (string) $first->config_version,
+                'provider' => $first->provider,
+                'model' => $first->model,
+                'engine_label' => $first->engine_label ?: $first->provider,
+                'created_at' => optional($first->created_at)->toIso8601String(),
+                'planned_count' => $planned,
+                'qualified_completed_count' => $qualified,
+                'failed_count' => $failed,
+                'unknown_count' => $unknown,
+                'no_search_count' => $noSearch,
+                'empty_answer_count' => $emptyAnswer,
+                'in_progress_count' => $inProgress,
+                'coverage_rate' => $planned > 0 ? round($qualified / $planned, 4) : null,
+                'is_archived' => $isArchived,
+                'archived_at' => optional($archivedRun?->archived_at)?->toIso8601String(),
+                'archive_reason' => $archivedRun?->archive_reason,
+                'can_archive' => ! $isArchived && $qualified === 0 && $inProgress === 0,
+            ];
+        }
+
+        return $batches;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function parseRequestedBatchIds(mixed $raw): array
+    {
+        if ($raw === null || $raw === '' || $raw === []) {
+            return [];
+        }
+        if (! is_array($raw)) {
+            throw ValidationException::withMessages([
+                'batch_ids' => ['batch_ids 必须为监测批次数组。'],
+            ]);
+        }
+
+        $result = [];
+        foreach ($raw as $item) {
+            if (! is_string($item)) {
+                throw ValidationException::withMessages([
+                    'batch_ids' => ['监测批次标识必须为字符串。'],
+                ]);
+            }
+            $trimmed = trim($item);
+            if ($trimmed === '') {
+                continue;
+            }
+            if (preg_match('/^[A-Za-z0-9_-]{1,120}$/', $trimmed) !== 1) {
+                throw ValidationException::withMessages([
+                    'batch_ids' => ['监测批次标识格式无效：'.$trimmed],
+                ]);
+            }
+            $result[$trimmed] = true;
+        }
+
+        if (count($result) > 100) {
+            throw ValidationException::withMessages([
+                'batch_ids' => ['单份周期战报最多勾选 100 个监测批次。'],
+            ]);
+        }
+
+        return array_keys($result);
+    }
+
     private function cleanOptionalText(mixed $value, int $maxChars): ?string
     {
         if ($value === null) {
@@ -1902,6 +2323,12 @@ final class ClientPeriodicReportService
         }
         if (trim((string) ($run->answer_text ?? '')) === '') {
             return 'empty_answer';
+        }
+        if ($run->search_performed === false) {
+            return 'no_search';
+        }
+        if ($run->search_performed === true) {
+            return 'qualified';
         }
         $meta = is_array($run->metadata) ? $run->metadata : [];
         $searched = array_key_exists('search_performed', $meta)
