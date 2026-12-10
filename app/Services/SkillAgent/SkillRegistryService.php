@@ -280,7 +280,7 @@ class SkillRegistryService implements SkillRegistryContract
                 id: 'yao-geo-intent-miner',
                 name: '意图挖掘',
                 category: SkillCategory::GeoResearch,
-                maturity: 'draft',
+                maturity: 'beta',
                 requiresWeb: false,
                 stageIndex: 0,
                 description: '挖掘目标领域的用户搜索意图和长尾关键词',

@@ -243,6 +243,7 @@
 
   function isDay1Project(project) {
     if (!project || project.status === "completed") return false;
+    if (Number(project.progress || 0) > 0) return false;
     const currentStage = Number(GEO.resolveCurrentStageIndex?.(project) ?? project.current_stage ?? 0);
     if (currentStage !== 0) return false;
     const recs = Array.isArray(project.workflow_recommendations) ? project.workflow_recommendations : [];
@@ -252,6 +253,8 @@
     if (hasCompletedSkill) return false;
     const publishedText = document.getElementById("projectHomePublishedValue")?.textContent || "";
     if (/^[1-9]/.test(publishedText.trim())) return false;
+    const visibilityText = document.getElementById("projectHomeVisibilityValue")?.textContent || "";
+    if (/^[1-9]/.test(visibilityText.trim())) return false;
     return true;
   }
 
@@ -376,6 +379,11 @@
 
   bindModelSourceSwitchers();
   bindDay1Actions();
+  const visibilityValueNode = document.getElementById("projectHomeVisibilityValue");
+  if (visibilityValueNode && typeof MutationObserver === "function") {
+    new MutationObserver(() => syncDay1Spotlight(state.selectedProject))
+      .observe(visibilityValueNode, { childList: true, characterData: true, subtree: true });
+  }
   Object.assign(GEO, {
     syncModelConfigUi,
     isTextModelReady,

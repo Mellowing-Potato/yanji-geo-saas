@@ -221,3 +221,17 @@ test('running skill with prepared checkpoint shows normal progress instead of al
   });
   assert.match(unknownText, /原模型请求待核验/);
 });
+
+test('localizeExecutionError translates legacy English skill fallback strings and wires into geo-entry-skills.js', () => {
+  const { GEO } = createHarness();
+  assert.equal(
+    GEO.localizeExecutionError('Skill execution failed. Please review the brief and try again.'),
+    '技能执行未完成，请核对输入信息与模型连接状态后重试。',
+  );
+  assert.equal(
+    GEO.localizeExecutionError('Skill execution failed. Please try again or contact support.'),
+    '技能执行未完成，请核对输入信息与模型连接状态后重试。',
+  );
+  assert.equal(GEO.localizeExecutionError('报告已经生成，但尚未达到正式交付标准。'), '报告已经生成，但尚未达到正式交付标准。');
+  assert.match(skillsScript, /GEO\.localizeExecutionError/);
+});

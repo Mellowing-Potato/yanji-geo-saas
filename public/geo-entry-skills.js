@@ -1198,9 +1198,10 @@
 
         if (status.is_terminal || isTerminalExecutionStatus(execution.status)) {
           stopPollingExecution(executionId);
+          const localizedErr = GEO.localizeExecutionError ? GEO.localizeExecutionError(execution.error_message) : execution.error_message;
           const message = execution.status === "completed"
             ? "异步技能执行已完成。"
-            : execution.error_message || "异步技能执行已结束。";
+            : localizedErr || "异步技能执行已结束。";
           const done = execution.status === "completed";
           // 只有用户当前正在看的执行可以更新主结果提示；别的后台任务由未完成窄条
           // 反映状态，不能抢占当前选择。
@@ -1407,9 +1408,10 @@
     const billingLine = skillExecutionBillingLine(execution);
     const recoveryStage = String(execution?.billing?.recovery_stage || "");
     const billingWarning = Boolean(billingLine && recoveryStage);
-    const executionError = execution.error_message && !qualityBlockedDraft;
+    const executionErrorText = execution.error_message ? (GEO.localizeExecutionError ? GEO.localizeExecutionError(execution.error_message) : execution.error_message) : "";
+    const executionError = Boolean(executionErrorText) && !qualityBlockedDraft;
     const qualityWarning = skillQualityWarning(execution);
-    const alertBody = `${billingWarning ? billingLine : ""}${executionError ? `<p>${escapeHtml(execution.error_message)}</p>` : ""}${qualityWarning}`;
+    const alertBody = `${billingWarning ? billingLine : ""}${executionError ? `<p>${escapeHtml(executionErrorText)}</p>` : ""}${qualityWarning}`;
     const alertVariant = executionError ? "danger" : "warning";
     const status = String(execution?.status || "").toLowerCase();
     const badgeVariant = isExecutionInFlight(execution?.status) ? "neutral"

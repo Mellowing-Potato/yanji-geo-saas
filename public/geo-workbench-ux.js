@@ -17,6 +17,16 @@
   // 1. Safe Markdown renderer for non-JSON reports
   // ═══════════════════════════════════════════════
 
+  function localizeExecutionError(raw) {
+    const text = String(raw ?? "").trim();
+    if (!text) return "";
+    if (text === "Skill execution failed. Please review the brief and try again."
+      || text === "Skill execution failed. Please try again or contact support.") {
+      return "技能执行未完成，请核对输入信息与模型连接状态后重试。";
+    }
+    return text;
+  }
+
   function formatExcerptPlainText(raw) {
     let s = String(raw ?? "");
     if (!s) return "";
@@ -399,6 +409,7 @@
   bindSkillFormEnhancer();
 
   Object.assign(GEO, {
+    localizeExecutionError,
     formatExcerptPlainText,
     renderMarkdownReportHtml,
     enhanceStageDrawerWithResults,
