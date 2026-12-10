@@ -423,6 +423,34 @@
                                     <h3 class="fc-module-title" id="factCardFormTitle">① 品牌事实卡登记与审批</h3>
                                     <button class="md-btn md-btn--ghost md-btn--sm" id="factCardCancelEditButton" type="button" hidden>取消编辑</button>
                                 </div>
+                                <form class="fc-form" id="factCardAiDraftForm">
+                                    <div class="fc-form-grid">
+                                        <div class="md-field">
+                                            <label class="md-field-label" for="factCardAiDocSelect">从本项目知识库文档 AI 抽取待审草案</label>
+                                            <select class="md-input" id="factCardAiDocSelect" name="document_id">
+                                                <option value="">暂无已就绪知识库文档（请先上传 PPTX / PDF / DOCX / XLSX）</option>
+                                            </select>
+                                        </div>
+                                        <div class="md-field">
+                                            <label class="md-field-label" for="factCardAiMaxSelect">抽取上限</label>
+                                            <select class="md-input" id="factCardAiMaxSelect" name="max_cards">
+                                                <option value="5">最多 5 条</option>
+                                                <option value="8" selected>最多 8 条（推荐）</option>
+                                                <option value="12">最多 12 条</option>
+                                                <option value="15">最多 15 条</option>
+                                            </select>
+                                        </div>
+                                        <div class="md-field">
+                                            <label class="md-field-label" for="factCardAiFocusInput">聚焦维度（选填）</label>
+                                            <input class="md-input" id="factCardAiFocusInput" name="focus_hint" type="text" maxlength="300" placeholder="例如：核心参数、价格、资质认证、产品范围">
+                                        </div>
+                                        <div class="fc-submit-slot">
+                                            <button class="md-btn md-btn--secondary" id="factCardAiGenerateButton" type="submit">AI 抽取待审草稿</button>
+                                        </div>
+                                    </div>
+                                    <p class="fc-hint">显式点击才会调用一次工作区对话模型；抽取结果全部保存为「草稿」并关联该文档，绝不自动审批，须人工核对原文依据后点击「审批通过」才参与核查。</p>
+                                    <p class="md-status" id="factCardAiMessage" role="status" aria-live="polite"></p>
+                                </form>
                                 <form class="fc-form" id="factCardForm">
                                     <input id="factCardEditingId" name="editing_id" type="hidden" value="">
                                     <div class="fc-form-grid">

@@ -243,6 +243,9 @@ Route::prefix('v1')
         Route::post('projects/{projectId}/fact-cards', [ProjectBrandFactCardController::class, 'store'])
             ->whereNumber('projectId')
             ->middleware('can:project:create', 'scope:projects:write');
+        Route::post('projects/{projectId}/fact-cards/generate-drafts', [ProjectBrandFactCardController::class, 'generateDrafts'])
+            ->whereNumber('projectId')
+            ->middleware('can:project:create', 'scope:projects:write', 'throttle:10,1');
         Route::patch('projects/{projectId}/fact-cards/{factCardId}', [ProjectBrandFactCardController::class, 'update'])
             ->whereNumber('projectId')
             ->whereNumber('factCardId')
