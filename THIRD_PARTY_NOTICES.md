@@ -62,7 +62,7 @@ Alpine 的包源、版本、origin 与 aports 提交在运行时清单中，可�
 | league/uri | 7.8.1 | MIT | 运行 |
 | league/uri-interfaces | 7.8.1 | MIT | 运行 |
 | monolog/monolog | 3.10.0 | MIT | 运行 |
-| nesbot/carbon | 3.13.0 | MIT | 运行 |
+| nesbot/carbon | 3.15.2 | MIT | 运行 |
 | nette/schema | v1.3.5 | BSD-3-Clause OR GPL-2.0-only OR GPL-3.0-only | 运行 |
 | nette/utils | v4.1.4 | BSD-3-Clause OR GPL-2.0-only OR GPL-3.0-only | 运行 |
 | nikic/php-parser | v5.7.0 | BSD-3-Clause | 运行 |
@@ -113,6 +113,7 @@ Alpine 的包源、版本、origin 与 aports 提交在运行时清单中，可�
 | symfony/polyfill-php84 | v1.38.1 | MIT | 运行 |
 | symfony/polyfill-php85 | v1.38.1 | MIT | 运行 |
 | symfony/polyfill-php86 | v1.38.0 | MIT | 运行 |
+| symfony/polyfill-time | v1.42.0 | MIT | 运行 |
 | symfony/polyfill-uuid | v1.37.0 | MIT | 运行 |
 | symfony/process | v8.1.0 | MIT | 运行 |
 | symfony/routing | v8.1.12 | MIT | 运行 |
