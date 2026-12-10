@@ -424,9 +424,10 @@
         ['accountMenuWorkspace', workspaceText], ['accountMenuPhone', String(accountUser.phone || '').replace(/^(\d{3})\d+(\d{4})$/, '$1****$2')]].forEach(function (pair) {
           var node = document.getElementById(pair[0]); if (node) { node.textContent = pair[1]; node.hidden = !pair[1]; }
         });
-      sidebar.dataset.platformAdmin = String(user.role === 'platform_admin');
+      var showPlatformAdmin = user.role === 'platform_admin' && sidebar.dataset.desktopMode !== 'true';
+      sidebar.dataset.platformAdmin = String(showPlatformAdmin);
       var platform = document.getElementById('platformAdminSection');
-      if (platform) platform.hidden = user.role !== 'platform_admin';
+      if (platform) platform.hidden = !showPlatformAdmin;
       if (header) header.inert = false;
       var requested = positiveId(new URLSearchParams(window.location.search).get('project_id'));
       var remembered = null;

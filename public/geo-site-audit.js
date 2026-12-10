@@ -21,6 +21,37 @@
   let exportBusy = false;
   let auditHistory = [];
   let selectedAudit = null;
+  let panelExpanded = false;
+  let userToggledPanel = false;
+
+  function hostLabelOf(rawUrl) {
+    const text = String(rawUrl || "").trim();
+    if (!text) return "";
+    try { return new URL(text).host || text; }
+    catch { return text.replace(/^https?:\/\//i, "").replace(/\/.*$/, ""); }
+  }
+
+  function syncSiteAuditCollapseState(projectOverride = undefined) {
+    const project = projectOverride !== undefined ? projectOverride : state.selectedProject;
+    const bodyEl = byId("siteAuditPanelBody");
+    const toggleBtn = byId("siteAuditToggleButton");
+    const summaryEl = byId("siteAuditCollapseSummary");
+    if (bodyEl) bodyEl.hidden = !panelExpanded;
+    if (toggleBtn) {
+      toggleBtn.textContent = panelExpanded ? "收起" : "展开体检";
+      toggleBtn.setAttribute?.("aria-expanded", String(panelExpanded));
+    }
+    if (summaryEl) {
+      if (selectedAudit) {
+        const meta = verdictMeta(selectedAudit.verdict);
+        summaryEl.textContent = `${meta.label} · ${fmtNum(auditHistory.length || 1)} 份快照`;
+      } else if (project?.brand_url) {
+        summaryEl.textContent = `官网：${hostLabelOf(project.brand_url)} · 尚未体检`;
+      } else {
+        summaryEl.textContent = "未配置官网 · 按需展开";
+      }
+    }
+  }
 
   function esc(value) {
     if (typeof GEO.escapeHtml === "function") {
@@ -507,6 +538,8 @@
     exportBusy = false;
     auditHistory = [];
     selectedAudit = null;
+    panelExpanded = false;
+    userToggledPanel = false;
 
     const urlInput = byId("siteAuditUrlInput");
     const sameAsInput = byId("siteAuditSameAsInput");
@@ -522,6 +555,7 @@
     showStatus(byId("siteAuditCopyJsonLdStatus"), "");
     showStatus(byId("siteAuditLlmsMessage"), "");
     renderSelectedAudit(null);
+    syncSiteAuditCollapseState(project);
   }
 
   async function loadProjectSiteAudits(projectOverride = undefined) {
@@ -543,7 +577,11 @@
       }
       auditHistory = Array.isArray(response?.data) ? response.data : [];
       const latest = response?.latest || null;
+      if (!userToggledPanel) {
+        panelExpanded = auditHistory.length > 0 || Boolean(latest);
+      }
       renderSelectedAudit(latest);
+      syncSiteAuditCollapseState(project);
       return true;
     } catch (error) {
       if (reqId !== listRequestId || scope !== currentScope()) {
@@ -574,7 +612,9 @@
       showStatus(byId("siteAuditLlmsMessage"), "");
       const llmsEntries = byId("siteAuditLlmsEntriesInput");
       if (llmsEntries) llmsEntries.value = "";
+      panelExpanded = true;
       renderSelectedAudit(response?.data || null);
+      syncSiteAuditCollapseState(state.selectedProject);
       return true;
     } catch (error) {
       if (reqId !== detailRequestId || scope !== currentScope()) {
@@ -632,7 +672,9 @@
         const llmsEntries = byId("siteAuditLlmsEntriesInput");
         if (llmsEntries) llmsEntries.value = "";
         showStatus(byId("siteAuditLlmsMessage"), "");
+        panelExpanded = true;
         renderSelectedAudit(created);
+        syncSiteAuditCollapseState(state.selectedProject);
       }
       showStatus(byId("siteAuditMessage"), response?.message || "已完成客户官网只读技术体检。", "success");
       syncSiteAuditControls();
@@ -824,6 +866,11 @@
     if (section.dataset) section.dataset.siteAuditBound = "1";
 
     byId("siteAuditForm")?.addEventListener("submit", submitSiteAuditForm);
+    byId("siteAuditToggleButton")?.addEventListener("click", () => {
+      userToggledPanel = true;
+      panelExpanded = !panelExpanded;
+      syncSiteAuditCollapseState(state.selectedProject);
+    });
     byId("siteAuditReloadButton")?.addEventListener("click", () => { void loadProjectSiteAudits(); });
     byId("siteAuditHistoryList")?.addEventListener("click", (event) => {
       const btn = event.target?.closest?.("[data-site-audit-select]");

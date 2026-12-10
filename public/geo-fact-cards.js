@@ -313,6 +313,22 @@
     return `<span class="md-badge md-badge--warning">无证据（仅草稿）</span>`;
   }
 
+  function notifyProjectHomeFactMetric() {
+    if (!activeProjectId || typeof GEO.syncProjectHomeFactMetric !== "function") return;
+    const activeFacts = Number(factCardsPayload?.summary?.active_ground_truth_count || 0);
+    let pendingConflicts = 0;
+    if (selectedAuditRun && Array.isArray(selectedAuditRun.conflicts)) {
+      pendingConflicts = selectedAuditRun.conflicts.filter((c) => (
+        (c.verdict === "suspected_error" || c.verdict === "needs_verification")
+        && (!c.human_status || c.human_status === "pending_review")
+      )).length;
+    } else if (auditHistory.length > 0) {
+      pendingConflicts = Number(auditHistory[0]?.suspected_conflict_count || 0)
+        + Number(auditHistory[0]?.needs_verification_count || 0);
+    }
+    GEO.syncProjectHomeFactMetric(activeProjectId, { activeFacts, pendingConflicts });
+  }
+
   function renderSummaryAndCards() {
     const summaryGrid = byId("factCardsSummaryGrid");
     const emptyState = byId("factCardsEmptyState");
@@ -570,6 +586,7 @@
       } else {
         renderSelectedAuditRun();
       }
+      notifyProjectHomeFactMetric();
       return factCardsPayload;
     } catch (error) {
       if (!isStaleScope(scope, reqId, cardsRequestId)) {
@@ -594,6 +611,7 @@
       selectedAuditRun = res?.data || null;
       renderAuditHistory();
       renderSelectedAuditRun();
+      notifyProjectHomeFactMetric();
       return selectedAuditRun;
     } catch (error) {
       if (!isStaleScope(scope, reqId, auditDetailRequestId)) {

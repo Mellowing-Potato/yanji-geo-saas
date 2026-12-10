@@ -95,7 +95,7 @@ class HomeNode {
     click() { this.fire('click'); }
 }
 
-function mountHome({ articleRows = [], articlesFail = false, timelineFail = false, skillsFail = false } = {}) {
+function mountHome({ articleRows = [], articlesFail = false, timelineFail = false, skillsFail = false, crawlerKpis = { ai_bot_pv: 0, pv: 0 }, crawlerFail = false } = {}) {
     const nodes = new Map();
     const node = id => {
         if (!nodes.has(id)) nodes.set(id, new HomeNode());
@@ -145,7 +145,10 @@ function mountHome({ articleRows = [], articlesFail = false, timelineFail = fals
                 if (timelineFail) throw new Error('Timeline read failed');
                 return [];
             }
-            if (url.includes('crawler-breakdown')) return { kpis: { ai_bot_pv: 0 } };
+            if (url.includes('crawler-breakdown')) {
+                if (crawlerFail) throw new Error('Crawler read failed');
+                return { kpis: crawlerKpis };
+            }
             if (url.includes('dashboard/activity')) return { data: [] };
             throw new Error(`Unexpected UI test request: ${url}`);
         },
@@ -249,4 +252,19 @@ assert.equal(drawerHome.node('projectStageDrawerMask').hidden, false);
 assert.match(drawerHome.node('projectStageDrawerTitle').textContent, /阶段 3/);
 drawerHome.hashchange('#asset');
 assert.equal(drawerHome.node('projectStageDrawerMask').hidden, true, 'browser hash navigation closes the independent stage overlay');
-console.log('Project home callers: idempotent profile editor, real article reset reuse, known-empty vs read failures, and drawer navigation passed');
+
+// Adaptive crawler KPI: hidden when workspace has zero site & AI bot visits; visible when active or on read error.
+assert.equal(drawerHome.node('projectHomeCrawlerLink').hidden, true, 'unconnected zero-traffic workspace hides noisy AI crawler 0 card');
+const activeCrawlerHome = mountHome({ crawlerKpis: { ai_bot_pv: 18, pv: 240 } });
+activeCrawlerHome.state.selectedProject = { ...base, status: 'completed' };
+activeCrawlerHome.GEO.renderProjectHome(activeCrawlerHome.state.selectedProject);
+await activeCrawlerHome.flush();
+assert.equal(activeCrawlerHome.node('projectHomeCrawlerLink').hidden, false, 'connected workspace with visits keeps AI crawler KPI visible');
+assert.equal(activeCrawlerHome.node('projectHomeCrawlerValue').textContent, '18');
+const failedCrawlerHome = mountHome({ crawlerFail: true });
+failedCrawlerHome.state.selectedProject = { ...base, status: 'completed' };
+failedCrawlerHome.GEO.renderProjectHome(failedCrawlerHome.state.selectedProject);
+await failedCrawlerHome.flush();
+assert.equal(failedCrawlerHome.node('projectHomeCrawlerLink').hidden, false, 'crawler read error stays visible instead of silently disappearing');
+assert.equal(failedCrawlerHome.node('projectHomeCrawlerDelta').textContent, '读取失败');
+console.log('Project home callers: idempotent profile editor, real article reset reuse, known-empty vs read failures, adaptive crawler KPI, and drawer navigation passed');

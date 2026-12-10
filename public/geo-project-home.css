@@ -98,6 +98,8 @@
 
 /* GEO-04: Read-only client website technical audit inside project home. */
 .sa-head-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--md-space-2); }
+.sa-head-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--md-space-2); }
+.sa-collapse-summary { font-size: var(--md-fs-xs); color: var(--md-text-muted); }
 .sa-body { display: grid; gap: var(--md-space-4); padding: var(--md-space-4) var(--md-space-5); }
 .sa-intro { margin: 0; color: var(--md-text-secondary); font-size: var(--md-fs-compact); line-height: var(--md-leading-ui); }
 .sa-form { display: grid; gap: var(--md-space-3); }

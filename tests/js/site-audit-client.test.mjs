@@ -159,6 +159,9 @@ function sampleAudit(overrides = {}) {
 function createHarness({ clipboardImpl = undefined, fetchImpl = undefined } = {}) {
   const ids = [
     'projectSiteAuditSection',
+    'siteAuditCollapseSummary',
+    'siteAuditToggleButton',
+    'siteAuditPanelBody',
     'siteAuditReloadButton',
     'siteAuditForm',
     'siteAuditUrlInput',
@@ -505,4 +508,36 @@ test('timeout blocked snapshot renders clear unreachable labels instead of HTTP 
   assert.match(h.nodes.siteAuditCrawlFacts.innerHTML, /页面未响应（无法核验）/);
   assert.doesNotMatch(h.nodes.siteAuditCrawlFacts.innerHTML, /未检出 noindex \/ nosnippet/);
   assert.match(h.nodes.siteAuditCrawlFacts.innerHTML, /主页面超时，已跳过核验/);
+});
+
+test('site audit panel collapses cleanly when no audits exist and auto-expands when snapshots exist or user toggles', async () => {
+  const h = createHarness();
+  h.setResponder(() => Promise.resolve({ data: [], latest: null }));
+
+  // 1. Project without brand_url and without audits starts collapsed with clear summary.
+  h.state.selectedProject = { id: 31, name: '无官网项目', brand_url: '' };
+  await h.GEO.loadProjectSiteAudits(h.state.selectedProject);
+  assert.equal(h.nodes.siteAuditPanelBody.hidden, true);
+  assert.equal(h.nodes.siteAuditToggleButton.textContent, '展开体检');
+  assert.match(h.nodes.siteAuditCollapseSummary.textContent, /未配置官网/);
+
+  // Clicking toggle expands it on demand.
+  h.nodes.siteAuditToggleButton.dispatch('click');
+  assert.equal(h.nodes.siteAuditPanelBody.hidden, false);
+  assert.equal(h.nodes.siteAuditToggleButton.textContent, '收起');
+
+  // 2. Project with brand_url but no audits starts collapsed with host summary.
+  h.state.selectedProject = { id: 32, name: '有官网未体检项目', brand_url: 'https://portal.example.com/' };
+  await h.GEO.loadProjectSiteAudits(h.state.selectedProject);
+  assert.equal(h.nodes.siteAuditPanelBody.hidden, true);
+  assert.match(h.nodes.siteAuditCollapseSummary.textContent, /portal\.example\.com.*尚未体检/);
+
+  // 3. Project with existing audit snapshots auto-expands immediately.
+  const existing = sampleAudit({ id: 709, project_id: 33, verdict: 'ready' });
+  h.setResponder(() => Promise.resolve({ data: [existing], latest: existing }));
+  h.state.selectedProject = { id: 33, name: '已体检官网项目', brand_url: 'https://brand.example.com/' };
+  await h.GEO.loadProjectSiteAudits(h.state.selectedProject);
+  assert.equal(h.nodes.siteAuditPanelBody.hidden, false);
+  assert.equal(h.nodes.siteAuditToggleButton.textContent, '收起');
+  assert.match(h.nodes.siteAuditCollapseSummary.textContent, /基础就绪.*1 份快照/);
 });

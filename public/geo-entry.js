@@ -1567,9 +1567,10 @@
     const workspaceCode = String(payload?.tenant?.subdomain || payload?.user?.tenant?.subdomain || "");
     const workspaceName = payload?.tenant?.name || payload?.user?.tenant?.name || workspaceCode;
     const workspaceText = workspaceName ? `工作区 ${workspaceName}` : "";
+    const showPlatformAdmin = payload?.user?.role === "platform_admin" && config.desktopMode !== true;
     const sidebar = document.getElementById("workspaceSidebar");
-    if (sidebar) sidebar.dataset.platformAdmin = String(payload?.user?.role === "platform_admin");
-    if (elements.platformAdminSection) elements.platformAdminSection.hidden = payload?.user?.role !== "platform_admin";
+    if (sidebar) sidebar.dataset.platformAdmin = String(showPlatformAdmin);
+    if (elements.platformAdminSection) elements.platformAdminSection.hidden = !showPlatformAdmin;
     elements.userLabel.textContent = user;
     elements.userLabel.title = user;
     const workspaceIdentity = document.getElementById("workspaceIdentity");

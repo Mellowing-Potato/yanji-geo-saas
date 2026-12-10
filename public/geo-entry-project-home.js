@@ -85,11 +85,15 @@
       const combined = Number(fortnight?.kpis?.ai_bot_pv);
       if (week?.kpis?.ai_bot_pv == null || fortnight?.kpis?.ai_bot_pv == null || !Number.isFinite(visits) || !Number.isFinite(combined) || visits < 0 || combined < visits) throw new Error("unavailable");
       const previous = combined - visits;
+      const crawlerLink = document.getElementById("projectHomeCrawlerLink");
+      if (crawlerLink) crawlerLink.hidden = visits === 0 && combined === 0 && Number(week?.kpis?.pv || 0) === 0;
       homeText("projectHomeCrawlerValue", formatNumber(visits));
       const percent = previous > 0 ? Math.round((visits - previous) / previous * 100) : null;
       homeText("projectHomeCrawlerDelta", percent === null ? "" : `较前 7 天 ${percent >= 0 ? "↑" : "↓"} ${Math.abs(percent)}%`);
     } catch {
       if (!isCurrentHome(key, request)) return;
+      const crawlerLink = document.getElementById("projectHomeCrawlerLink");
+      if (crawlerLink) crawlerLink.hidden = false;
       homeText("projectHomeCrawlerValue", "—");
       homeText("projectHomeCrawlerDelta", "读取失败");
     }
@@ -524,10 +528,7 @@
     home = { key, project, articleRequest: 0, articles: [], articlesFailed: false, articlesLoading: true, truncated: false,
       timeline: [], timelineLoading: true, timelineFailed: false, skillsFailed: false, unmatchedSkills: [] };
     renderProjectHomeMeta(project);
-    for (const kind of ["Visibility", "Crawler", "Published"]) {
-      homeText(`projectHome${kind}Value`, "—");
-      homeText(`projectHome${kind}Delta`, "正在读取…");
-    }
+    for (const kind of ["Visibility", "Crawler", "Published"]) { homeText(`projectHome${kind}Value`, "—"); homeText(`projectHome${kind}Delta`, "正在读取…"); }
     GEO.renderProjectHomeStages?.(project);
     GEO.renderProjectHomeQueue?.();
     void readHomeVisibility(project, key, request);
@@ -587,6 +588,5 @@
     }
   });
 
-  Object.assign(GEO, { reloadProjectHomeActivity, projectHomeQueueItems, renderProjectHomeQueue, syncProjectHomeArticles, renderProjectHome, renderProjectHomeStages, requestProjectStageAdvance,
-    closeProjectHomeStageDrawer: closeProjectStage });
+  Object.assign(GEO, { reloadProjectHomeActivity, projectHomeQueueItems, renderProjectHomeQueue, syncProjectHomeArticles, renderProjectHome, renderProjectHomeStages, requestProjectStageAdvance, closeProjectHomeStageDrawer: closeProjectStage });
 })();
