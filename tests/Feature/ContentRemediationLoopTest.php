@@ -485,22 +485,25 @@ class ContentRemediationLoopTest extends TestCase
 
         // 人工裁决为规则误报或已解决的冲突不得再转为纠偏简报
         $this->forTenant($tenant)->postJson("/api/v1/projects/{$project->id}/remediation/briefs", [
-            'source_type' => 'fact_conflict',
-            'insight_type' => 'fact_hallucination',
+            'source_type' => ProjectRemediationBrief::SOURCE_FACT_CONFLICT,
+            'insight_type' => ProjectRemediationBrief::INSIGHT_HALLUCINATION,
             'fact_conflict_id' => $falsePositiveId,
-        ])->assertStatus(422);
+            'target_question' => '北辰储能标准套餐价格是多少？',
+        ])->assertStatus(422)->assertJsonValidationErrors(['fact_conflict_id']);
 
         $this->forTenant($tenant)->postJson("/api/v1/projects/{$project->id}/remediation/briefs", [
-            'source_type' => 'fact_conflict',
-            'insight_type' => 'fact_hallucination',
+            'source_type' => ProjectRemediationBrief::SOURCE_FACT_CONFLICT,
+            'insight_type' => ProjectRemediationBrief::INSIGHT_HALLUCINATION,
             'fact_conflict_id' => $resolvedId,
-        ])->assertStatus(422);
+            'target_question' => '北辰储能标准套餐价格是多少？',
+        ])->assertStatus(422)->assertJsonValidationErrors(['fact_conflict_id']);
 
         // 确认幻觉的冲突可正常转为纠偏简报
         $this->forTenant($tenant)->postJson("/api/v1/projects/{$project->id}/remediation/briefs", [
-            'source_type' => 'fact_conflict',
-            'insight_type' => 'fact_hallucination',
+            'source_type' => ProjectRemediationBrief::SOURCE_FACT_CONFLICT,
+            'insight_type' => ProjectRemediationBrief::INSIGHT_HALLUCINATION,
             'fact_conflict_id' => $confirmedId,
+            'target_question' => '北辰储能标准套餐价格是多少？',
         ])->assertCreated();
     }
 
