@@ -3,6 +3,8 @@
 namespace App\Services\Reports;
 
 use App\Models\ProjectPeriodicReport;
+use App\Support\MarkdownExcerptCleaner;
+use Carbon\CarbonImmutable;
 
 /**
  * GEO-06：基于冻结 snapshot_payload 的单文件 HTML、防公式注入 CSV 与干净 JSON 导出器。
@@ -306,7 +308,8 @@ final class ClientPeriodicReportExporter
 
         $periodStart = $report->period_start?->format('Y-m-d') ?? ($period['period_start'] ?? '—');
         $periodEnd = $report->period_end?->format('Y-m-d') ?? ($period['period_end'] ?? '—');
-        $generatedAt = $report->generated_at?->toIso8601String() ?? ($payload['generated_at'] ?? '—');
+        $generatedAtRaw = $report->generated_at?->toIso8601String() ?? ($payload['generated_at'] ?? null);
+        $generatedAt = $this->formatDisplayTimestamp($generatedAtRaw);
         $cohortLabel = ! empty($cohort['question_set_version_id'])
             ? sprintf(
                 '%s · 版本 #%s（v%s） · 配置 %s · %s / %s',
@@ -342,7 +345,7 @@ final class ClientPeriodicReportExporter
         $html[] = '<div class="meta-grid">';
         $html[] = '<div><span class="meta-k">项目 / 品牌</span><strong>'.$this->esc($project['name'] ?? '—').' / '.$this->esc($project['brand_name'] ?? '—').'</strong></div>';
         $html[] = '<div><span class="meta-k">统计周期</span><strong>'.$this->esc($periodStart).' 至 '.$this->esc($periodEnd).'</strong></div>';
-        $html[] = '<div><span class="meta-k">快照冻结时间（UTC）</span><strong>'.$this->esc($generatedAt).'</strong></div>';
+        $html[] = '<div><span class="meta-k">快照冻结时间</span><strong>'.$this->esc($generatedAt).'</strong></div>';
         $html[] = '<div><span class="meta-k">官网公开地址</span><strong>'.$brandUrlHtml.'</strong></div>';
         $html[] = '<div><span class="meta-k">固定问集与采样配置</span><strong>'.$this->esc($cohortLabel).'</strong></div>';
         $html[] = '<div><span class="meta-k">实体配置版本</span><strong><code>'.$this->esc($entityCfg['entity_config_version'] ?? '—').'</code>（'.(! empty($entityCfg['confirmed']) ? '已人工确认' : '继承项目基础字段').'）</strong></div>';
@@ -659,10 +662,13 @@ final class ClientPeriodicReportExporter
                 ? '提及竞品：'.implode('、', array_map('strval', $ex['competitors_mentioned']))
                 : '提及竞品：无';
 
+            $intentLabel = $this->formatIntentTierLabel($ex['intent_tier'] ?? null);
+            $cleanExcerpt = MarkdownExcerptCleaner::clean((string) ($ex['answer_excerpt'] ?? ''));
+
             $out[] = '<article class="excerpt-item">';
-            $out[] = '<div class="excerpt-head"><span class="badge badge-muted">Run #'.$this->esc($ex['run_id'] ?? '').' · '.$this->esc($brandTag).' · '.$this->esc($ex['intent_tier'] ?? '—').'</span>'.$hitTag.'<span class="muted">'.$this->esc($comps).'</span></div>';
+            $out[] = '<div class="excerpt-head"><span class="badge badge-muted">Run #'.$this->esc($ex['run_id'] ?? '').' · '.$this->esc($brandTag).' · '.$this->esc($intentLabel).'</span>'.$hitTag.'<span class="muted">'.$this->esc($comps).'</span></div>';
             $out[] = '<h4>问题：'.$this->esc($ex['question'] ?? '').'</h4>';
-            $out[] = '<blockquote>'.$this->esc($ex['answer_excerpt'] ?? '').'</blockquote>';
+            $out[] = '<blockquote>'.$this->esc($cleanExcerpt).'</blockquote>';
 
             $citLinks = [];
             foreach ($ex['verified_citation_urls'] ?? [] as $c) {
@@ -754,7 +760,7 @@ final class ClientPeriodicReportExporter
                 $out[] = '<tr><td>'.$this->esc($link['article_title'] ?? '').'</td>'
                     .'<td>'.$this->esc($link['channel_or_platform'] ?? '').'</td>'
                     .'<td>'.$this->renderSafeLink($link['public_url'] ?? null).'</td>'
-                    .'<td>'.$this->esc($link['published_at'] ?? '').'</td></tr>';
+                    .'<td>'.$this->esc($this->formatDisplayTimestamp($link['published_at'] ?? null)).'</td></tr>';
             }
             $out[] = '</tbody></table></div>';
         }
@@ -774,7 +780,7 @@ final class ClientPeriodicReportExporter
                 foreach ($draftPubs as $d) {
                     $out[] = '<tr><td>'.$this->esc($d['article_title'] ?? '').'</td>'
                         .'<td>'.$this->esc($d['channel_or_platform'] ?? '').'</td>'
-                        .'<td><span class="badge badge-muted">'.$this->esc($d['status'] ?? 'draft').'</span></td>'
+                        .'<td><span class="badge badge-muted">'.$this->esc($this->formatPublicationStatusLabel($d['status'] ?? 'draft')).'</span></td>'
                         .'<td>'.$this->esc($d['reason_label'] ?? '草稿/未公开').'</td></tr>';
                 }
                 $out[] = '</tbody></table></div>';
@@ -807,7 +813,7 @@ final class ClientPeriodicReportExporter
                 $out[] = '<ul>';
                 foreach (array_slice($audits['items'], 0, 10) as $a) {
                     $urlNode = $this->renderSafeLink($a['final_url'] ?: ($a['requested_url'] ?? null));
-                    $out[] = '<li>快照 #'.$this->esc($a['id'] ?? '').' · '.$urlNode.' · 结论 <strong>'.$this->esc($a['verdict'] ?? '').'</strong>（HTTP '.$this->esc($a['http_status'] ?? '—').' · 搜索爬虫 '.$this->esc($a['search_bots_status'] ?? '—').'）</li>';
+                    $out[] = '<li>快照 #'.$this->esc($a['id'] ?? '').' · '.$urlNode.' · 结论 <strong>'.$this->esc($this->formatSiteAuditVerdictLabel($a['verdict'] ?? null)).'</strong>（HTTP '.$this->esc($a['http_status'] ?? '—').' · 搜索爬虫 '.$this->esc($this->formatBotStatusLabel($a['search_bots_status'] ?? null)).'）</li>';
                 }
                 $out[] = '</ul>';
             }
@@ -869,6 +875,80 @@ final class ClientPeriodicReportExporter
         $cls = $val > 0 ? 'delta-up' : ($val < 0 ? 'delta-down' : 'muted');
 
         return '<span class="'.$cls.'">'.$this->esc($prefix.number_format($val, 1).' pp').'</span>';
+    }
+
+    private function formatDisplayTimestamp(mixed $raw): string
+    {
+        $text = trim((string) ($raw ?? ''));
+        if ($text === '') {
+            return '—';
+        }
+
+        try {
+            return CarbonImmutable::parse($text)
+                ->setTimezone('Asia/Shanghai')
+                ->format('Y-m-d H:i:s').' (UTC+8)';
+        } catch (\Throwable) {
+            return $text;
+        }
+    }
+
+    private function formatIntentTierLabel(mixed $tier): string
+    {
+        return match (strtolower(trim((string) ($tier ?? '')))) {
+            'research' => '研究认知',
+            'comparison' => '方案对比',
+            'purchase' => '购买决策',
+            '' => '未分层',
+            default => (string) $tier,
+        };
+    }
+
+    private function formatPublicationStatusLabel(mixed $status): string
+    {
+        return match (strtolower(trim((string) ($status ?? '')))) {
+            'draft' => '草稿',
+            'ready' => '待发布',
+            'in_progress' => '发布中',
+            'accepted' => '远端已接收/待审',
+            'queued' => '排队中',
+            'publishing' => '推送中',
+            'completed' => '已完成',
+            'published' => '已发布',
+            'failed' => '失败',
+            'cancelled' => '已取消',
+            'skipped' => '已跳过',
+            '' => '草稿',
+            default => (string) $status,
+        };
+    }
+
+    private function formatSiteAuditVerdictLabel(mixed $verdict): string
+    {
+        return match (strtolower(trim((string) ($verdict ?? '')))) {
+            'ready' => '就绪',
+            'attention' => '待优化',
+            'blocked' => '阻断',
+            '' => '—',
+            default => (string) $verdict,
+        };
+    }
+
+    private function formatBotStatusLabel(mixed $status): string
+    {
+        return match (strtolower(trim((string) ($status ?? '')))) {
+            'all_allowed' => '全部允许',
+            'allowed' => '允许抓取',
+            'all_blocked' => '全部阻断',
+            'blocked' => '已阻断',
+            'partially_blocked' => '部分阻断',
+            'all_restricted' => '全部受限',
+            'partially_restricted' => '部分受限',
+            'partial' => '部分允许',
+            'not_found' => '未配置',
+            'unknown', '' => '未知',
+            default => (string) $status,
+        };
     }
 
     private function formatMultilineNote(?string $note, string $fallback = '未填写'): string

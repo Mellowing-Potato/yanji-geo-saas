@@ -99,6 +99,85 @@
     return String(Number(value || 0));
   }
 
+  function cleanExcerpt(raw) {
+    if (typeof GEO.formatExcerptPlainText === "function") {
+      return GEO.formatExcerptPlainText(raw);
+    }
+    let s = String(raw ?? "");
+    if (!s) return "";
+    s = s.replace(/!\[([^\]]*)\]\([^)]+\)/g, "$1");
+    s = s.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1");
+    s = s.replace(/(?:\|\s*:?-{2,}:?\s*)+\|?/g, " ");
+    s = s.replace(/\|\s*\|/g, "；");
+    s = s.replace(/^\s*\|+|\|+\s*$/gm, "");
+    s = s.replace(/\s*\|\s*/g, " · ");
+    s = s.replace(/(?:^|\s)(?:-{3,}|\*{3,}|_{3,})(?=\s|$)/g, " ");
+    s = s.replace(/(?:^|\s)#{1,6}\s+/g, " ");
+    s = s.replace(/(?:^|\n)\s*>\s?/g, " ");
+    s = s.replace(/`([^`]+)`/g, "$1");
+    s = s.replace(/~~([^~]+)~~/g, "$1");
+    s = s.replace(/\*\*|__/g, "");
+    s = s.replace(/(^|\s)\*([^*\s][^*]*?)\*(?=\s|$|[，。！？、：；,.!?;:])/g, "$1$2");
+    s = s.replace(/\s+-\s+(?=\S)/g, " · ");
+    s = s.replace(/(?:[；·]\s*){2,}/g, "；");
+    s = s.replace(/^[；·\s]+|[·\s]+$/g, "");
+    return s.replace(/\s{2,}/g, " ").trim();
+  }
+
+  const RULE_CODE_LABELS = {
+    brand_not_mentioned: "未提及品牌",
+    forbidden_claim_matched: "命中禁用误述",
+    official_domain_mismatch: "官网域名不一致",
+    official_domain_matched: "官网域名一致",
+    official_website_unparseable: "官网地址格式待核实",
+    official_website_not_mentioned: "未提及官网",
+    numeric_topic_not_mentioned: "未提及数值主题",
+    numeric_value_mismatch: "数值 / 价格不一致",
+    numeric_value_matched: "数值 / 价格一致",
+    ambiguous_numeric_claim: "数值表述待核实",
+    qualification_conflict: "资质声明冲突",
+    qualification_expiry_mismatch: "资质有效期不一致",
+    qualification_matched: "资质表述一致",
+    qualification_needs_review: "资质表述待核实",
+    qualification_not_mentioned: "未提及资质",
+    fact_value_matched: "事实表述一致",
+    semantic_review_recommended: "建议人工语义复核",
+    fact_not_mentioned: "未提及该事实",
+  };
+
+  const HUMAN_STATUS_LABELS = {
+    pending_review: "待人工确认",
+    confirmed_hallucination: "已确认为幻觉",
+    false_positive: "规则误报/非冲突",
+    fact_outdated: "事实卡待更新",
+    resolved: "已安排页面纠偏",
+  };
+
+  const DOC_STATUS_LABELS = {
+    ready: "已就绪",
+    indexed: "已入库",
+    completed: "已完成",
+    processing: "处理中",
+    pending: "排队中",
+    failed: "失败",
+  };
+
+  function ruleCodeLabel(code) {
+    const key = String(code || "");
+    return RULE_CODE_LABELS[key] || key || "规则核查";
+  }
+
+  function humanStatusLabel(status, fallbackLabel) {
+    if (fallbackLabel) return String(fallbackLabel);
+    const key = String(status || "pending_review");
+    return HUMAN_STATUS_LABELS[key] || key;
+  }
+
+  function docStatusLabel(status) {
+    const key = String(status || "");
+    return DOC_STATUS_LABELS[key] || key;
+  }
+
   function currentScope(projectOverride = null) {
     const tenantId = Number(state.tenant?.id || state.user?.tenant_id || 0);
     const userId = Number(state.user?.id || 0);
@@ -206,7 +285,7 @@
     const docs = Array.isArray(factCardsPayload?.knowledge_documents) ? factCardsPayload.knowledge_documents : [];
     const options = [`<option value="">不绑定知识库文档</option>`];
     docs.forEach((doc) => {
-      options.push(`<option value="${esc(doc.id)}">#${esc(doc.id)} · ${esc(doc.title)}（${esc(doc.status)}）</option>`);
+      options.push(`<option value="${esc(doc.id)}">#${esc(doc.id)} · ${esc(doc.title)}（${esc(docStatusLabel(doc.status))}）</option>`);
     });
     select.innerHTML = options.join("");
     if (current && docs.some((d) => String(d.id) === String(current))) {
@@ -405,8 +484,8 @@
         <div class="fc-card-head">
           <div class="fc-card-badges">
             ${verdictBadgeHtml(c.verdict, c.verdict_label)}
-            <span class="md-badge md-badge--neutral">${esc(c.human_status_label || c.human_status)}</span>
-            <span class="fc-hint">规则：${esc(c.rule_code)} · 事实 v${esc(c.fact_version_number)}</span>
+            <span class="md-badge md-badge--neutral">${esc(humanStatusLabel(c.human_status, c.human_status_label))}</span>
+            <span class="fc-hint">规则：${esc(ruleCodeLabel(c.rule_code))} · 事实 v${esc(c.fact_version_number)}</span>
           </div>
           <span class="fc-hint">${esc(runInfo.engine_label || runInfo.provider || "监测回答")} · #${esc(c.visibility_run_id || "—")}</span>
         </div>
@@ -416,7 +495,7 @@
           return !u || !v || v.toLowerCase().includes(u.toLowerCase()) ? esc(v) : `${esc(v)} ${esc(u)}`;
         })()}</div>
         ${runInfo.question ? `<div class="fc-card-meta">提问：${esc(runInfo.question)}</div>` : ""}
-        ${c.answer_excerpt ? `<blockquote class="fc-excerpt">${esc(c.answer_excerpt)}</blockquote>` : ""}
+        ${c.answer_excerpt ? `<blockquote class="fc-excerpt">${esc(cleanExcerpt(c.answer_excerpt))}</blockquote>` : ""}
         ${c.observed_claim ? `<div class="fc-card-meta">命中表述：<code>${esc(c.observed_claim)}</code></div>` : ""}
         ${c.remediation_suggestion ? `<div class="fc-card-meta">纠偏建议（目标页：${targetLink}）：${esc(c.remediation_suggestion)}</div>` : ""}
         <div class="fc-review-row">

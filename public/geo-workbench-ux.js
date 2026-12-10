@@ -17,6 +17,28 @@
   // 1. Safe Markdown renderer for non-JSON reports
   // ═══════════════════════════════════════════════
 
+  function formatExcerptPlainText(raw) {
+    let s = String(raw ?? "");
+    if (!s) return "";
+    s = s.replace(/!\[([^\]]*)\]\([^)]+\)/g, "$1");
+    s = s.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1");
+    s = s.replace(/(?:\|\s*:?-{2,}:?\s*)+\|?/g, " ");
+    s = s.replace(/\|\s*\|/g, "；");
+    s = s.replace(/^\s*\|+|\|+\s*$/gm, "");
+    s = s.replace(/\s*\|\s*/g, " · ");
+    s = s.replace(/(?:^|\s)(?:-{3,}|\*{3,}|_{3,})(?=\s|$)/g, " ");
+    s = s.replace(/(?:^|\s)#{1,6}\s+/g, " ");
+    s = s.replace(/(?:^|\n)\s*>\s?/g, " ");
+    s = s.replace(/`([^`]+)`/g, "$1");
+    s = s.replace(/~~([^~]+)~~/g, "$1");
+    s = s.replace(/\*\*|__/g, "");
+    s = s.replace(/(^|\s)\*([^*\s][^*]*?)\*(?=\s|$|[，。！？、：；,.!?;:])/g, "$1$2");
+    s = s.replace(/\s+-\s+(?=\S)/g, " · ");
+    s = s.replace(/(?:[；·]\s*){2,}/g, "；");
+    s = s.replace(/^[；·\s]+|[·\s]+$/g, "");
+    return s.replace(/\s{2,}/g, " ").trim();
+  }
+
   function formatInlineMarkdown(raw) {
     let text = escapeHtml(String(raw ?? ""));
     text = text.replace(/`([^`\n]+)`/g, "<code>$1</code>");
@@ -377,6 +399,7 @@
   bindSkillFormEnhancer();
 
   Object.assign(GEO, {
+    formatExcerptPlainText,
     renderMarkdownReportHtml,
     enhanceStageDrawerWithResults,
     enhanceSkillBriefForm,

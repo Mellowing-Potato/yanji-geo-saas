@@ -1405,6 +1405,85 @@ class ClientPeriodicReportTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_periodic_report_html_cleans_markdown_localizes_enums_and_formats_timestamps(): void
+    {
+        [$tenant, $admin] = $this->createTenantAdmin('periodic-clean-delivery');
+        $project = $this->createProjectFor($tenant, $admin, '青岚协作', 'https://qinglan.example.com');
+        [$set, $ver] = $this->createQuestionSetVersion($tenant, $project, $admin, '交付校验问集', 1, [
+            ['key' => 'q1', 'question' => '制造业协同软件如何选型？', 'is_branded' => false, 'intent_tier' => 'research'],
+            ['key' => 'q2', 'question' => '青岚协作与同类产品对比？', 'is_branded' => true, 'intent_tier' => 'comparison'],
+            ['key' => 'q3', 'question' => '青岚协作私有化采购报价？', 'is_branded' => true, 'intent_tier' => 'purchase'],
+        ]);
+
+        $inPeriodAt = $this->anchorTime->subHours(2);
+        $this->seedRun($tenant, $project, $admin, [
+            'batch_id' => 'batch_clean_001',
+            'question_index' => 0,
+            'question' => '制造业协同软件如何选型？',
+            'question_set_id' => $set->id,
+            'question_set_version_id' => $ver->id,
+            'question_item_key' => 'q1',
+            'intent_tier' => 'research',
+            'is_branded' => false,
+            'config_version' => 'cfg_clean',
+            'answer_text' => "### 选型建议\n**青岚协作**支持[私有化部署](https://qinglan.example.com)。\n| 品牌 | 特性 |\n| --- | --- |\n| 青岚协作 | 权限隔离 |",
+            'created_at' => $inPeriodAt,
+            'completed_at' => $inPeriodAt->addMinute(),
+        ]);
+
+        TenantContext::set($tenant);
+        ProjectSiteAudit::forceCreate([
+            'tenant_id' => $tenant->id,
+            'project_id' => $project->id,
+            'created_by' => $admin->id,
+            'requested_url' => 'https://qinglan.example.com/',
+            'final_url' => 'https://qinglan.example.com/',
+            'http_status' => 200,
+            'verdict' => ProjectSiteAudit::VERDICT_READY,
+            'crawl_facts' => ['indexability' => ['has_noindex' => false], 'canonical' => ['status' => 'self']],
+            'robots_diagnosis' => ['search_status' => 'all_allowed', 'training_status' => 'all_restricted'],
+            'json_ld_diagnosis' => ['status' => 'ok'],
+            'audited_at' => $inPeriodAt,
+            'created_at' => $inPeriodAt,
+            'updated_at' => $inPeriodAt,
+        ]);
+        TenantContext::forget();
+
+        Sanctum::actingAs($admin, ['*']);
+        $createRes = $this->forTenant($tenant)->postJson(
+            "/api/v1/projects/{$project->id}/periodic-reports",
+            [
+                'period_start' => $inPeriodAt->subDay()->format('Y-m-d'),
+                'period_end' => $inPeriodAt->addDay()->format('Y-m-d'),
+                'batch_ids' => ['batch_clean_001'],
+            ],
+        )->assertCreated();
+
+        $reportId = (int) $createRes->json('data.id');
+        $html = (string) $this->forTenant($tenant)
+            ->get("/api/v1/projects/{$project->id}/periodic-reports/{$reportId}/export/html")
+            ->assertOk()
+            ->getContent();
+
+        // 1. 代表回答摘录无原始 Markdown 标记泄漏
+        $this->assertStringContainsString('青岚协作', $html);
+        $this->assertStringNotContainsString('### 选型建议', $html);
+        $this->assertStringNotContainsString('**青岚协作**', $html);
+        $this->assertStringNotContainsString('| --- |', $html);
+
+        // 2. 意图分层与体检状态中文显示，不裸露 research/comparison/purchase 或 all_allowed
+        $this->assertStringContainsString('研究认知', $html);
+        $this->assertStringNotContainsString('· research<', $html);
+        $this->assertStringContainsString('全部允许', $html);
+        $this->assertStringNotContainsString('all_allowed', $html);
+
+        // 3. 冻结时间格式化为可读本地时间，不裸露 UTC ISO 8601
+        $this->assertDoesNotMatchRegularExpression('/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+00:00/', $html);
+        $this->assertStringContainsString('UTC+8', $html);
+
+        Http::assertNothingSent();
+    }
+
     // ── 测试夹具辅助 ───────────────────────────────────────────────────────
 
     /** @return array{0: Tenant, 1: User} */

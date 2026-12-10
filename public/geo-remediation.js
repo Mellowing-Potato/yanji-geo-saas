@@ -87,6 +87,92 @@
     return String(value);
   }
 
+  function cleanExcerpt(raw) {
+    if (typeof GEO.formatExcerptPlainText === "function") {
+      return GEO.formatExcerptPlainText(raw);
+    }
+    let s = String(raw ?? "");
+    if (!s) return "";
+    s = s.replace(/!\[([^\]]*)\]\([^)]+\)/g, "$1");
+    s = s.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1");
+    s = s.replace(/(?:\|\s*:?-{2,}:?\s*)+\|?/g, " ");
+    s = s.replace(/\|\s*\|/g, "；");
+    s = s.replace(/^\s*\|+|\|+\s*$/gm, "");
+    s = s.replace(/\s*\|\s*/g, " · ");
+    s = s.replace(/(?:^|\s)(?:-{3,}|\*{3,}|_{3,})(?=\s|$)/g, " ");
+    s = s.replace(/(?:^|\s)#{1,6}\s+/g, " ");
+    s = s.replace(/(?:^|\n)\s*>\s?/g, " ");
+    s = s.replace(/`([^`]+)`/g, "$1");
+    s = s.replace(/~~([^~]+)~~/g, "$1");
+    s = s.replace(/\*\*|__/g, "");
+    s = s.replace(/(^|\s)\*([^*\s][^*]*?)\*(?=\s|$|[，。！？、：；,.!?;:])/g, "$1$2");
+    s = s.replace(/\s+-\s+(?=\S)/g, " · ");
+    s = s.replace(/(?:[；·]\s*){2,}/g, "；");
+    s = s.replace(/^[；·\s]+|[·\s]+$/g, "");
+    return s.replace(/\s{2,}/g, " ").trim();
+  }
+
+  const MENTION_CHANGE_LABELS = {
+    gained: "新增提及",
+    lost: "提及流失",
+    retained: "保持提及",
+    still_absent: "仍未提及",
+    incomparable_segmented: "口径变化（已分段）",
+  };
+
+  const RULE_CODE_LABELS = {
+    brand_not_mentioned: "未提及品牌",
+    forbidden_claim_matched: "命中禁用误述",
+    official_domain_mismatch: "官网域名不一致",
+    official_domain_matched: "官网域名一致",
+    official_website_unparseable: "官网地址格式待核实",
+    official_website_not_mentioned: "未提及官网",
+    numeric_topic_not_mentioned: "未提及数值主题",
+    numeric_value_mismatch: "数值 / 价格不一致",
+    numeric_value_matched: "数值 / 价格一致",
+    ambiguous_numeric_claim: "数值表述待核实",
+    qualification_conflict: "资质声明冲突",
+    qualification_expiry_mismatch: "资质有效期不一致",
+    qualification_matched: "资质表述一致",
+    qualification_needs_review: "资质表述待核实",
+    qualification_not_mentioned: "未提及资质",
+    fact_value_matched: "事实表述一致",
+    semantic_review_recommended: "建议人工语义复核",
+    fact_not_mentioned: "未提及该事实",
+  };
+
+  const ARTICLE_STATUS_LABELS = {
+    draft: "草稿",
+    editing: "编辑中",
+    pending: "待审核",
+    approved: "已审核",
+    published: "已发布",
+    recycled: "回收站",
+  };
+
+  const BRIEF_STATUS_LABELS = {
+    draft: "待人工确认",
+    confirmed: "已确认待改文",
+    in_refinement: "内容优化中",
+    ready_for_retest: "待复测",
+    retested: "已完成复测",
+  };
+
+  function mentionChangeLabel(code) {
+    const key = String(code || "incomparable_segmented");
+    return MENTION_CHANGE_LABELS[key] || key;
+  }
+
+  function ruleCodeLabel(code) {
+    const key = String(code || "");
+    return RULE_CODE_LABELS[key] || key || "规则核查";
+  }
+
+  function articleStatusLabel(status) {
+    const key = String(status || "");
+    return ARTICLE_STATUS_LABELS[key] || key;
+  }
+
   function currentScope(projectOverride = null) {
     const tenantId = Number(state.tenant?.id || state.user?.tenant_id || 0);
     const userId = Number(state.user?.id || 0);
@@ -169,8 +255,8 @@
             </div>
             <div class="rm-card-title">${esc(item.target_question)}</div>
             <div class="rm-card-meta">${esc(item.diagnosis_summary)}</div>
-            ${baseEx ? `<blockquote class="rm-excerpt">上期回答摘录：${esc(baseEx)}</blockquote>` : ""}
-            ${curEx ? `<blockquote class="rm-excerpt">本期回答摘录：${esc(curEx)}</blockquote>` : ""}
+            ${baseEx ? `<blockquote class="rm-excerpt">上期回答摘录：${esc(cleanExcerpt(baseEx))}</blockquote>` : ""}
+            ${curEx ? `<blockquote class="rm-excerpt">本期回答摘录：${esc(cleanExcerpt(curEx))}</blockquote>` : ""}
           </article>`;
         }).join("");
       }
@@ -189,12 +275,12 @@
             <div class="rm-card-head">
               <div class="rm-card-badges">
                 <span class="md-badge md-badge--danger">幻觉冲突 #${esc(c.id)}</span>
-                <span class="rm-hint">事实 v${esc(c.fact_version_number)} · ${esc(c.rule_code)}</span>
+                <span class="rm-hint">事实 v${esc(c.fact_version_number)} · ${esc(ruleCodeLabel(c.rule_code))}</span>
               </div>
               <button class="md-btn md-btn--secondary md-btn--sm" type="button" data-rm-draft-conflict="${esc(c.id)}">转为纠偏简报</button>
             </div>
             <div class="rm-card-title">${esc(snap.subject || "")} · ${esc(snap.predicate || "")}：${esc(snap.fact_value || "")}</div>
-            ${c.answer_excerpt ? `<blockquote class="rm-excerpt">${esc(c.answer_excerpt)}</blockquote>` : ""}
+            ${c.answer_excerpt ? `<blockquote class="rm-excerpt">${esc(cleanExcerpt(c.answer_excerpt))}</blockquote>` : ""}
           </article>`;
         }).join("");
       }
@@ -202,11 +288,12 @@
   }
 
   function briefStatusBadge(status, label) {
-    if (status === "retested") return `<span class="md-badge md-badge--success">${esc(label || "已完成复测")}</span>`;
+    const resolvedLabel = label || BRIEF_STATUS_LABELS[status] || "待人工确认";
+    if (status === "retested") return `<span class="md-badge md-badge--success">${esc(resolvedLabel)}</span>`;
     if (status === "confirmed" || status === "in_refinement" || status === "ready_for_retest") {
-      return `<span class="md-badge md-badge--primary">${esc(label || status)}</span>`;
+      return `<span class="md-badge md-badge--primary">${esc(resolvedLabel)}</span>`;
     }
-    return `<span class="md-badge md-badge--neutral">${esc(label || "待人工确认")}</span>`;
+    return `<span class="md-badge md-badge--neutral">${esc(resolvedLabel)}</span>`;
   }
 
   function renderBriefsSection() {
@@ -232,7 +319,7 @@
       const articleOpts = [`<option value="">暂不关联文章</option>`].concat(
         articles.map((a) => {
           const sel = Number(brief.target_article_id) === Number(a.id) ? " selected" : "";
-          return `<option value="${esc(a.id)}"${sel}>#${esc(a.id)} · ${esc(a.title)}（v${esc(a.version)} · ${esc(a.status)}）</option>`;
+          return `<option value="${esc(a.id)}"${sel}>#${esc(a.id)} · ${esc(a.title)}（v${esc(a.version)} · ${esc(articleStatusLabel(a.status))}）</option>`;
         }),
       ).join("");
 
@@ -247,7 +334,7 @@
             const cmpBadge = rt.comparable
               ? `<span class="md-badge md-badge--success">同口径可比</span>`
               : `<span class="md-badge md-badge--warning">口径变化 · 已分段</span>`;
-            const changeLabel = rt.delta_summary?.mention_status_change || "incomparable_segmented";
+            const changeLabel = mentionChangeLabel(rt.delta_summary?.mention_status_change || "incomparable_segmented");
             return `<div class="rm-retest-item">
               <div class="rm-card-badges">
                 ${cmpBadge}
@@ -255,7 +342,7 @@
                 <span class="rm-hint">提及变化：${esc(changeLabel)} · 文章版本：${rt.article_version_after ? `v${esc(rt.article_version_after)}` : "未登记"} · ${esc(fmtDate(rt.recorded_at))}</span>
               </div>
               <div class="rm-card-meta">${esc(rt.comparability_note || "")}</div>
-              ${rt.after_snapshot?.answer_excerpt ? `<blockquote class="rm-excerpt">复测回答摘录：${esc(rt.after_snapshot.answer_excerpt)}</blockquote>` : ""}
+              ${rt.after_snapshot?.answer_excerpt ? `<blockquote class="rm-excerpt">复测回答摘录：${esc(cleanExcerpt(rt.after_snapshot.answer_excerpt))}</blockquote>` : ""}
             </div>`;
           }).join("")}</div>`
         : "";

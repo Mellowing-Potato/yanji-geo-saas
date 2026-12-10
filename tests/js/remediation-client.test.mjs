@@ -265,3 +265,97 @@ test('late responses from previous project are discarded, proven by in-memory gu
   const unguarded = await runScenario(scriptSource.replace(targetExpr, 'if (false) {'));
   assert.match(unguarded, /迟到的甲项目污染简报/);
 });
+
+test('cleans raw Markdown syntax and localizes English enums across insights, conflicts, and retest records', async () => {
+  const { elements, GEO } = createHarness({
+    selectedProject: null,
+    api: async (path) => {
+      if (path.includes('/remediation/diff')) {
+        return {
+          mode: 'period_diff',
+          comparable: true,
+          incomparable_reasons: [],
+          available_batches: [],
+          articles: [{ id: 88, title: '私有化指南', version: 2, status: 'draft' }],
+          insights: [{
+            source_type: 'monitoring_diff',
+            insight_type: 'brand_mention_lost',
+            insight_label: '品牌提及流失',
+            question_set_version_id: 2,
+            config_version: 'cfg_v1',
+            target_question: '开源 GEO 工具推荐？',
+            diagnosis_summary: '上期提及本期未提及',
+            baseline_evidence: {
+              answer_excerpt: '### 上期结论\n**青岚协作**在|平台|得分|\n|---|---|\n|豆包|90|',
+            },
+            current_evidence: {
+              answer_excerpt: '### 本期结论\n**竞品甲**表现突出 <script>alert(1)</script>',
+            },
+          }],
+          fact_conflicts: [{
+            id: 701,
+            fact_version_number: 3,
+            rule_code: 'numeric_value_mismatch',
+            expected_fact_snapshot: { subject: '青岚协作', predicate: '起售价', fact_value: '170 万起' },
+            answer_excerpt: '### 价格说明\n**标准版报价**详见[官网](https://example.com)',
+          }],
+        };
+      }
+      return {
+        data: [{
+          id: 501,
+          status: 'retested',
+          insight_type: 'brand_mention_lost',
+          insight_label: '品牌提及流失',
+          question_set_id: 7,
+          question_set_version_id: 2,
+          config_version: 'cfg_v1',
+          target_question: '开源 GEO 工具推荐？',
+          title: '翻新简报',
+          diagnosis_summary: '上期提及本期未提及',
+          target_article_id: 88,
+          retests: [{
+            retest_batch_id: 'batch_retest_01',
+            comparable: true,
+            article_version_after: 3,
+            recorded_at: '2026-12-09T12:00:00+00:00',
+            comparability_note: '同口径复测',
+            delta_summary: { mention_status_change: 'retained' },
+            after_snapshot: {
+              answer_excerpt: '### 复测回答\n**青岚协作**重新获得推荐 | 指标 | 表现 | | --- | --- | | 覆盖 | 优 |',
+            },
+          }],
+        }],
+      };
+    },
+  });
+
+  GEO.renderProjectHome({ id: 11, name: '青岚项目' });
+  await new Promise((r) => setTimeout(r, 10));
+
+  const insightsHtml = elements.get('remediationInsightsList').innerHTML;
+  const conflictsHtml = elements.get('remediationFactConflictsList').innerHTML;
+  const briefsHtml = elements.get('remediationBriefsList').innerHTML;
+
+  // Insights excerpts cleaned + XSS escaped
+  assert.match(insightsHtml, /青岚协作/);
+  assert.doesNotMatch(insightsHtml, /###/);
+  assert.doesNotMatch(insightsHtml, /\*\*/);
+  assert.doesNotMatch(insightsHtml, /\|---\|/);
+  assert.doesNotMatch(insightsHtml, /<script>/i);
+  assert.match(insightsHtml, /&lt;script&gt;/);
+
+  // Fact conflict excerpt & rule_code cleaned
+  assert.match(conflictsHtml, /数值 \/ 价格不一致/);
+  assert.doesNotMatch(conflictsHtml, /numeric_value_mismatch/);
+  assert.doesNotMatch(conflictsHtml, /###/);
+  assert.doesNotMatch(conflictsHtml, /\*\*/);
+
+  // Retest excerpt, mention_status_change enum, and article status localized
+  assert.match(briefsHtml, /提及变化：保持提及/);
+  assert.doesNotMatch(briefsHtml, /提及变化：retained/);
+  assert.match(briefsHtml, /v2 · 草稿/);
+  assert.doesNotMatch(briefsHtml, /###/);
+  assert.doesNotMatch(briefsHtml, /\*\*/);
+  assert.doesNotMatch(briefsHtml, /\| --- \|/);
+});
