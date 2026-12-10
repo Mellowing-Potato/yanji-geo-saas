@@ -55,7 +55,7 @@
       "tag": "input",
       "name": "document",
       "type": "file",
-      "accept": ".pdf,.txt,.md,.docx,.csv"
+      "accept": ".pdf,.txt,.md,.docx,.pptx,.xlsx,.csv"
     },
     {
       "tag": "select",
