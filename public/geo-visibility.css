@@ -297,3 +297,11 @@ a { color: var(--md-primary-hover); text-decoration: none; }
 .geo-visibility .gv-cmp-cell { padding: var(--md-space-3); border: 1px solid var(--md-border-subtle); border-radius: var(--md-radius-sm); background: var(--md-surface-soft); display: flex; flex-direction: column; gap: var(--md-space-2); font-size: var(--md-fs-xs); line-height: var(--md-leading-ui); min-width: 0; }
 .geo-visibility .gv-cmp-excerpt { padding: var(--md-space-2) var(--md-space-3); border-left: 3px solid var(--md-border-strong); border-radius: var(--md-radius-xs); background: var(--md-surface); color: var(--md-text-secondary); overflow-wrap: anywhere; }
 .geo-visibility .gv-mono { font-family: var(--md-font-mono); font-size: var(--md-fs-xs); }
+.geo-visibility .gv-dist-list { display: flex; flex-direction: column; gap: var(--md-space-2); }
+.geo-visibility .gv-dist-row { display: grid; gap: var(--md-space-1); padding: var(--md-space-3); border: 1px solid var(--md-border-subtle); border-radius: var(--md-radius-sm); background: var(--md-surface-soft); text-align: left; cursor: pointer; font-family: var(--md-font-sans); color: var(--md-text-secondary); }
+.geo-visibility .gv-dist-row:hover { border-color: var(--md-primary-border); background: var(--md-surface-hover); }
+.geo-visibility .gv-dist-row.is-active { border-color: var(--md-primary-border); background: var(--md-primary-soft); color: var(--md-text-strong); }
+.geo-visibility .gv-dist-head { display: flex; align-items: center; justify-content: space-between; gap: var(--md-space-2); flex-wrap: wrap; font-size: var(--md-fs-xs); }
+.geo-visibility .gv-dist-title { font-weight: var(--md-weight-semibold); color: var(--md-text-strong); display: inline-flex; align-items: center; gap: var(--md-space-2); flex-wrap: wrap; }
+.geo-visibility .gv-dist-meter { width: 100%; height: var(--md-space-2); accent-color: var(--md-primary); border-radius: var(--md-radius-xs); }
+.geo-visibility .gv-dist-meta { display: flex; align-items: center; justify-content: space-between; gap: var(--md-space-2); flex-wrap: wrap; font-size: var(--md-fs-xs); color: var(--md-text-muted); }

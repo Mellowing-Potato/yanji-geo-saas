@@ -912,4 +912,118 @@ await flush();
 check('内存移除迟到响应守卫时旧项目 SOV 数据确实污染当前视图（证明防串项目断言非空转）',
   controlNodes.get('#sovCitationHost').innerHTML.includes('移除守卫后泄漏的旧项目SOV卡片'));
 
+// 测试多平台第三方信源分布图渲染（零内联 style）及点击平台类别筛选明细表
+const distNodes = new Map(elementIds.map((id) => ['#' + id, makeElement(id)]));
+distNodes.get('#projectId').value = '11';
+const distBrowser = {
+  ...browser,
+  document: {
+    ...browser.document,
+    querySelector: (sel) => distNodes.get(sel) || null,
+  },
+  window: {
+    ...browser.window,
+    GEO_VISIBILITY_BRIDGE: {
+      apiGet: (path) => {
+        if (path.startsWith('/api/v1/visibility/sov-summary')) {
+          return Promise.resolve({
+            data: {
+              project_id: 11,
+              cohorts: [{
+                cohort_key: 'dist:11',
+                question_set_name: '多平台分布测试集',
+                version_number: 1,
+                config_version: 'cfg_dist',
+                entity_config_version: 'ecfg_dist',
+                batch_count: 1,
+                denominator: { planned_count: 2, qualified_completed_count: 2 },
+                strata: {
+                  unbranded: {
+                    denominator: { planned_count: 2, qualified_completed_count: 2 },
+                    sov: { entities: [] },
+                    citations: { qualified_runs_count: 2, verifiable_runs_count: 2, unverifiable_runs_count: 0, brand_domains_confirmed: false },
+                    sources: {
+                      platform_distribution: {
+                        total_source_hosts: 2,
+                        total_third_party_hosts: 2,
+                        third_party_host_share: 1.0,
+                        categories: [
+                          {
+                            category_key: 'official_account_social',
+                            category_label: '官号与内容社区',
+                            is_third_party: true,
+                            host_count: 1,
+                            unique_url_count: 1,
+                            retrieval_run_count: 2,
+                            retrieval_rate: 1.0,
+                            answer_citation_run_count: 1,
+                            share_of_host_hits: 0.6,
+                            top_hosts: [{ host: 'zhihu.com', platform_label: '知乎', retrieval_run_count: 2 }],
+                          },
+                          {
+                            category_key: 'vertical_industry_media',
+                            category_label: '垂媒与行业评测',
+                            is_third_party: true,
+                            host_count: 1,
+                            unique_url_count: 1,
+                            retrieval_run_count: 1,
+                            retrieval_rate: 0.5,
+                            answer_citation_run_count: 1,
+                            share_of_host_hits: 0.4,
+                            top_hosts: [{ host: 'propertyguru.com.sg', platform_label: 'PropertyGuru SG', retrieval_run_count: 1 }],
+                          },
+                        ],
+                      },
+                      hosts: [
+                        { host: 'zhihu.com', ownership: 'third_party', platform_category: 'official_account_social', platform_category_label: '官号与内容社区', platform_label: '知乎', retrieval_run_count: 2, answer_citation_run_count: 1, unique_url_count: 1, covered_questions: [{ question: '问题A' }], evidence_runs: [] },
+                        { host: 'propertyguru.com.sg', ownership: 'third_party', platform_category: 'vertical_industry_media', platform_category_label: '垂媒与行业评测', platform_label: 'PropertyGuru SG', retrieval_run_count: 1, answer_citation_run_count: 1, unique_url_count: 1, covered_questions: [{ question: '问题B' }], evidence_runs: [] },
+                      ],
+                      urls: [],
+                    },
+                  },
+                  branded: { denominator: { planned_count: 0, qualified_completed_count: 0 }, sov: { entities: [] }, citations: {}, sources: { hosts: [], urls: [] } },
+                },
+                opportunities: { items: [] },
+              }],
+            },
+          });
+        }
+        return Promise.resolve({ data: {} });
+      },
+      apiReq: () => Promise.resolve({}),
+      currentProjectId: () => 11,
+      visibilityOwner: () => ({ userId: 101, tenantId: 11 }),
+      esc: (s) => String(s ?? ''),
+      fmtInt: (n) => String(n ?? 0),
+    },
+  },
+};
+runInNewContext(sovSource, distBrowser);
+distBrowser.window.GEO_VISIBILITY_SOV.onProjectChange(11);
+await flush();
+const distHtml = distNodes.get('#sovCitationHost').innerHTML;
+check('多平台信源分布图渲染 #sovPlatformDistributionBox 且包含语义 progress 条与零内联 style',
+  distHtml.includes('id="sovPlatformDistributionBox"')
+  && distHtml.includes('class="gv-dist-meter"')
+  && !/\sstyle=/i.test(distHtml)
+  && distHtml.includes('官号与内容社区')
+  && distHtml.includes('PropertyGuru SG'));
+
+// 点击「垂媒与行业评测」类别后，下方表格仅保留 propertyguru.com.sg，且原证据索引保持为 1
+distNodes.get('#sovCitationHost').trigger('click', {
+  target: {
+    closest(sel) {
+      if (sel === '[data-source-category]') return { getAttribute: () => 'vertical_industry_media' };
+      return null;
+    },
+  },
+});
+const filteredHtml = distNodes.get('#sovCitationHost').innerHTML;
+const tableStart = filteredHtml.indexOf('双列高频信源榜');
+const tableHtml = filteredHtml.slice(tableStart);
+check('点击多平台分布图类别可精确过滤下方信源表并保持原证据索引',
+  tableHtml.includes('propertyguru.com.sg')
+  && !tableHtml.includes('zhihu.com')
+  && tableHtml.includes('data-sov-source-evidence="1"'));
+
 console.log(`\n全部通过：${checks} 项断言\n`);

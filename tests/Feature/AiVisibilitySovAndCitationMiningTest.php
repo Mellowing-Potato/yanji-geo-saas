@@ -757,6 +757,69 @@ class AiVisibilitySovAndCitationMiningTest extends TestCase
         }
     }
 
+    public function test_computes_multi_platform_third_party_source_distribution_without_double_counting_runs(): void
+    {
+        Sanctum::actingAs($this->adminA, ['*']);
+
+        $version = $this->createCohortVersion($this->projectA, '多平台信源分布问集', 1, [
+            ['key' => 'q1', 'question' => '工商业方案怎么选？', 'branded' => false, 'tier' => 'research'],
+            ['key' => 'q2', 'question' => '新加坡与国内方案对比？', 'branded' => false, 'tier' => 'comparison'],
+        ]);
+
+        // Run 1 同时出现知乎与微信公众号（同属「官号与内容社区」），该类别回答覆盖数应计 1 而非 2！
+        $run1 = $this->seedCohortRun($this->projectA, $version, 'batch-dist-1', 0, 'q1', false, 'research', 'cfg_dist', [
+            'answer_text' => '参考知乎实测 https://zhihu.com/question/1001 与 36氪评测 https://36kr.com/p/2001 。',
+        ]);
+        $this->attachSource($run1, 1, 'https://zhihu.com/question/1001', '知乎评测', '知乎摘要');
+        $this->attachSource($run1, 2, 'https://mp.weixin.qq.com/s/demo01', '公众号深度解析', '微信摘要');
+        $this->attachSource($run1, 3, 'https://36kr.com/p/2001', '36氪报道', '垂媒摘要');
+
+        // Run 2 出现 PropertyGuru SG（垂媒）与官网域名（品牌自有）
+        $run2 = $this->seedCohortRun($this->projectA, $version, 'batch-dist-1', 1, 'q2', false, 'comparison', 'cfg_dist', [
+            'answer_text' => '可查看 https://propertyguru.com.sg/guide/demo 及官网 https://qingsong.example.test/docs 。',
+        ]);
+        $this->attachSource($run2, 1, 'https://propertyguru.com.sg/guide/demo', 'PropertyGuru SG', 'SG 垂媒');
+        $this->attachSource($run2, 2, 'https://qingsong.example.test/docs', '青松官网', '品牌文档');
+
+        // 确认本品牌域名 qingsong.example.test
+        $this->forTenant($this->tenantA)->putJson('/api/v1/visibility/entity-config', [
+            'project_id' => $this->projectA->id,
+            'brand_name' => '青松智造',
+            'brand_aliases' => ['QingSong'],
+            'brand_domains' => ['qingsong.example.test'],
+            'competitors' => [],
+            'confirmed' => true,
+        ])->assertOk();
+
+        $res = $this->forTenant($this->tenantA)
+            ->getJson('/api/v1/visibility/sov-summary?project_id='.$this->projectA->id.'&batch_id=batch-dist-1')
+            ->assertOk();
+
+        $dist = $res->json('data.cohorts.0.strata.unbranded.sources.platform_distribution');
+        $this->assertSame(5, $dist['total_source_hosts']);
+        $this->assertSame(4, $dist['total_third_party_hosts']);
+
+        $byKey = collect($dist['categories'])->keyBy('category_key');
+        // 官号与内容社区：2 个域名（zhihu.com + mp.weixin.qq.com），但只在 Run 1 出现 -> retrieval_run_count 必须为 1
+        $this->assertSame(2, $byKey['official_account_social']['host_count']);
+        $this->assertSame(1, $byKey['official_account_social']['retrieval_run_count']);
+        $this->assertSame(1, $byKey['official_account_social']['answer_citation_run_count']);
+
+        // 垂媒与行业评测：36kr.com (Run 1) + propertyguru.com.sg (Run 2) -> retrieval_run_count = 2
+        $this->assertSame(2, $byKey['vertical_industry_media']['host_count']);
+        $this->assertSame(2, $byKey['vertical_industry_media']['retrieval_run_count']);
+
+        // 品牌官网与自有域名
+        $this->assertSame(1, $byKey['official_brand']['host_count']);
+        $this->assertFalse($byKey['official_brand']['is_third_party']);
+
+        // 宿主机明细表携带 platform_category / platform_label
+        $hosts = collect($res->json('data.cohorts.0.strata.unbranded.sources.hosts'))->keyBy('host');
+        $this->assertSame('official_account_social', $hosts['mp.weixin.qq.com']['platform_category']);
+        $this->assertSame('微信公众号', $hosts['mp.weixin.qq.com']['platform_label']);
+        $this->assertSame('vertical_industry_media', $hosts['propertyguru.com.sg']['platform_category']);
+    }
+
     private function forTenant(Tenant $tenant): self
     {
         return $this
