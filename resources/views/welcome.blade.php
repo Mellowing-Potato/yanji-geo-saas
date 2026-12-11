@@ -318,6 +318,7 @@
     <script src="/geo-fact-cards.js?v={{ \App\Support\PublicAssetVersion::for('geo-fact-cards.js') }}" defer></script>
     <script src="/geo-remediation.js?v={{ \App\Support\PublicAssetVersion::for('geo-remediation.js') }}" defer></script>
     <script src="/geo-publication-checks.js?v={{ \App\Support\PublicAssetVersion::for('geo-publication-checks.js') }}" defer></script>
+    <script src="/geo-monitoring-schedule.js?v={{ \App\Support\PublicAssetVersion::for('geo-monitoring-schedule.js') }}" defer></script>
     <script src="/geo-entry-usage.js?v={{ \App\Support\PublicAssetVersion::for('geo-entry-usage.js') }}" defer></script>
     <script src="/geo-enterprise-draft.js?v={{ \App\Support\PublicAssetVersion::for('geo-enterprise-draft.js') }}" defer></script>
     <script src="/geo-entry-enterprise-knowledge.js?v={{ \App\Support\PublicAssetVersion::for('geo-entry-enterprise-knowledge.js') }}" defer></script>

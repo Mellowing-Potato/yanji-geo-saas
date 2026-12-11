@@ -777,6 +777,93 @@
                             </section>
                         </div>
                     </section>
+                    <section class="md-panel" id="projectMonitoringScheduleSection" aria-labelledby="projectMonitoringScheduleTitle">
+                        <div class="md-panel-head">
+                            <div class="sa-head-title">
+                                <h2 id="projectMonitoringScheduleTitle">定时周期巡检与异动告警</h2>
+                                <span class="md-badge md-badge--neutral" id="msStatusBadge">默认关闭</span>
+                                <span class="md-badge md-badge--neutral" id="msUnreadBadge">0 条未处理告警</span>
+                            </div>
+                            <div class="sa-head-actions">
+                                <button class="md-btn md-btn--secondary md-btn--sm" id="msReloadButton" type="button">刷新状态</button>
+                                <button class="md-btn md-btn--secondary md-btn--sm" id="msRunNowButton" type="button">立即执行受控巡检</button>
+                            </div>
+                        </div>
+                        <div class="md-panel-body">
+                            <p class="sa-intro">按项目配置周/双周巡检：多引擎采样入队前双重校验项目与工作区当日硬上限，遇未决未知结果达到阈值自动熔断暂停（绝不自动重发）；公开链接漂移复核全程零模型费；仅出现真实异动时产生告警。</p>
+                            <div class="callout" id="msCircuitBreakerBanner" hidden></div>
+                            <p class="md-status" id="msBudgetSummaryLine" role="status" aria-live="polite"></p>
+                            <form class="form-grid" id="msConfigForm">
+                                <label>
+                                    <span>启用定时巡检</span>
+                                    <select class="md-input" id="msEnabledSelect" name="enabled">
+                                        <option value="0">关闭（手动执行）</option>
+                                        <option value="1">开启（按周期自动执行）</option>
+                                    </select>
+                                </label>
+                                <label>
+                                    <span>巡检周期</span>
+                                    <select class="md-input" id="msCadenceSelect" name="cadence">
+                                        <option value="weekly">每周一次</option>
+                                        <option value="biweekly">每双周一次</option>
+                                    </select>
+                                </label>
+                                <label>
+                                    <span>含固定问集多引擎监测（消耗模型额度）</span>
+                                    <select class="md-input" id="msRunVisibilitySelect" name="run_visibility_sampling">
+                                        <option value="0">关闭（仅做零模型费外链与异动巡检）</option>
+                                        <option value="1">开启（受预算硬上限与未知熔断保护）</option>
+                                    </select>
+                                </label>
+                                <label>
+                                    <span>绑定固定问集</span>
+                                    <select class="md-input" id="msQuestionSetSelect" name="question_set_id">
+                                        <option value="">暂不绑定固定问集</option>
+                                    </select>
+                                </label>
+                                <label>
+                                    <span>单次巡检最大调用硬上限（次）</span>
+                                    <input class="md-input" id="msMaxCallsInput" name="max_calls_per_run" type="number" min="1" max="500" value="30">
+                                </label>
+                                <label>
+                                    <span>未知结果熔断阈值（条）</span>
+                                    <input class="md-input" id="msUnknownThresholdInput" name="circuit_breaker_unknown_threshold" type="number" min="1" max="20" value="2">
+                                </label>
+                                <label>
+                                    <span>自动复核公开链接漂移（零模型费）</span>
+                                    <select class="md-input" id="msRunPubChecksSelect" name="run_publication_drift_checks">
+                                        <option value="1">开启（经安全出站只读核查）</option>
+                                        <option value="0">关闭</option>
+                                    </select>
+                                </label>
+                                <label>
+                                    <span>提及率异动告警阈值（%）</span>
+                                    <input class="md-input" id="msMentionDropInput" name="mention_drop_threshold_pct" type="number" min="5" max="80" value="15">
+                                </label>
+                                <label>
+                                    <span>可选 Webhook 通道（仅异动推送）</span>
+                                    <select class="md-input" id="msWebhookChannelSelect" name="webhook_channel">
+                                        <option value="">仅站内告警（不推送外部 Webhook）</option>
+                                        <option value="feishu">飞书机器人 Webhook</option>
+                                        <option value="dingtalk">钉钉机器人 Webhook</option>
+                                        <option value="wecom">企业微信机器人 Webhook</option>
+                                        <option value="generic">通用 HTTPS JSON Webhook</option>
+                                    </select>
+                                </label>
+                                <label>
+                                    <span>HTTPS Webhook 地址（加密保存，不回显明文）</span>
+                                    <input class="md-input md-input--mono" id="msWebhookUrlInput" name="webhook_url" type="url" maxlength="1000" autocomplete="off" placeholder="留空保留已保存地址；输入新 https:// 地址覆盖">
+                                </label>
+                                <div class="form-actions span-2">
+                                    <button class="md-btn md-btn--primary md-btn--sm" id="msSaveButton" type="submit">保存巡检策略</button>
+                                    <button class="md-btn md-btn--secondary md-btn--sm" id="msResetBreakerButton" type="button" hidden>已排查并重置熔断</button>
+                                    <button class="md-btn md-btn--secondary md-btn--sm" id="msClearWebhookButton" type="button" hidden>清除已保存 Webhook</button>
+                                    <p class="md-status" id="msStatusMessage" role="status" aria-live="polite"></p>
+                                </div>
+                            </form>
+                            <div class="rm-list" id="msAlertsList"></div>
+                        </div>
+                    </section>
                     <section class="md-panel" aria-labelledby="projectHomeActivityTitle">
                         <div class="md-panel-head"><h2 id="projectHomeActivityTitle">最近动态</h2><a class="md-link" href="#asset">全部报告与文章 →</a></div>
                         <ol class="timeline" id="projectHomeActivity" hidden></ol>

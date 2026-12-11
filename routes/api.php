@@ -27,6 +27,7 @@ use App\Http\Controllers\Api\V1\ProjectBrandFactCardController;
 use App\Http\Controllers\Api\V1\ProjectController;
 use App\Http\Controllers\Api\V1\ProjectPeriodicReportController;
 use App\Http\Controllers\Api\V1\ProjectMicroActionController;
+use App\Http\Controllers\Api\V1\ProjectMonitoringScheduleController;
 use App\Http\Controllers\Api\V1\ProjectPublicationCheckController;
 use App\Http\Controllers\Api\V1\ProjectRemediationController;
 use App\Http\Controllers\Api\V1\ProjectSiteAuditController;
@@ -334,6 +335,21 @@ Route::prefix('v1')
         Route::get('projects/{projectId}/micro-actions/candidates', [ProjectMicroActionController::class, 'candidates'])
             ->whereNumber('projectId')
             ->middleware('can:project:view', 'scope:projects:read');
+
+        // ─── GEO-09：预算受控定时周期巡检与异动告警（默认关闭、熔断暂停、安全出站 Webhook）───
+        Route::get('projects/{projectId}/monitoring-schedule', [ProjectMonitoringScheduleController::class, 'show'])
+            ->whereNumber('projectId')
+            ->middleware('can:project:view', 'scope:projects:read');
+        Route::put('projects/{projectId}/monitoring-schedule', [ProjectMonitoringScheduleController::class, 'upsert'])
+            ->whereNumber('projectId')
+            ->middleware('can:project:create', 'scope:projects:write');
+        Route::post('projects/{projectId}/monitoring-schedule/run-now', [ProjectMonitoringScheduleController::class, 'runNow'])
+            ->whereNumber('projectId')
+            ->middleware('can:project:create', 'scope:projects:write', 'throttle:10,1');
+        Route::post('projects/{projectId}/monitoring-alerts/{alertId}/ack', [ProjectMonitoringScheduleController::class, 'acknowledgeAlert'])
+            ->whereNumber('projectId')
+            ->whereNumber('alertId')
+            ->middleware('can:project:create', 'scope:projects:write');
 
         // ─── 项目下的文章 ───
         Route::get('projects/{project}/articles', [ArticleController::class, 'projectArticles'])
