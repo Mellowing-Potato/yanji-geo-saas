@@ -120,12 +120,15 @@ class ProjectMonitoringSchedule extends Model
     public static function computeNextRunAt(string $cadence, ?string $timezone = null, ?CarbonImmutable $from = null): CarbonImmutable
     {
         $tz = ($timezone !== null && trim($timezone) !== '') ? trim($timezone) : self::DEFAULT_TIMEZONE;
+        $appTz = (string) config('app.timezone', 'UTC');
         $base = ($from ?? CarbonImmutable::now())->setTimezone($tz);
 
-        return match ($cadence) {
+        $next = match ($cadence) {
             self::CADENCE_BIWEEKLY => $base->addDays(14),
             default => $base->addDays(7),
         };
+
+        return $next->setTimezone($appTz);
     }
 
     public function maskedWebhookUrl(): ?string

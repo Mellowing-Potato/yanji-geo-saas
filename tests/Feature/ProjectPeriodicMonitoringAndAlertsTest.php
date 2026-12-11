@@ -407,9 +407,12 @@ class ProjectPeriodicMonitoringAndAlertsTest extends TestCase
             ])
             ->assertOk();
 
-        ProjectMonitoringSchedule::withoutGlobalScopes()
+        $schedule = ProjectMonitoringSchedule::withoutGlobalScopes()
             ->where('project_id', $project->id)
-            ->update(['next_run_at' => $this->fixedNow->subMinute()]);
+            ->firstOrFail();
+        $schedule->update([
+            'next_run_at' => $this->fixedNow->subMinute()->setTimezone((string) config('app.timezone', 'UTC')),
+        ]);
 
         // 运行调度命令 geo:monitoring-tick
         $this->artisan('geo:monitoring-tick')

@@ -416,7 +416,7 @@ final class ProjectPeriodicMonitoringService
      */
     public function tickDueSchedules(): array
     {
-        $now = CarbonImmutable::now();
+        $now = CarbonImmutable::now()->setTimezone((string) config('app.timezone', 'UTC'));
         $due = ProjectMonitoringSchedule::withoutGlobalScopes()
             ->where('enabled', true)
             ->where('status', ProjectMonitoringSchedule::STATUS_ACTIVE)
