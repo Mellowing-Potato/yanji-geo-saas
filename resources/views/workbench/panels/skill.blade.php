@@ -46,10 +46,26 @@
                          的 scrollToSkillCatalog）。落在标题上而不是 #skillFilters，
                          否则「单项技能」四个字会正好被顶出视口，人到了也不知道到了哪。 --}}
                     <div id="skillToolsPanel" role="tabpanel" aria-labelledby="skillToolsTab" hidden>
+                    <section class="md-panel" id="skillMicroActionsPanel" aria-labelledby="skillMicroActionsTitle">
+                        <div class="md-panel-head">
+                            <div>
+                                <p class="eyebrow">高频运营微动作 · 周/日级</p>
+                                <h3 id="skillMicroActionsTitle">数据驱动一键预填（零静默扣费）</h3>
+                            </div>
+                            <div class="heading-actions">
+                                <span class="md-badge md-badge--neutral">仅预填表单 · 需人工确认后执行</span>
+                                <button class="md-btn md-btn--secondary md-btn--sm" id="reloadMicroActionsButton" type="button">刷新微动作</button>
+                            </div>
+                        </div>
+                        <div class="md-panel-body">
+                            <p class="md-status" id="skillMicroActionsMessage" role="status" aria-live="polite">请先选择项目，系统将从本项目已有监测与事实卡数据生成零费用预填建议。</p>
+                            <div class="rm-list" id="skillMicroActionsGrid"></div>
+                        </div>
+                    </section>
                     <div class="panel-heading compact-heading" id="skillCatalogHeading">
                         <div>
-                            <p class="eyebrow">技能</p>
-                            <h3>单项技能</h3>
+                            <p class="eyebrow">技能分层</p>
+                            <h3>单项技能（高频运营动作 / 战略诊断大报告）</h3>
                         </div>
                         {{-- 2026-09-04 拆版式 · 步骤 2：「技能执行记录」列表撤到历史报告页。
                              同上，绝不能带 data-view-target。 --}}
@@ -58,6 +74,7 @@
                             <button class="button secondary small" id="reloadSkillsButton" type="button">刷新技能</button>
                         </div>
                     </div>
+                    <div class="skill-filters" id="skillTierFilters" role="group" aria-label="按运营频率分层筛选"></div>
                     <div class="skill-filters" id="skillFilters"></div>
                     <div class="skill-layout">
                         <div class="skill-catalog">

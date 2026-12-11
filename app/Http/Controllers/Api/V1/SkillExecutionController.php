@@ -54,12 +54,19 @@ class SkillExecutionController extends Controller
 
     /**
      * GET /api/v1/skills
-     * List all available skills, optionally filtered by category or stage.
+     * List all available skills, optionally filtered by category, stage, or GEO-10 tier.
      */
     public function skills(Request $request): JsonResponse
     {
         $category = $request->query('category');
         $stage = $request->query('stage');
+        $tier = $request->query('tier');
+
+        if ($tier !== null && $tier !== '') {
+            if (! in_array((string) $tier, \App\Services\DTOs\SkillDefinition::OPERATION_TIERS, true)) {
+                return response()->json(['message' => "Invalid tier: {$tier}"], 422);
+            }
+        }
 
         if ($stage !== null) {
             $skills = $this->registry->findByStage((int) $stage);
@@ -73,12 +80,22 @@ class SkillExecutionController extends Controller
             $skills = $this->registry->all();
         }
 
+        if ($tier !== null && $tier !== '') {
+            $skills = array_values(array_filter(
+                $skills,
+                static fn (\App\Services\DTOs\SkillDefinition $s): bool => $s->operationTier === (string) $tier,
+            ));
+        }
+
         // Convert DTOs to arrays for JSON response
         $data = array_map(fn($s) => [
             'id' => $s->id,
             'name' => $s->name,
             'category' => $s->category->value,
             'category_label' => $s->category->label(),
+            'operation_tier' => $s->operationTier,
+            'operation_tier_label' => $s->operationTierLabel(),
+            'cadence_label' => $s->cadenceLabel,
             'maturity' => $s->maturity,
             'requires_web' => $s->requiresWeb,
             'stage_index' => $s->stageIndex,

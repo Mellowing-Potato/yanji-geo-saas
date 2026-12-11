@@ -26,6 +26,7 @@ use App\Http\Controllers\Api\V1\PlatformSensitiveWordController;
 use App\Http\Controllers\Api\V1\ProjectBrandFactCardController;
 use App\Http\Controllers\Api\V1\ProjectController;
 use App\Http\Controllers\Api\V1\ProjectPeriodicReportController;
+use App\Http\Controllers\Api\V1\ProjectMicroActionController;
 use App\Http\Controllers\Api\V1\ProjectPublicationCheckController;
 use App\Http\Controllers\Api\V1\ProjectRemediationController;
 use App\Http\Controllers\Api\V1\ProjectSiteAuditController;
@@ -328,6 +329,11 @@ Route::prefix('v1')
             ->whereNumber('projectId')
             ->whereNumber('checkId')
             ->middleware('can:project:create', 'scope:projects:write');
+
+        // ─── GEO-10：三大高频运营微动作只读预填候选（零模型费、不自动执行）───
+        Route::get('projects/{projectId}/micro-actions/candidates', [ProjectMicroActionController::class, 'candidates'])
+            ->whereNumber('projectId')
+            ->middleware('can:project:view', 'scope:projects:read');
 
         // ─── 项目下的文章 ───
         Route::get('projects/{project}/articles', [ArticleController::class, 'projectArticles'])
