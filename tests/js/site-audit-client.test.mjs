@@ -580,3 +580,45 @@ test('site audit priority preference keeps reference-priority projects collapsed
   assert.equal(JSON.parse(patchCall.options.body).site_audit_priority, 'core');
   assert.equal(h.nodes.siteAuditPrioritySelect.value, 'core');
 });
+
+test('renders GEO-04 x GEO-05 brand fact consistency conflicts inside JSON-LD module with zero inline styles', async () => {
+  const h = createHarness();
+  const auditWithFactDrift = sampleAudit({
+    id: 715,
+    project_id: 41,
+    json_ld_diagnosis: {
+      brand_fact_consistency: {
+        status: 'conflicts_detected',
+        active_cards_checked_count: 2,
+        conflict_count: 1,
+        high_severity_count: 1,
+        stale_reference_count: 0,
+        findings: [
+          {
+            code: 'forbidden_claim_present',
+            severity: 'high',
+            surface: 'jsonld',
+            expected_fact: '青松智造 授权模式：按年订阅商业授权',
+            observed_snippet: '…误写为终身免费版本…',
+            message: '官网 JSON-LD 结构化数据出现禁用说法「终身免费」',
+          },
+        ],
+      },
+    },
+  });
+  h.setResponder(() => Promise.resolve({
+    data: [auditWithFactDrift],
+    latest: auditWithFactDrift,
+    project: { id: 41, site_audit_priority: 'core' },
+  }));
+
+  h.state.selectedProject = { id: 41, name: '官网事实核查项目', brand_url: 'https://qingsong.example.com' };
+  await h.GEO.loadProjectSiteAudits(h.state.selectedProject);
+
+  const html = h.nodes.siteAuditJsonLdFindings.innerHTML;
+  assert.match(html, /id="siteAuditBrandFactConsistencyBox"/);
+  assert.match(html, /官网内容 × 品牌事实卡一致性核查/);
+  assert.match(html, /1 项口径冲突/);
+  assert.match(html, /终身免费/);
+  assert.doesNotMatch(html, /\sstyle=/i);
+});

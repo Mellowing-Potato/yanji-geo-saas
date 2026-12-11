@@ -158,6 +158,36 @@ final class SiteAuditMarkdownExporter
         }
         $lines[] = '';
 
+        $brandFactConsistency = is_array($jsonLd['brand_fact_consistency'] ?? null) ? $jsonLd['brand_fact_consistency'] : null;
+        if ($brandFactConsistency !== null) {
+            $lines[] = '### 3.4 官网内容与品牌事实卡一致性核查（GEO-05 联动，零模型费）';
+            $bfStatus = (string) ($brandFactConsistency['status'] ?? '');
+            $bfFindings = is_array($brandFactConsistency['findings'] ?? null) ? $brandFactConsistency['findings'] : [];
+            if ($bfStatus === 'no_active_fact_cards') {
+                $lines[] = '- 当前项目尚未审批生效的品牌事实卡，已跳过事实口径比对。';
+            } elseif ($bfStatus === 'skipped_unavailable_html') {
+                $lines[] = '- 目标页面未返回可解析 HTML，已跳过事实口径比对。';
+            } elseif ($bfFindings === []) {
+                $lines[] = sprintf('- 已核对 %d 条生效品牌事实卡，未检出官网正文或 JSON-LD 与品牌真值冲突。', (int) ($brandFactConsistency['active_cards_checked_count'] ?? 0));
+            } else {
+                $lines[] = sprintf(
+                    '- 已核对 %d 条生效品牌事实卡，检出 %d 项潜在口径不一致（高优先级 %d 项）：',
+                    (int) ($brandFactConsistency['active_cards_checked_count'] ?? 0),
+                    count($bfFindings),
+                    (int) ($brandFactConsistency['high_severity_count'] ?? 0),
+                );
+                foreach ($bfFindings as $item) {
+                    $lines[] = sprintf(
+                        '  - [%s] %s（真值口径：%s）',
+                        strtoupper((string) ($item['severity'] ?? 'medium')),
+                        (string) ($item['message'] ?? ''),
+                        (string) ($item['expected_fact'] ?? ''),
+                    );
+                }
+            }
+            $lines[] = '';
+        }
+
         if (! empty($jsonLd['recommended_script_html'])) {
             $lines[] = '### 3.4 建议部署的 JSON-LD 修复代码片段（需人工确认后交网站管理员部署）';
             $lines[] = '';

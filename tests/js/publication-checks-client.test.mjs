@@ -427,6 +427,15 @@ test("backlinks 4-state funnel filter, batch quick-import and delete external li
             retrieval_run_count: 2,
             cited_engines: ["通义千问"],
             cited_questions: [],
+            before_after: {
+              comparable: true,
+              question_set_version_id: 11,
+              before: { batch_at: "2026-12-01T00:00:00Z", qualified_runs_count: 2, exact_url_runs_count: 0, brand_mention_rate: 0.0 },
+              after: { batch_at: "2026-12-09T00:00:00Z", qualified_runs_count: 2, exact_url_runs_count: 2, brand_mention_rate: 0.5 },
+              delta_exact_url_runs: 2,
+              delta_brand_mention_rate: 0.5,
+              non_causal_disclaimer: "仅反映样本相关性，非因果证明",
+            },
           },
           {
             source_type: "external_link",
@@ -460,6 +469,13 @@ test("backlinks 4-state funnel filter, batch quick-import and delete external li
   assert.match(kpiHtml, /检索已参考/);
   assert.match(kpiHtml, /已发稿待收录/);
   assert.match(kpiHtml, /抓取受限待复核/);
+
+  const allBacklinksHtml = elements.get("publicationBacklinksList").innerHTML;
+  assert.match(allBacklinksHtml, /data-pc-before-after="1"/);
+  assert.match(allBacklinksHtml, /本篇命中 0 → 2 次（\+2）/);
+  assert.match(allBacklinksHtml, /同问集品牌提及率 0\.0% → 50\.0%/);
+  assert.match(allBacklinksHtml, /仅反映样本相关性，非因果证明/);
+  assert.doesNotMatch(allBacklinksHtml, /\sstyle=/i);
 
   // 按四态漏斗筛选「抓取受限待复核」
   elements.get("publicationBacklinksFilter").value = "crawl_blocked";

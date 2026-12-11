@@ -47,6 +47,8 @@ final class PublicationCitationTrackerService
 
     public const FUNNEL_CRAWL_BLOCKED = 'crawl_blocked';
 
+    public const NON_CAUSAL_DISCLAIMER = '同固定问集发稿前后对照仅反映样本相关性变化，受引擎检索波动与外部因素影响，不构成直接因果证明。';
+
     public function __construct(
         private readonly PublicationDriftCheckService $driftCheckService,
         private readonly AiVisibilityEntityConfigService $entityConfigService,
@@ -67,6 +69,10 @@ final class PublicationCitationTrackerService
 
         $entityConfig = $this->entityConfigService->resolve($project);
         $customSourceRules = $this->sourceRuleService->rulesForClassifier($project);
+        $brandTerms = array_values(array_unique(array_filter([
+            trim((string) ($entityConfig['brand_name'] ?? '')),
+            ...(is_array($entityConfig['brand_aliases'] ?? null) ? $entityConfig['brand_aliases'] : []),
+        ], static fn (mixed $t): bool => is_string($t) && trim($t) !== '')));
         $brandDomains = array_values(array_unique(array_filter(array_map(
             fn ($d): string => $this->sourceClassifier->normalizeHost((string) $d),
             is_array($entityConfig['brand_domains'] ?? null) ? $entityConfig['brand_domains'] : [],
@@ -80,7 +86,19 @@ final class PublicationCitationTrackerService
             ->orderBy('created_at')
             ->orderBy('id')
             ->limit(self::MAX_VISIBILITY_RUNS_SCAN)
-            ->get(['id', 'provider', 'model', 'question', 'answer_text', 'metadata', 'completed_at', 'created_at']);
+            ->get([
+                'id',
+                'batch_id',
+                'comparison_group_id',
+                'question_set_version_id',
+                'provider',
+                'model',
+                'question',
+                'answer_text',
+                'metadata',
+                'completed_at',
+                'created_at',
+            ]);
 
         $runIds = $runs->pluck('id')->all();
         $sourcesByRun = $runIds !== []
@@ -93,13 +111,15 @@ final class PublicationCitationTrackerService
                 ->groupBy('run_id')
             : collect();
 
-        // 按规范化 URL 与规范化 Host 建立确定性倒排索引（按 run 去重）。
+        // 按规范化 URL、规范化 Host 及固定问集批次建立确定性倒排索引（按 run 去重）。
         $urlIndex = [];
         $hostIndex = [];
+        $versionBatches = [];
 
         foreach ($runs as $run) {
             $runId = (int) $run->id;
-            $observedAt = ($run->completed_at ?? $run->created_at)?->toIso8601String();
+            $observedCarbon = $run->completed_at ?? $run->created_at;
+            $observedAt = $observedCarbon?->toIso8601String();
             $engineLabel = $this->resolveEngineLabel($run);
 
             $retrievalNormUrls = [];
@@ -151,6 +171,44 @@ final class PublicationCitationTrackerService
             foreach (array_keys($answerHosts) as $host) {
                 $hostIndex[$host]['answer_citation_run_count'] = ($hostIndex[$host]['answer_citation_run_count'] ?? 0) + 1;
             }
+
+            if ($run->question_set_version_id !== null && $observedCarbon !== null) {
+                $verId = (int) $run->question_set_version_id;
+                $grpKey = (string) ($run->comparison_group_id ?: $run->batch_id ?: ('run-'.$runId));
+                if (! isset($versionBatches[$verId][$grpKey])) {
+                    $versionBatches[$verId][$grpKey] = [
+                        'group_key' => $grpKey,
+                        'batch_at' => CarbonImmutable::parse($observedCarbon->toIso8601String()),
+                        'qualified_runs_count' => 0,
+                        'brand_mentioned_runs_count' => 0,
+                        'exact_norm_urls' => [],
+                        'hosts' => [],
+                    ];
+                }
+                $obsImm = CarbonImmutable::parse($observedCarbon->toIso8601String());
+                if ($obsImm->greaterThan($versionBatches[$verId][$grpKey]['batch_at'])) {
+                    $versionBatches[$verId][$grpKey]['batch_at'] = $obsImm;
+                }
+                $answerText = trim((string) ($run->answer_text ?? ''));
+                if ($answerText !== '') {
+                    $versionBatches[$verId][$grpKey]['qualified_runs_count']++;
+                    if ($brandTerms !== []) {
+                        foreach ($brandTerms as $term) {
+                            if (mb_stripos($answerText, $term, 0, 'UTF-8') !== false) {
+                                $versionBatches[$verId][$grpKey]['brand_mentioned_runs_count']++;
+                                break;
+                            }
+                        }
+                    }
+                }
+                foreach ($allNormUrls as $normUrl) {
+                    $versionBatches[$verId][$grpKey]['exact_norm_urls'][$normUrl] = ($versionBatches[$verId][$grpKey]['exact_norm_urls'][$normUrl] ?? 0) + 1;
+                }
+                $allHosts = array_unique([...array_keys($retrievalHosts), ...array_keys($answerHosts)]);
+                foreach ($allHosts as $h) {
+                    $versionBatches[$verId][$grpKey]['hosts'][$h] = ($versionBatches[$verId][$grpKey]['hosts'][$h] ?? 0) + 1;
+                }
+            }
         }
 
         $runsScanned = $runs->count();
@@ -166,6 +224,8 @@ final class PublicationCitationTrackerService
         $funnelRetrievalOnly = 0;
         $funnelPendingIndex = 0;
         $funnelCrawlBlocked = 0;
+        $beforeAfterComparableCount = 0;
+        $beforeAfterImprovedExactCount = 0;
 
         foreach ($targets as $target) {
             $url = (string) ($target['url'] ?? '');
@@ -271,6 +331,20 @@ final class PublicationCitationTrackerService
                 $funnelPendingIndex++;
             }
 
+            $beforeAfter = $this->buildBeforeAfterComparison(
+                versionBatches: $versionBatches,
+                publishedAtIso: $publishedAtIso,
+                normUrl: $normUrl,
+                host: $host,
+                hasBrandTerms: $brandTerms !== [],
+            );
+            if ($beforeAfter['comparable'] === true) {
+                $beforeAfterComparableCount++;
+                if ((int) ($beforeAfter['delta_exact_url_runs'] ?? 0) > 0) {
+                    $beforeAfterImprovedExactCount++;
+                }
+            }
+
             $items[] = [
                 'source_type' => $target['source_type'],
                 'source_id' => (int) $target['source_id'],
@@ -297,6 +371,7 @@ final class PublicationCitationTrackerService
                 'last_cited_at' => $lastCitedAt,
                 'days_to_first_citation' => $daysToFirstCitation,
                 'cited_questions' => $recentMatches,
+                'before_after' => $beforeAfter,
                 'latest_check' => $latestCheck,
             ];
         }
@@ -352,6 +427,11 @@ final class PublicationCitationTrackerService
                     'pending_index_count' => $funnelPendingIndex,
                     'crawl_blocked_count' => $funnelCrawlBlocked,
                 ],
+                'before_after_summary' => [
+                    'comparable_items_count' => $beforeAfterComparableCount,
+                    'improved_exact_url_count' => $beforeAfterImprovedExactCount,
+                    'non_causal_disclaimer' => self::NON_CAUSAL_DISCLAIMER,
+                ],
             ],
             'by_platform_category' => $byCategory,
             'items' => $items,
@@ -360,6 +440,125 @@ final class PublicationCitationTrackerService
                 'draft_boundary' => '仅纳入已公开发布且具备合法公开 http(s) URL 的官号/垂媒/官网发文记录，草稿箱与未完成发布绝不计入。',
                 'attribution_boundary' => '「正文精确引用」与「检索精确命中」均要求完整文章链接匹配（仅剥离 utm/spm 等分享追踪参数）；同域名其他文章命中单列为「仅同域名出现」，绝不冒充本篇发稿被引用。',
             ],
+        ];
+    }
+
+    /**
+     * 基于公开链接发布时间，严格限定同一 question_set_version_id 寻找「发稿前最近一期」与「发稿后最新一期」对照。
+     * 任一侧缺失时诚实标为 comparable=false，绝不跨问集混算或伪造基线。
+     *
+     * @param  array<int, array<string, array<string, mixed>>>  $versionBatches
+     * @return array<string, mixed>
+     */
+    private function buildBeforeAfterComparison(
+        array $versionBatches,
+        ?string $publishedAtIso,
+        ?string $normUrl,
+        string $host,
+        bool $hasBrandTerms,
+    ): array {
+        if ($publishedAtIso === null || trim($publishedAtIso) === '') {
+            return [
+                'comparable' => false,
+                'reason' => 'missing_published_at',
+                'question_set_version_id' => null,
+                'before' => null,
+                'after' => null,
+                'delta_exact_url_runs' => null,
+                'delta_domain_runs' => null,
+                'delta_brand_mention_rate' => null,
+                'non_causal_disclaimer' => self::NON_CAUSAL_DISCLAIMER,
+            ];
+        }
+
+        try {
+            $pubAt = CarbonImmutable::parse($publishedAtIso);
+        } catch (\Throwable) {
+            return [
+                'comparable' => false,
+                'reason' => 'invalid_published_at',
+                'question_set_version_id' => null,
+                'before' => null,
+                'after' => null,
+                'delta_exact_url_runs' => null,
+                'delta_domain_runs' => null,
+                'delta_brand_mention_rate' => null,
+                'non_causal_disclaimer' => self::NON_CAUSAL_DISCLAIMER,
+            ];
+        }
+
+        $bestPair = null;
+        foreach ($versionBatches as $versionId => $groups) {
+            $latestBefore = null;
+            $latestAfter = null;
+            foreach ($groups as $grp) {
+                /** @var CarbonImmutable $batchAt */
+                $batchAt = $grp['batch_at'];
+                if ($batchAt->lessThan($pubAt)) {
+                    if ($latestBefore === null || $batchAt->greaterThan($latestBefore['batch_at'])) {
+                        $latestBefore = $grp;
+                    }
+                } else {
+                    if ($latestAfter === null || $batchAt->greaterThan($latestAfter['batch_at'])) {
+                        $latestAfter = $grp;
+                    }
+                }
+            }
+            if ($latestBefore !== null && $latestAfter !== null) {
+                if ($bestPair === null || $latestAfter['batch_at']->greaterThan($bestPair['after']['batch_at'])) {
+                    $bestPair = [
+                        'version_id' => (int) $versionId,
+                        'before' => $latestBefore,
+                        'after' => $latestAfter,
+                    ];
+                }
+            }
+        }
+
+        if ($bestPair === null) {
+            return [
+                'comparable' => false,
+                'reason' => 'missing_same_version_before_and_after_batches',
+                'question_set_version_id' => null,
+                'before' => null,
+                'after' => null,
+                'delta_exact_url_runs' => null,
+                'delta_domain_runs' => null,
+                'delta_brand_mention_rate' => null,
+                'non_causal_disclaimer' => self::NON_CAUSAL_DISCLAIMER,
+            ];
+        }
+
+        $packPoint = static function (array $grp) use ($normUrl, $host, $hasBrandTerms): array {
+            $qual = (int) $grp['qualified_runs_count'];
+            $mentioned = (int) $grp['brand_mentioned_runs_count'];
+            $exactRuns = $normUrl !== null ? (int) ($grp['exact_norm_urls'][$normUrl] ?? 0) : 0;
+            $domainRuns = $host !== '' ? (int) ($grp['hosts'][$host] ?? 0) : 0;
+
+            return [
+                'batch_at' => $grp['batch_at']->toIso8601String(),
+                'qualified_runs_count' => $qual,
+                'exact_url_runs_count' => $exactRuns,
+                'domain_runs_count' => $domainRuns,
+                'brand_mention_rate' => ($hasBrandTerms && $qual > 0) ? round($mentioned / $qual, 4) : null,
+            ];
+        };
+
+        $beforePoint = $packPoint($bestPair['before']);
+        $afterPoint = $packPoint($bestPair['after']);
+
+        return [
+            'comparable' => true,
+            'reason' => null,
+            'question_set_version_id' => $bestPair['version_id'],
+            'before' => $beforePoint,
+            'after' => $afterPoint,
+            'delta_exact_url_runs' => $afterPoint['exact_url_runs_count'] - $beforePoint['exact_url_runs_count'],
+            'delta_domain_runs' => $afterPoint['domain_runs_count'] - $beforePoint['domain_runs_count'],
+            'delta_brand_mention_rate' => ($beforePoint['brand_mention_rate'] !== null && $afterPoint['brand_mention_rate'] !== null)
+                ? round($afterPoint['brand_mention_rate'] - $beforePoint['brand_mention_rate'], 4)
+                : null,
+            'non_causal_disclaimer' => self::NON_CAUSAL_DISCLAIMER,
         ];
     }
 

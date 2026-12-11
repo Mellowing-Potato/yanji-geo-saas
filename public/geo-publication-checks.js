@@ -205,6 +205,17 @@
           item.attribution_status === "domain_only_seen" && Number(item.domain_only_run_count || 0) > 0
             ? `<div class="pc-card-meta">同域名 ${esc(item.host)} 在本项目样本中出现 ${esc(item.domain_only_run_count)} 次，但本篇具体链接暂未被 AI 命中。</div>`
             : "";
+        const ba = item.before_after && typeof item.before_after === "object" ? item.before_after : null;
+        let beforeAfterHtml = "";
+        if (ba && ba.comparable && ba.before && ba.after) {
+          const dExact = Number(ba.delta_exact_url_runs || 0);
+          const dSign = dExact > 0 ? `+${dExact}` : String(dExact);
+          const ratePart =
+            ba.before.brand_mention_rate != null && ba.after.brand_mention_rate != null
+              ? ` · 同问集品牌提及率 ${(Number(ba.before.brand_mention_rate) * 100).toFixed(1)}% → ${(Number(ba.after.brand_mention_rate) * 100).toFixed(1)}%`
+              : "";
+          beforeAfterHtml = `<div class="pc-card-meta" data-pc-before-after="1">同问集发稿前后对照：本篇命中 ${esc(ba.before.exact_url_runs_count ?? 0)} → ${esc(ba.after.exact_url_runs_count ?? 0)} 次（${esc(dSign)}）${esc(ratePart)} · <span class="pc-hint">仅反映样本相关性，非因果证明</span></div>`;
+        }
         const questionsHtml = questions.length
           ? `<details class="pc-backlink-details"><summary>查看命中的 ${esc(questions.length)} 条监测问题样本</summary><ul class="pc-findings-list">${questions
               .map(
@@ -231,6 +242,7 @@
           <div class="pc-card-title">${esc(item.article_title || item.url)}</div>
           <div class="pc-card-meta">公开链接：${renderSafeLink(item.url)}</div>
           <div class="pc-card-meta">发稿时间：${esc(fmtDate(item.published_at))}${engineText}${speedText}</div>
+          ${beforeAfterHtml}
           ${domainOnlyText}
           ${questionsHtml}
         </article>`;

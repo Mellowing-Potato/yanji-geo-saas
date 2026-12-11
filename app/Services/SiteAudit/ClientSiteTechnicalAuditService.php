@@ -4,6 +4,7 @@ namespace App\Services\SiteAudit;
 
 use App\Models\Project;
 use App\Models\ProjectSiteAudit;
+use App\Services\Geo\FactCards\BrandFactPageConsistencyService;
 use App\Services\Outbound\OutboundRequestBlockedException;
 use App\Services\Outbound\OutboundRequestFailedException;
 use App\Services\Outbound\SafeOutboundHttpClient;
@@ -11,6 +12,7 @@ use App\Services\Outbound\SecureHttpFactory;
 use App\Services\SkillAgent\PageFactExtractor;
 use App\Support\InstanceConfiguration;
 use App\Support\TenantContext;
+use Carbon\CarbonImmutable;
 use DOMDocument;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Log;
@@ -60,6 +62,7 @@ class ClientSiteTechnicalAuditService
         private readonly RobotsRuleEvaluator $robotsEvaluator,
         private readonly JsonLdConsistencyAnalyzer $jsonLdAnalyzer,
         private readonly LlmsTxtDraftBuilder $llmsBuilder,
+        private readonly BrandFactPageConsistencyService $factConsistency = new BrandFactPageConsistencyService,
     ) {}
 
     /**
@@ -206,6 +209,15 @@ class ClientSiteTechnicalAuditService
                     'official_same_as_urls' => $sameAsInput,
                 ],
             );
+            $jsonLdDiagnosis['brand_fact_consistency'] = $this->factConsistency->evaluate(
+                project: $project,
+                visibleText: (string) ($extractedFacts['visible_prose_text'] ?? ''),
+                pageTitle: (string) ($extractedFacts['head']['title'] ?? ''),
+                jsonLdBlocks: is_array($extractedFacts['json_ld_blocks_detail'] ?? null)
+                    ? $extractedFacts['json_ld_blocks_detail']
+                    : [],
+                now: CarbonImmutable::parse($auditedAtIso),
+            );
         } else {
             $skipReason = match (true) {
                 ! $wildcardAllowed => '目标路径被站点 robots.txt 的 User-agent: * 规则禁止，本工具遵守协议未解析正文与 JSON-LD。',
@@ -228,6 +240,14 @@ class ClientSiteTechnicalAuditService
                 'same_as_links_used' => [],
                 'manual_review_notes' => [$skipReason],
                 'deployment_notice' => JsonLdConsistencyAnalyzer::DEPLOYMENT_NOTICE,
+                'brand_fact_consistency' => [
+                    'status' => BrandFactPageConsistencyService::STATUS_SKIPPED,
+                    'active_cards_checked_count' => 0,
+                    'conflict_count' => 0,
+                    'high_severity_count' => 0,
+                    'stale_reference_count' => 0,
+                    'findings' => [],
+                ],
             ];
         }
 
@@ -886,7 +906,8 @@ class ClientSiteTechnicalAuditService
             || ($crawlFacts['readability_status'] ?? '') !== 'good'
             || ($jsonLdDiagnosis['syntax_errors'] ?? []) !== []
             || ($jsonLdDiagnosis['fact_conflicts'] ?? []) !== []
-            || ($jsonLdDiagnosis['missing_fields'] ?? []) !== []) {
+            || ($jsonLdDiagnosis['missing_fields'] ?? []) !== []
+            || (int) ($jsonLdDiagnosis['brand_fact_consistency']['high_severity_count'] ?? 0) > 0) {
             return ProjectSiteAudit::VERDICT_ATTENTION;
         }
 
