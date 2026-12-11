@@ -9,10 +9,12 @@
   let activeProjectId = 0;
   let targetsRequestId = 0;
   let checksRequestId = 0;
+  let backlinksRequestId = 0;
   let runningTargetKey = "";
   let creatingBriefForCheckId = 0;
   let targetsPayload = null;
   let checksList = [];
+  let backlinksPayload = null;
 
   function esc(v) {
     if (typeof escapeHtml === "function") return escapeHtml(v ?? "");
@@ -88,6 +90,150 @@
       not_applicable: "未解析 HTML",
     };
     return map[status] || status || "未知";
+  }
+
+  function backlinkStatusBadge(status, label) {
+    const tone =
+      status === "exact_answer_cited"
+        ? "md-badge--success"
+        : status === "exact_retrieval_cited"
+          ? "md-badge--primary"
+          : status === "domain_only_seen"
+            ? "md-badge--warning"
+            : "md-badge--neutral";
+    return `<span class="md-badge ${tone}">${esc(label || status)}</span>`;
+  }
+
+  function renderBacklinksSection() {
+    const summaryEl = byId("publicationBacklinksSummaryGrid");
+    const platformEl = byId("publicationBacklinksPlatformBar");
+    const emptyEl = byId("publicationBacklinksEmpty");
+    const listEl = byId("publicationBacklinksList");
+    if (!summaryEl && !emptyEl && !listEl) return;
+
+    const payload = backlinksPayload;
+    const summary = payload?.summary || null;
+    const allItems = Array.isArray(payload?.items) ? payload.items : [];
+    const byCat = Array.isArray(payload?.by_platform_category) ? payload.by_platform_category : [];
+
+    if (summaryEl) {
+      if (!summary) {
+        summaryEl.innerHTML = "";
+      } else {
+        const rateText =
+          summary.exact_citation_rate != null && Number.isFinite(Number(summary.exact_citation_rate))
+            ? `${(Number(summary.exact_citation_rate) * 100).toFixed(1)}%`
+            : "—";
+        summaryEl.innerHTML = [
+          `<div class="fc-kpi-card"><span class="fc-kpi-label">已发公开链接</span><strong class="fc-kpi-value">${esc(summary.published_url_count ?? 0)} 篇</strong><span class="fc-kpi-sub">已排除草稿/未完成 ${esc(summary.excluded_draft_count ?? 0)} 条</span></div>`,
+          `<div class="fc-kpi-card"><span class="fc-kpi-label">精确命中 AI 引用</span><strong class="fc-kpi-value">${esc(summary.exact_cited_count ?? 0)} 篇</strong><span class="fc-kpi-sub">命中率 ${esc(rateText)}（正文直引 ${esc(summary.exact_answer_cited_count ?? 0)} 篇）</span></div>`,
+          `<div class="fc-kpi-card"><span class="fc-kpi-label">仅同域名出现</span><strong class="fc-kpi-value">${esc(summary.domain_only_seen_count ?? 0)} 篇</strong><span class="fc-kpi-sub">本篇链接暂未命中，不计入回链</span></div>`,
+          `<div class="fc-kpi-card"><span class="fc-kpi-label">已扫描监测回答</span><strong class="fc-kpi-value">${esc(summary.visibility_runs_scanned ?? 0)} 条</strong><span class="fc-kpi-sub">本项目已完成样本 · 0 次模型调用</span></div>`,
+        ].join("");
+      }
+    }
+
+    if (platformEl) {
+      if (!byCat.length) {
+        platformEl.hidden = true;
+        platformEl.innerHTML = "";
+      } else {
+        platformEl.hidden = false;
+        platformEl.innerHTML = byCat
+          .map(
+            (c) =>
+              `<span class="md-badge md-badge--neutral">${esc(c.category_label)}：已发 ${esc(c.published_count)} · 命中 ${esc(c.exact_cited_count)}</span>`,
+          )
+          .join("");
+      }
+    }
+
+    const filterMode = String(byId("publicationBacklinksFilter")?.value || "all");
+    const filtered = allItems.filter((item) => {
+      const isCited =
+        item.attribution_status === "exact_answer_cited" ||
+        item.attribution_status === "exact_retrieval_cited";
+      if (filterMode === "cited") return isCited;
+      if (filterMode === "uncited") return !isCited;
+      return true;
+    });
+
+    if (!emptyEl || !listEl) return;
+    if (filtered.length === 0) {
+      emptyEl.hidden = false;
+      listEl.hidden = true;
+      listEl.innerHTML = "";
+      return;
+    }
+
+    emptyEl.hidden = true;
+    listEl.hidden = false;
+    listEl.innerHTML = filtered
+      .map((item) => {
+        const engines = Array.isArray(item.cited_engines) ? item.cited_engines : [];
+        const questions = Array.isArray(item.cited_questions) ? item.cited_questions : [];
+        const latest = item.latest_check || null;
+        const platformTag =
+          item.platform_label && item.platform_label !== "独立第三方站点" && item.platform_label !== "品牌官网"
+            ? `${item.platform_category_label} · ${item.platform_label}`
+            : item.platform_category_label || item.source_label || "公开链接";
+        const speedText =
+          item.days_to_first_citation != null
+            ? ` · 发稿后 ${esc(item.days_to_first_citation)} 天首次被 AI 命中`
+            : "";
+        const engineText = engines.length ? ` · 命中引擎：${esc(engines.join("、"))}` : "";
+        const domainOnlyText =
+          item.attribution_status === "domain_only_seen" && Number(item.domain_only_run_count || 0) > 0
+            ? `<div class="pc-card-meta">同域名 ${esc(item.host)} 在本项目样本中出现 ${esc(item.domain_only_run_count)} 次，但本篇具体链接暂未被 AI 命中。</div>`
+            : "";
+        const questionsHtml = questions.length
+          ? `<details class="pc-backlink-details"><summary>查看命中的 ${esc(questions.length)} 条监测问题样本</summary><ul class="pc-findings-list">${questions
+              .map(
+                (q) =>
+                  `<li>[${esc(q.engine_label || "AI")} · ${esc(q.match_type === "answer_citation" ? "正文引用" : "检索参考")}] ${esc(q.question)}（${esc(fmtDate(q.observed_at))}）</li>`,
+              )
+              .join("")}</ul></details>`
+          : "";
+
+        return `<article class="pc-card" data-pc-backlink="${esc(item.source_type)}:${esc(item.source_id)}">
+          <div class="pc-card-head">
+            <div class="pc-card-badges">
+              ${backlinkStatusBadge(item.attribution_status, item.attribution_status_label)}
+              <span class="md-badge md-badge--neutral">${esc(platformTag)}</span>
+              ${latest ? checkStatusBadge(latest.check_status, latest.check_status_label) : ""}
+            </div>
+            <div class="pc-hint">正文引用 ${esc(item.answer_citation_run_count ?? 0)} 次 · 检索命中 ${esc(item.retrieval_run_count ?? 0)} 次</div>
+          </div>
+          <div class="pc-card-title">${esc(item.article_title || item.url)}</div>
+          <div class="pc-card-meta">公开链接：${renderSafeLink(item.url)}</div>
+          <div class="pc-card-meta">发稿时间：${esc(fmtDate(item.published_at))}${engineText}${speedText}</div>
+          ${domainOnlyText}
+          ${questionsHtml}
+        </article>`;
+      })
+      .join("");
+  }
+
+  async function loadProjectPublicationBacklinks(projectOverride) {
+    const project = projectOverride || state.selectedProject;
+    const projectId = Number(project?.id || 0);
+    const reqScope = currentScope(project);
+    if (!projectId) return;
+
+    const myBacklinksReq = ++backlinksRequestId;
+    try {
+      const res = await apiFetch(`/api/v1/projects/${projectId}/publication-checks/backlinks`);
+      if (myBacklinksReq !== backlinksRequestId || currentScope() !== reqScope) {
+        return;
+      }
+      if (res && typeof res === "object" && Array.isArray(res.items)) {
+        backlinksPayload = res;
+        renderBacklinksSection();
+      }
+    } catch (err) {
+      if (myBacklinksReq !== backlinksRequestId || currentScope() !== reqScope) return;
+      showStatus(byId("publicationBacklinksMessage"), err?.message || "读取发稿回链追踪信息失败。", "error");
+    }
   }
 
   function renderTargetsSection() {
@@ -218,17 +364,23 @@
       activeProjectId = projectId;
       targetsPayload = null;
       checksList = [];
+      backlinksPayload = null;
       targetsRequestId++;
       checksRequestId++;
+      backlinksRequestId++;
       runningTargetKey = "";
       creatingBriefForCheckId = 0;
+      renderBacklinksSection();
       renderTargetsSection();
       renderHistorySection();
+      showStatus(byId("publicationBacklinksMessage"), "", "neutral");
       showStatus(byId("publicationTargetsMessage"), "", "neutral");
       showStatus(byId("publicationHistoryMessage"), "", "neutral");
     }
 
     if (!projectId) return;
+
+    void loadProjectPublicationBacklinks(project);
 
     const myTargetsReq = ++targetsRequestId;
     const myChecksReq = ++checksRequestId;
@@ -320,6 +472,13 @@
       });
     }
 
+    const backlinksFilterEl = byId("publicationBacklinksFilter");
+    if (backlinksFilterEl) {
+      backlinksFilterEl.addEventListener("change", () => {
+        renderBacklinksSection();
+      });
+    }
+
     const targetsList = byId("publicationTargetsList");
     if (targetsList) {
       targetsList.addEventListener("click", (e) => {
@@ -356,6 +515,7 @@
   }
 
   GEO.loadProjectPublicationChecks = loadProjectPublicationChecks;
+  GEO.loadProjectPublicationBacklinks = loadProjectPublicationBacklinks;
   GEO.runPublicationCheck = runPublicationCheck;
   GEO.createBriefFromPublicationCheck = createBriefFromCheck;
 

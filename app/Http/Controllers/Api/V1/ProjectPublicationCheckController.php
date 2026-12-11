@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Project;
 use App\Models\ProjectPublicationCheck;
 use App\Services\Geo\PublicationCheck\PublicationCheckBlockedException;
+use App\Services\Geo\PublicationCheck\PublicationCitationTrackerService;
 use App\Services\Geo\PublicationCheck\PublicationDriftCheckService;
 use App\Services\Geo\Remediation\ContentRemediationBriefService;
 use App\Support\TenantContext;
@@ -26,7 +27,17 @@ class ProjectPublicationCheckController extends Controller
     public function __construct(
         private readonly PublicationDriftCheckService $checkService,
         private readonly ContentRemediationBriefService $briefService,
+        private readonly PublicationCitationTrackerService $backlinkTracker,
     ) {}
+
+    public function backlinks(int $projectId): JsonResponse
+    {
+        $project = $this->resolveCurrentTenantProject($projectId);
+
+        return $this->withPrivateHeaders(response()->json(
+            $this->backlinkTracker->summarizeBacklinks($project),
+        ));
+    }
 
     public function targets(int $projectId): JsonResponse
     {

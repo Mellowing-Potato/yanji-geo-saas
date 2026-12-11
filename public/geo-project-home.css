@@ -274,6 +274,9 @@
 .pc-warn-box { padding: var(--md-space-3); border: 1px solid var(--md-warning-border); border-radius: var(--md-radius-sm); background: var(--md-warning-soft); color: var(--md-warning-ink); font-size: var(--md-fs-xs); overflow-wrap: anywhere; }
 .pc-findings-list { margin: 0; padding-left: var(--md-space-5); display: grid; gap: var(--md-space-1); font-size: var(--md-fs-xs); color: var(--md-text-secondary); overflow-wrap: anywhere; }
 .pc-excerpt { margin: 0; padding: var(--md-space-2) var(--md-space-3); border-left: 3px solid var(--md-primary-border); background: var(--md-surface); font-size: var(--md-fs-xs); color: var(--md-text-secondary); overflow-wrap: anywhere; }
+.pc-platform-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--md-space-2); }
+.pc-backlink-details { font-size: var(--md-fs-xs); color: var(--md-text-secondary); }
+.pc-backlink-details summary { cursor: pointer; color: var(--md-primary); font-weight: var(--md-weight-medium); }
 
 @media (max-width: 640px) {
   .onboarding-guide { padding: 16px; }
