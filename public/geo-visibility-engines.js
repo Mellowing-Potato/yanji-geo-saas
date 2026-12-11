@@ -117,6 +117,7 @@
     projectId: null,
     comparisonReqSeq: 0,
     selectedComparisonGroupId: '',
+    comparisonConsensusFilter: 'all',
     comparisonData: null
   };
 
@@ -888,6 +889,93 @@
     '</div>';
   }
 
+  function fmtRate(rate) {
+    if (rate == null || rate === '') return '—';
+    var n = Number(rate);
+    if (!Number.isFinite(n)) return '—';
+    return (Math.round(n * 1000) / 10) + '%';
+  }
+
+  function consensusPill(status) {
+    if (status === 'all_engines_mentioned') return '<span class="pill ok">合格引擎均提及</span>';
+    if (status === 'partial_engine_divergence') return '<span class="pill warn">引擎分歧（优先补齐）</span>';
+    if (status === 'no_engine_mentioned') return '<span class="pill bad">合格引擎均未提及</span>';
+    if (status === 'insufficient_sample') return '<span class="pill neutral">样本不足</span>';
+    return '';
+  }
+
+  function deriveConsensusSummary(data, questions) {
+    if (data && data.consensus_summary && typeof data.consensus_summary === 'object') {
+      return data.consensus_summary;
+    }
+    var summary = {
+      comparable_questions_count: 0,
+      all_mentioned_count: 0,
+      partial_divergence_count: 0,
+      none_mentioned_count: 0,
+      insufficient_sample_count: 0
+    };
+    questions.forEach(function (q) {
+      var st = q && q.consensus_status;
+      if (st === 'all_engines_mentioned') {
+        summary.comparable_questions_count += 1;
+        summary.all_mentioned_count += 1;
+      } else if (st === 'partial_engine_divergence') {
+        summary.comparable_questions_count += 1;
+        summary.partial_divergence_count += 1;
+      } else if (st === 'no_engine_mentioned') {
+        summary.comparable_questions_count += 1;
+        summary.none_mentioned_count += 1;
+      } else if (st === 'insufficient_sample') {
+        summary.insufficient_sample_count += 1;
+      }
+    });
+    return summary;
+  }
+
+  function renderPerEngineTrendHtml(trend) {
+    if (!Array.isArray(trend) || trend.length < 2) return '';
+    var engineCols = [];
+    var seen = {};
+    trend.forEach(function (pt) {
+      var list = pt && Array.isArray(pt.engines) ? pt.engines : [];
+      list.forEach(function (eng) {
+        var key = String(eng.engine_key || '');
+        if (!key || seen[key]) return;
+        seen[key] = true;
+        engineCols.push({ key: key, label: eng.engine_label || key });
+      });
+    });
+    if (!engineCols.length) return '';
+
+    var headCols = '<th>采样批次</th>' + engineCols.map(function (c) {
+      return '<th>' + esc(c.label) + '</th>';
+    }).join('');
+
+    var bodyRows = trend.map(function (pt, idx) {
+      var byKey = {};
+      (Array.isArray(pt.engines) ? pt.engines : []).forEach(function (eng) {
+        byKey[String(eng.engine_key || '')] = eng;
+      });
+      var cellsHtml = engineCols.map(function (c) {
+        var eng = byKey[c.key];
+        if (!eng) return '<td class="muted">—</td>';
+        if (eng.brand_mention_rate == null) {
+          return '<td class="muted">无合格样本（0/' + fmtInt(eng.planned_count || 0) + '）</td>';
+        }
+        return '<td><strong>' + esc(fmtRate(eng.brand_mention_rate)) + '</strong> <span class="muted">(' +
+          fmtInt(eng.brand_mentioned_count || 0) + '/' + fmtInt(eng.qualified_completed_count || 0) + ')</span></td>';
+      }).join('');
+      return '<tr><td>#' + (idx + 1) + ' · ' + esc(fmtWhen(pt.created_at)) + '</td>' + cellsHtml + '</tr>';
+    }).join('');
+
+    return '<div class="gv-subcard" id="multiEngineTrendBox">' +
+      '<h3>同问集近期各引擎独立提及率走势</h3>' +
+      '<div class="muted">仅对比同一固定问集版本下的历史批次，按引擎各自独立列示，不跨引擎求均值。</div>' +
+      '<div class="tbl-wrap"><table class="tbl"><thead><tr>' + headCols + '</tr></thead><tbody>' + bodyRows + '</tbody></table></div>' +
+    '</div>';
+  }
+
   function renderComparisonBody(data) {
     var host = $('#multiEngineComparisonHost');
     if (!host) return;
@@ -906,6 +994,17 @@
     }
 
     var engineSummaryHtml = engines.map(function (eng) {
+      var rateLine = eng.brand_mention_rate != null
+        ? ('<div class="gv-meta-line">单引擎品牌提及率：<strong>' + esc(fmtRate(eng.brand_mention_rate)) + '</strong>（' +
+          fmtInt(eng.brand_mentioned_count || 0) + ' / ' + fmtInt(eng.qualified_completed_count || 0) + ' 合格回答）</div>')
+        : (data && data.brand_evaluated === false
+          ? '<div class="gv-meta-line muted">单引擎品牌提及率：未配置本品牌词</div>'
+          : '<div class="gv-meta-line muted">单引擎品牌提及率：无合格样本</div>');
+      var citationCoverageLine = (eng.retrieval_sourced_runs_count != null || eng.answer_cited_runs_count != null)
+        ? ('<div class="muted">含检索参考回答 ' + fmtInt(eng.retrieval_sourced_runs_count || 0) +
+          ' 条 · 含正文引用回答 ' + fmtInt(eng.answer_cited_runs_count || 0) + ' 条</div>')
+        : '';
+
       return '<div class="gv-subcard" data-cmp-engine-summary="' + esc(eng.engine_key) + '">' +
         '<h3>' + esc(eng.engine_label || eng.provider_name) + '</h3>' +
         '<div class="muted">供应商：' + esc(eng.provider_name || eng.provider) + ' · 模型：<strong>' + esc(eng.model) + '</strong></div>' +
@@ -913,6 +1012,8 @@
         (eng.config_version
           ? ('<div class="muted">独立切片：<span class="gv-mono">' + esc(eng.config_version) + '</span></div>')
           : '<div class="muted">采样模式：自由提问（单引擎独立对比）</div>') +
+        rateLine +
+        citationCoverageLine +
         '<div class="gv-meta-line">合格完成 <strong>' + fmtInt(eng.qualified_completed_count || 0) + '</strong> / 计划 ' + fmtInt(eng.planned_count || 0) +
           ' · 待核对 ' + fmtInt(eng.unknown_count || 0) +
           ' · 未搜索 ' + fmtInt(eng.no_search_count || 0) +
@@ -921,22 +1022,66 @@
       '</div>';
     }).join('');
 
-    var questionCardsHtml = questions.map(function (qItem, idx) {
-      var brandLabel = qItem.brand_type === 'branded' || qItem.is_branded === true
-        ? '<span class="pill neutral">含品牌词</span>'
-        : (qItem.brand_type === 'unbranded' || qItem.is_branded === false ? '<span class="pill neutral">非品牌词</span>' : '');
-      var tierLabel = qItem.intent_tier
-        ? ('<span class="pill neutral">' + esc(({ research: '研究认知', comparison: '方案对比', purchase: '购买决策' })[qItem.intent_tier] || qItem.intent_tier) + '</span>')
-        : '';
-      var cells = Array.isArray(qItem.cells) ? qItem.cells : [];
+    var consensus = deriveConsensusSummary(data, questions);
+    var activeFilter = state.comparisonConsensusFilter || 'all';
+    var hasConsensusData = (consensus.comparable_questions_count || 0) > 0 || (consensus.insufficient_sample_count || 0) > 0;
+    var consensusBoxHtml = '';
+    if (hasConsensusData) {
+      var filterSpecs = [
+        { key: 'all', label: '全部问题 (' + fmtInt(questions.length) + ')' },
+        { key: 'partial_engine_divergence', label: '引擎分歧 (' + fmtInt(consensus.partial_divergence_count || 0) + ')' },
+        { key: 'no_engine_mentioned', label: '均未提及 (' + fmtInt(consensus.none_mentioned_count || 0) + ')' },
+        { key: 'all_engines_mentioned', label: '均已提及 (' + fmtInt(consensus.all_mentioned_count || 0) + ')' }
+      ];
+      var filterBtnsHtml = filterSpecs.map(function (f) {
+        var cls = activeFilter === f.key ? 'btn' : 'btn ghost';
+        return '<button type="button" class="' + cls + '" data-cmp-consensus-filter="' + esc(f.key) + '">' + esc(f.label) + '</button>';
+      }).join('');
+      consensusBoxHtml =
+        '<div class="gv-subcard" id="multiEngineConsensusBox">' +
+          '<div class="gv-conn-head">' +
+            '<strong>跨引擎一致度与分歧筛选</strong>' +
+            '<span class="muted">均已提及 ' + fmtInt(consensus.all_mentioned_count || 0) +
+              ' 题 · 引擎分歧 ' + fmtInt(consensus.partial_divergence_count || 0) +
+              ' 题 · 均未提及 ' + fmtInt(consensus.none_mentioned_count || 0) +
+              ' 题（样本不足 ' + fmtInt(consensus.insufficient_sample_count || 0) + ' 题）</span>' +
+          '</div>' +
+          '<div class="gv-meta-line">' + filterBtnsHtml + '</div>' +
+        '</div>';
+    }
 
-      return '<div class="gv-cmp-question-card" data-cmp-question="' + esc(qItem.question_key || idx) + '">' +
-        '<div class="gv-conn-head">' +
-          '<div class="gv-conn-title"><span>Q' + (idx + 1) + '：' + esc(qItem.question) + '</span>' + brandLabel + tierLabel + '</div>' +
-        '</div>' +
-        '<div class="gv-cmp-grid">' + cells.map(renderComparisonCell).join('') + '</div>' +
-      '</div>';
-    }).join('');
+    var filteredQuestions = activeFilter === 'all'
+      ? questions
+      : questions.filter(function (qItem) { return qItem && qItem.consensus_status === activeFilter; });
+
+    var questionCardsHtml = filteredQuestions.length
+      ? filteredQuestions.map(function (qItem, idx) {
+          var brandLabel = qItem.brand_type === 'branded' || qItem.is_branded === true
+            ? '<span class="pill neutral">含品牌词</span>'
+            : (qItem.brand_type === 'unbranded' || qItem.is_branded === false ? '<span class="pill neutral">非品牌词</span>' : '');
+          var tierLabel = qItem.intent_tier
+            ? ('<span class="pill neutral">' + esc(({ research: '研究认知', comparison: '方案对比', purchase: '购买决策' })[qItem.intent_tier] || qItem.intent_tier) + '</span>')
+            : '';
+          var cPill = consensusPill(qItem.consensus_status);
+          var divergenceHint = qItem.consensus_status === 'partial_engine_divergence'
+            ? ('<div class="muted">已提及：' + esc((qItem.mentioned_engines || []).join('、') || '—') +
+              ' · 未提及：' + esc((qItem.missing_engines || []).join('、') || '—') + '</div>')
+            : '';
+          var cells = Array.isArray(qItem.cells) ? qItem.cells : [];
+
+          return '<div class="gv-cmp-question-card" data-cmp-question="' + esc(qItem.question_key || idx) + '">' +
+            '<div class="gv-conn-head">' +
+              '<div class="gv-conn-title"><span>Q' + (idx + 1) + '：' + esc(qItem.question) + '</span>' + brandLabel + tierLabel + cPill + '</div>' +
+            '</div>' +
+            divergenceHint +
+            '<div class="gv-cmp-grid">' + cells.map(renderComparisonCell).join('') + '</div>' +
+          '</div>';
+        }).join('')
+      : '<div class="state-tpl"><div class="st-icon">○</div><h3>当前筛选条件下暂无匹配问题</h3>' +
+          '<p>可切回「全部问题」查看本批次所有多引擎对比卡片。</p>' +
+          '<button type="button" class="btn ghost" data-cmp-consensus-filter="all">查看全部问题</button></div>';
+
+    var trendHtml = renderPerEngineTrendHtml(data && data.per_engine_trend);
 
     host.innerHTML =
       '<div class="gv-sov-stack">' +
@@ -945,6 +1090,8 @@
           '。各引擎协议、信源格式与检索策略不同，仅并排呈现原始证据，绝不输出跨引擎加权总分。' +
         '</div>' +
         '<div class="gv-cmp-engines">' + engineSummaryHtml + '</div>' +
+        consensusBoxHtml +
+        trendHtml +
         questionCardsHtml +
       '</div>';
   }
@@ -1051,6 +1198,7 @@
     var groupSelect = $('#comparisonGroupSelect');
     if (groupSelect) groupSelect.addEventListener('change', function () {
       state.selectedComparisonGroupId = String(groupSelect.value || '');
+      state.comparisonConsensusFilter = 'all';
       if (state.projectId) {
         loadComparison(state.projectId, { comparisonGroupId: state.selectedComparisonGroupId });
       }
@@ -1072,6 +1220,14 @@
         loadComparison(state.projectId, { comparisonGroupId: state.selectedComparisonGroupId });
         return;
       }
+      var filterBtn = target.closest('[data-cmp-consensus-filter]');
+      if (filterBtn) {
+        state.comparisonConsensusFilter = String(filterBtn.getAttribute('data-cmp-consensus-filter') || 'all');
+        if (state.comparisonData) {
+          renderComparisonBody(state.comparisonData);
+        }
+        return;
+      }
       var detailBtn = target.closest('[data-open-cmp-run]');
       if (detailBtn) {
         var runId = Number(detailBtn.getAttribute('data-open-cmp-run'));
@@ -1086,6 +1242,7 @@
   function onProjectChange(projectId) {
     state.projectId = projectId ? Number(projectId) : null;
     state.selectedComparisonGroupId = '';
+    state.comparisonConsensusFilter = 'all';
     state.comparisonData = null;
     loadComparison(state.projectId);
   }

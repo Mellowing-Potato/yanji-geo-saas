@@ -290,8 +290,12 @@ function createHarness({ mutatedEnginesSource = null } = {}) {
             protocol_version: 'openai_responses_v1',
             locale: 'zh-CN',
             config_version: 'cfg_openai_v1',
-            planned_count: 1,
-            qualified_completed_count: 1,
+            planned_count: 2,
+            qualified_completed_count: 2,
+            brand_mentioned_count: 2,
+            brand_mention_rate: 1,
+            retrieval_sourced_runs_count: 2,
+            answer_cited_runs_count: 1,
             unknown_count: 0,
             no_search_count: 0,
             failed_count: 0,
@@ -307,6 +311,10 @@ function createHarness({ mutatedEnginesSource = null } = {}) {
             config_version: 'cfg_dashscope_v1',
             planned_count: 1,
             qualified_completed_count: 0,
+            brand_mentioned_count: 0,
+            brand_mention_rate: null,
+            retrieval_sourced_runs_count: 0,
+            answer_cited_runs_count: 0,
             unknown_count: 1,
             no_search_count: 0,
             failed_count: 0,
@@ -320,11 +328,40 @@ function createHarness({ mutatedEnginesSource = null } = {}) {
             protocol_version: 'ark_responses_v1',
             locale: 'zh-CN',
             config_version: null,
-            planned_count: 1,
-            qualified_completed_count: 1,
+            planned_count: 2,
+            qualified_completed_count: 2,
+            brand_mentioned_count: 1,
+            brand_mention_rate: 0.5,
+            retrieval_sourced_runs_count: 2,
+            answer_cited_runs_count: 0,
             unknown_count: 0,
             no_search_count: 0,
             failed_count: 0,
+          },
+        ],
+        consensus_summary: {
+          comparable_questions_count: 2,
+          all_mentioned_count: 1,
+          partial_divergence_count: 1,
+          none_mentioned_count: 0,
+          insufficient_sample_count: 0,
+        },
+        per_engine_trend: [
+          {
+            comparison_group_id: 'cmp-group-prev-' + pid,
+            created_at: '2026-11-28T10:00:00+08:00',
+            engines: [
+              { engine_key: 'conn:2', engine_label: 'OpenAI 联网监测', planned_count: 2, qualified_completed_count: 2, brand_mentioned_count: 1, brand_mention_rate: 0.5 },
+              { engine_key: 'legacy:visibility', engine_label: '火山方舟（豆包）', planned_count: 2, qualified_completed_count: 2, brand_mentioned_count: 0, brand_mention_rate: 0 },
+            ],
+          },
+          {
+            comparison_group_id: 'cmp-group-' + pid,
+            created_at: '2026-11-30T10:00:00+08:00',
+            engines: [
+              { engine_key: 'conn:2', engine_label: 'OpenAI 联网监测', planned_count: 2, qualified_completed_count: 2, brand_mentioned_count: 2, brand_mention_rate: 1 },
+              { engine_key: 'legacy:visibility', engine_label: '火山方舟（豆包）', planned_count: 2, qualified_completed_count: 2, brand_mentioned_count: 1, brand_mention_rate: 0.5 },
+            ],
           },
         ],
         questions: [{
@@ -333,6 +370,10 @@ function createHarness({ mutatedEnginesSource = null } = {}) {
           is_branded: true,
           brand_type: 'branded',
           intent_tier: 'purchase',
+          consensus_status: 'all_engines_mentioned',
+          evaluated_engine_count: 2,
+          mentioned_engines: ['OpenAI 联网监测', '火山方舟（豆包）'],
+          missing_engines: [],
           cells: [
             {
               engine_key: 'conn:2',
@@ -405,6 +446,69 @@ function createHarness({ mutatedEnginesSource = null } = {}) {
               matched_brand_terms: [brandMarker],
               competitors_mentioned: [],
               retrieval_source_count: 24,
+              answer_citation_count: 0,
+              citation_status: 'unverifiable',
+              missing_reason: null,
+            },
+          ],
+        },
+        {
+          question_key: 'q2',
+          question: '自部署 GEO 工具怎么选？',
+          is_branded: false,
+          brand_type: 'unbranded',
+          intent_tier: 'comparison',
+          consensus_status: 'partial_engine_divergence',
+          evaluated_engine_count: 2,
+          mentioned_engines: ['OpenAI 联网监测'],
+          missing_engines: ['火山方舟（豆包）'],
+          cells: [
+            {
+              engine_key: 'conn:2',
+              engine_label: 'OpenAI 联网监测',
+              provider: 'openai',
+              provider_name: 'OpenAI Responses',
+              model: 'gpt-4.1-mini',
+              protocol_version: 'openai_responses_v1',
+              locale: 'zh-CN',
+              config_version: 'cfg_openai_v1',
+              run_id: 504,
+              status: 'completed',
+              outcome: 'qualified',
+              qualified_completed: true,
+              search_performed: true,
+              search_call_count: 1,
+              completed_at: '2026-11-30T10:03:00+08:00',
+              answer_excerpt: '自部署 GEO 平台可选 ' + brandMarker + '。',
+              brand_mentioned: true,
+              matched_brand_terms: [brandMarker],
+              competitors_mentioned: [],
+              retrieval_source_count: 1,
+              answer_citation_count: 1,
+              citation_status: 'verified',
+              missing_reason: null,
+            },
+            {
+              engine_key: 'legacy:visibility',
+              engine_label: '火山方舟（豆包）',
+              provider: 'volces',
+              provider_name: '火山方舟（豆包）',
+              model: 'doubao-seed-2-0-lite',
+              protocol_version: 'ark_responses_v1',
+              locale: 'zh-CN',
+              config_version: null,
+              run_id: 505,
+              status: 'completed',
+              outcome: 'qualified',
+              qualified_completed: true,
+              search_performed: true,
+              search_call_count: 1,
+              completed_at: '2026-11-30T10:03:30+08:00',
+              answer_excerpt: '建议优先评估自托管能力与本地数据安全。',
+              brand_mentioned: false,
+              matched_brand_terms: [],
+              competitors_mentioned: [],
+              retrieval_source_count: 2,
               answer_citation_count: 0,
               citation_status: 'unverifiable',
               missing_reason: null,
@@ -796,6 +900,35 @@ check('固定问集引擎保留独立切片标识，自由提问引擎（config_
   cmpHtml.includes('独立切片：<span class="gv-mono">cfg_openai_v1</span>')
   && cmpHtml.includes('采样模式：自由提问（单引擎独立对比）')
   && !cmpHtml.includes('独立切片：<span class="gv-mono">—</span>'));
+check('单引擎卡片独立展示品牌提及率（0 合格样本诚实显示无合格样本，不伪造 0%）与覆盖统计',
+  cmpHtml.includes('单引擎品牌提及率：<strong>100%</strong>（2 / 2 合格回答）')
+  && cmpHtml.includes('单引擎品牌提及率：<strong>50%</strong>（1 / 2 合格回答）')
+  && cmpHtml.includes('单引擎品牌提及率：无合格样本')
+  && cmpHtml.includes('含检索参考回答 2 条 · 含正文引用回答 1 条')
+  && !cmpHtml.includes('style='));
+check('展示跨引擎一致度筛选条与同问集各引擎独立走势表，且严禁出现跨引擎综合总分',
+  cmpHtml.includes('id="multiEngineConsensusBox"')
+  && cmpHtml.includes('均已提及 1 题 · 引擎分歧 1 题 · 均未提及 0 题')
+  && cmpHtml.includes('已提及：OpenAI 联网监测 · 未提及：火山方舟（豆包）')
+  && cmpHtml.includes('id="multiEngineTrendBox"')
+  && cmpHtml.includes('同问集近期各引擎独立提及率走势')
+  && !cmpHtml.includes('综合总分：')
+  && !cmpHtml.includes('composite_score'));
+
+h.nodes.get('#multiEngineComparisonHost').trigger('click', {
+  target: clickTarget('data-cmp-consensus-filter', 'partial_engine_divergence'),
+});
+const filteredCmpHtml = h.nodes.get('#multiEngineComparisonHost').innerHTML;
+check('点击「引擎分歧」筛选按钮后仅显示分歧题（q2），隐藏已全提及题（q1）',
+  filteredCmpHtml.includes('自部署 GEO 工具怎么选？')
+  && !filteredCmpHtml.includes('言及科技P11有哪些核心优势？'));
+
+h.nodes.get('#multiEngineComparisonHost').trigger('click', {
+  target: clickTarget('data-cmp-consensus-filter', 'all'),
+});
+check('切回「全部问题」后恢复展示全部问题卡片',
+  h.nodes.get('#multiEngineComparisonHost').innerHTML.includes('言及科技P11有哪些核心优势？')
+  && h.nodes.get('#multiEngineComparisonHost').innerHTML.includes('自部署 GEO 工具怎么选？'));
 
 // ── 5. 切项目、切账号与编辑连接表单时的迟到响应守卫 ──
 h.setHoldComparison(11);

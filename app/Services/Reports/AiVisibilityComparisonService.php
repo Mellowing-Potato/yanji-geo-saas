@@ -128,6 +128,14 @@ final class AiVisibilityComparisonService
                 'selected_question_set_version_id' => $questionSetVersionId,
                 'available_groups' => $availableGroups,
                 'engines' => [],
+                'consensus_summary' => [
+                    'comparable_questions_count' => 0,
+                    'all_mentioned_count' => 0,
+                    'partial_divergence_count' => 0,
+                    'none_mentioned_count' => 0,
+                    'insufficient_sample_count' => 0,
+                ],
+                'per_engine_trend' => [],
                 'questions' => [],
             ];
         }
@@ -191,6 +199,10 @@ final class AiVisibilityComparisonService
                     'config_version' => $run->config_version,
                     'planned_count' => 0,
                     'qualified_completed_count' => 0,
+                    'brand_mentioned_count' => 0,
+                    'brand_mention_rate' => null,
+                    'retrieval_sourced_runs_count' => 0,
+                    'answer_cited_runs_count' => 0,
                     'no_search_count' => 0,
                     'empty_answer_count' => 0,
                     'failed_count' => 0,
@@ -216,6 +228,18 @@ final class AiVisibilityComparisonService
                 default => $enginesMap[$engineKey]['failed_count']++,
             };
 
+            if ($evaluated['qualified_completed']) {
+                if ($evaluated['brand_mentioned'] === true) {
+                    $enginesMap[$engineKey]['brand_mentioned_count']++;
+                }
+                if ((int) ($evaluated['retrieval_source_count'] ?? 0) > 0) {
+                    $enginesMap[$engineKey]['retrieval_sourced_runs_count']++;
+                }
+                if ((int) ($evaluated['answer_citation_count'] ?? 0) > 0) {
+                    $enginesMap[$engineKey]['answer_cited_runs_count']++;
+                }
+            }
+
             $qKey = $run->question_item_key !== null && $run->question_item_key !== ''
                 ? 'item:'.$run->question_item_key
                 : 'text:'.md5((string) $run->question);
@@ -234,20 +258,36 @@ final class AiVisibilityComparisonService
             $questionsMap[$qKey]['by_engine'][$engineKey][] = $evaluated;
         }
 
+        foreach ($enginesMap as $eKey => $engineMeta) {
+            $qualified = (int) $engineMeta['qualified_completed_count'];
+            $enginesMap[$eKey]['brand_mention_rate'] = ($brandTerms !== [] && $qualified > 0)
+                ? round(((int) $engineMeta['brand_mentioned_count']) / $qualified, 4)
+                : null;
+        }
+
         $engines = array_values($enginesMap);
         $questionCards = [];
+        $consensusSummary = [
+            'comparable_questions_count' => 0,
+            'all_mentioned_count' => 0,
+            'partial_divergence_count' => 0,
+            'none_mentioned_count' => 0,
+            'insufficient_sample_count' => 0,
+        ];
 
         foreach ($questionsMap as $qEntry) {
             if ($qEntry['by_engine'] === []) {
                 continue;
             }
             $cells = [];
+            $mentionedEngines = [];
+            $missingEngines = [];
             foreach ($engines as $engineMeta) {
                 $eKey = $engineMeta['engine_key'];
                 $samples = $qEntry['by_engine'][$eKey] ?? [];
                 $primary = $samples !== [] ? end($samples) : null;
 
-                $cells[] = [
+                $cell = [
                     'engine_key' => $eKey,
                     'engine_label' => $engineMeta['engine_label'],
                     'visibility_connection_id' => $engineMeta['visibility_connection_id'],
@@ -277,6 +317,37 @@ final class AiVisibilityComparisonService
                     'missing_reason' => $primary['missing_reason'] ?? ($primary === null ? '该引擎未参与此题采样' : null),
                     'samples' => array_values($samples),
                 ];
+
+                if ($cell['qualified_completed'] === true) {
+                    if ($cell['brand_mentioned'] === true) {
+                        $mentionedEngines[] = (string) $engineMeta['engine_label'];
+                    } elseif ($cell['brand_mentioned'] === false) {
+                        $missingEngines[] = (string) $engineMeta['engine_label'];
+                    }
+                }
+
+                $cells[] = $cell;
+            }
+
+            $mentionedEngines = array_values(array_unique($mentionedEngines));
+            $missingEngines = array_values(array_unique($missingEngines));
+            $evaluatedEngineCount = count($mentionedEngines) + count($missingEngines);
+
+            if ($brandTerms === [] || $evaluatedEngineCount === 0) {
+                $consensusStatus = 'insufficient_sample';
+                $consensusSummary['insufficient_sample_count']++;
+            } elseif ($mentionedEngines !== [] && $missingEngines === []) {
+                $consensusStatus = 'all_engines_mentioned';
+                $consensusSummary['comparable_questions_count']++;
+                $consensusSummary['all_mentioned_count']++;
+            } elseif ($mentionedEngines !== [] && $missingEngines !== []) {
+                $consensusStatus = 'partial_engine_divergence';
+                $consensusSummary['comparable_questions_count']++;
+                $consensusSummary['partial_divergence_count']++;
+            } else {
+                $consensusStatus = 'no_engine_mentioned';
+                $consensusSummary['comparable_questions_count']++;
+                $consensusSummary['none_mentioned_count']++;
             }
 
             $questionCards[] = [
@@ -285,9 +356,15 @@ final class AiVisibilityComparisonService
                 'is_branded' => $qEntry['is_branded'],
                 'brand_type' => $qEntry['brand_type'],
                 'intent_tier' => $qEntry['intent_tier'],
+                'consensus_status' => $consensusStatus,
+                'evaluated_engine_count' => $evaluatedEngineCount,
+                'mentioned_engines' => $mentionedEngines,
+                'missing_engines' => $missingEngines,
                 'cells' => $cells,
             ];
         }
+
+        $perEngineTrend = $this->buildPerEngineTrend($project, $version, $brandTerms);
 
         return [
             'project_id' => $project->id,
@@ -307,6 +384,8 @@ final class AiVisibilityComparisonService
             ] : null,
             'available_groups' => $availableGroups,
             'engines' => $engines,
+            'consensus_summary' => $consensusSummary,
+            'per_engine_trend' => $perEngineTrend,
             'questions' => $questionCards,
         ];
     }
@@ -510,6 +589,125 @@ final class AiVisibilityComparisonService
         }
 
         return [$count, 'verified'];
+    }
+
+    /**
+     * 同问集版本下，按时间顺序列示最近 6 个对比批次的「单引擎独立品牌提及率走势」。
+     * 红线：严格限定同一 question_set_version_id、当前租户与当前项目；
+     * 每个引擎独立计算，绝不跨引擎加权平均或合成综合分。
+     *
+     * @param  list<string>  $brandTerms
+     * @return list<array<string, mixed>>
+     */
+    private function buildPerEngineTrend(
+        Project $project,
+        ?AiVisibilityQuestionSetVersion $version,
+        array $brandTerms,
+    ): array {
+        if ($version === null) {
+            return [];
+        }
+
+        $trendRuns = AiVisibilityRun::query()
+            ->where('tenant_id', $project->tenant_id)
+            ->where('project_id', $project->id)
+            ->where('question_set_version_id', $version->id)
+            ->whereNull('archived_at')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit(400)
+            ->get([
+                'id',
+                'batch_id',
+                'comparison_group_id',
+                'visibility_connection_id',
+                'engine_key',
+                'engine_label',
+                'provider',
+                'model',
+                'status',
+                'search_performed',
+                'search_call_count',
+                'answer_text',
+                'metadata',
+                'created_at',
+            ]);
+
+        if ($trendRuns->isEmpty()) {
+            return [];
+        }
+
+        $grouped = $trendRuns
+            ->groupBy(static fn (AiVisibilityRun $run): string => (string) ($run->comparison_group_id ?: $run->batch_id))
+            ->take(6)
+            ->reverse();
+
+        $selectedRunIds = $grouped->flatten(1)->pluck('id')->all();
+        $sourcesByRun = $selectedRunIds !== []
+            ? AiVisibilitySource::query()
+                ->where('tenant_id', $project->tenant_id)
+                ->whereIn('run_id', $selectedRunIds)
+                ->get(['id', 'run_id', 'url'])
+                ->groupBy('run_id')
+            : collect();
+
+        $points = [];
+        foreach ($grouped as $groupId => $groupRuns) {
+            /** @var Collection<int, AiVisibilityRun> $groupRuns */
+            $first = $groupRuns->first();
+            $engineStats = [];
+
+            foreach ($groupRuns as $run) {
+                $eKey = $this->engineKeyOf($run);
+                $provider = (string) ($run->provider ?: 'volces');
+                if (! isset($engineStats[$eKey])) {
+                    $engineStats[$eKey] = [
+                        'engine_key' => $eKey,
+                        'engine_label' => $run->engine_label ?: ($this->config->providerLabel($provider).' · '.$run->model),
+                        'provider' => $provider,
+                        'model' => (string) $run->model,
+                        'planned_count' => 0,
+                        'qualified_completed_count' => 0,
+                        'brand_mentioned_count' => 0,
+                        'brand_mention_rate' => null,
+                    ];
+                }
+
+                $engineStats[$eKey]['planned_count']++;
+                $metadata = is_array($run->metadata) ? $run->metadata : [];
+                $answerText = (string) ($run->answer_text ?? '');
+                $runSources = $sourcesByRun->get($run->id, collect());
+                $searchPerformed = $this->resolveSearchPerformed($run, $runSources, $metadata);
+                $outcome = $this->classifyOutcome($run, $answerText, $searchPerformed);
+
+                if ($outcome === 'qualified') {
+                    $engineStats[$eKey]['qualified_completed_count']++;
+                    if ($brandTerms !== []) {
+                        foreach ($brandTerms as $term) {
+                            if (mb_stripos($answerText, $term) !== false) {
+                                $engineStats[$eKey]['brand_mentioned_count']++;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+
+            foreach ($engineStats as $eKey => $stat) {
+                $qualified = (int) $stat['qualified_completed_count'];
+                $engineStats[$eKey]['brand_mention_rate'] = ($brandTerms !== [] && $qualified > 0)
+                    ? round(((int) $stat['brand_mentioned_count']) / $qualified, 4)
+                    : null;
+            }
+
+            $points[] = [
+                'comparison_group_id' => (string) $groupId,
+                'created_at' => optional($first?->created_at)?->toIso8601String(),
+                'engines' => array_values($engineStats),
+            ];
+        }
+
+        return $points;
     }
 
     /**

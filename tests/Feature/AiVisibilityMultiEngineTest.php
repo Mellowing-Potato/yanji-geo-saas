@@ -5,7 +5,9 @@ namespace Tests\Feature;
 use App\Contracts\Outbound\HostResolver;
 use App\Contracts\Outbound\OutboundTransport;
 use App\Jobs\RunAiVisibilityJob;
+use App\Models\AiVisibilityQuestionSetVersion;
 use App\Models\AiVisibilityRun;
+use App\Models\AiVisibilitySource;
 use App\Models\ModelCallLog;
 use App\Models\Project;
 use App\Models\Tenant;
@@ -884,6 +886,341 @@ class AiVisibilityMultiEngineTest extends TestCase
         );
         $this->assertFalse($incomplete->success);
         $this->assertStringContainsString('max_output_tokens', (string) $incomplete->errorMessage);
+    }
+
+    public function test_comparison_computes_per_engine_mention_rates_consensus_divergence_and_same_version_trend_without_composite_score(): void
+    {
+        [$tenantA, $adminA, $projectA] = $this->createProjectFixture('cmp-consensus-a');
+        [$tenantB, $adminB, $projectB] = $this->createProjectFixture('cmp-consensus-b');
+
+        Sanctum::actingAs($adminA, ['*']);
+        $versionId = $this->createLockedQuestionSet($tenantA, $projectA, [
+            ['question' => '言及科技核心功能有哪些？', 'intent_tier' => 'purchase', 'brand_type' => 'branded'],
+            ['question' => '自部署 GEO 平台如何选型？', 'intent_tier' => 'comparison', 'brand_type' => 'unbranded'],
+            ['question' => '企业内容检索有哪些实践？', 'intent_tier' => 'research', 'brand_type' => 'unbranded'],
+        ]);
+
+        /** @var AiVisibilityQuestionSetVersion $version */
+        $version = AiVisibilityQuestionSetVersion::withoutGlobalScopes()->with('items')->findOrFail($versionId);
+        $items = $version->items->sortBy('sort_order')->values();
+        $q1 = $items[0];
+        $q2 = $items[1];
+        $q3 = $items[2];
+
+        $insertRun = static function (
+            Tenant $tenant,
+            Project $project,
+            User $user,
+            array $attrs,
+            CarbonImmutable $createdAt,
+            bool $withRetrievalSource = true,
+        ): AiVisibilityRun {
+            TenantContext::set($tenant);
+            Carbon::setTestNow($createdAt);
+            CarbonImmutable::setTestNow($createdAt);
+            try {
+                $run = AiVisibilityRun::query()->create(array_merge([
+                    'tenant_id' => $tenant->id,
+                    'project_id' => $project->id,
+                    'user_id' => $user->id,
+                    'sample_no' => 1,
+                    'planned_samples' => 1,
+                    'locale' => 'zh-CN',
+                    'status' => AiVisibilityRun::STATUS_COMPLETED,
+                    'search_performed' => true,
+                    'search_call_count' => 1,
+                    'completed_at' => $createdAt,
+                    'metadata' => ['structured_citations_supported' => false],
+                ], $attrs));
+                if ($withRetrievalSource) {
+                    AiVisibilitySource::query()->create([
+                        'tenant_id' => $tenant->id,
+                        'run_id' => $run->id,
+                        'rank' => 1,
+                        'title' => '行业参考来源',
+                        'url' => 'https://industry.example.test/ref-'.$run->id,
+                        'domain' => 'industry.example.test',
+                    ]);
+                }
+
+                return $run;
+            } finally {
+                TenantContext::forget();
+            }
+        };
+
+        // 历史批次 1（2 天前，同问集版本）：OpenAI 1/2 (50%)，百炼 0/2 (0%)
+        $hist1Time = $this->fixedNow->subDays(2);
+        $insertRun($tenantA, $projectA, $adminA, [
+            'batch_id' => 'batch-hist-1-oa',
+            'comparison_group_id' => 'cmp-hist-1',
+            'question_set_id' => $version->question_set_id,
+            'question_set_version_id' => $version->id,
+            'question_item_key' => $q1->item_key,
+            'question_index' => 0,
+            'question' => $q1->question,
+            'is_branded' => true,
+            'intent_tier' => 'purchase',
+            'provider' => 'openai',
+            'model' => 'gpt-4.1-mini',
+            'engine_key' => 'conn:oa',
+            'engine_label' => 'OpenAI 联网',
+            'protocol_version' => 'openai_responses_v1',
+            'answer_text' => '言及科技提供完整的多引擎 GEO 监测能力。',
+        ], $hist1Time);
+        $insertRun($tenantA, $projectA, $adminA, [
+            'batch_id' => 'batch-hist-1-oa',
+            'comparison_group_id' => 'cmp-hist-1',
+            'question_set_id' => $version->question_set_id,
+            'question_set_version_id' => $version->id,
+            'question_item_key' => $q2->item_key,
+            'question_index' => 1,
+            'question' => $q2->question,
+            'is_branded' => false,
+            'intent_tier' => 'comparison',
+            'provider' => 'openai',
+            'model' => 'gpt-4.1-mini',
+            'engine_key' => 'conn:oa',
+            'engine_label' => 'OpenAI 联网',
+            'protocol_version' => 'openai_responses_v1',
+            'answer_text' => '行业内常见方案包括自研脚本与多引擎检索工具。',
+        ], $hist1Time);
+        $insertRun($tenantA, $projectA, $adminA, [
+            'batch_id' => 'batch-hist-1-ds',
+            'comparison_group_id' => 'cmp-hist-1',
+            'question_set_id' => $version->question_set_id,
+            'question_set_version_id' => $version->id,
+            'question_item_key' => $q1->item_key,
+            'question_index' => 0,
+            'question' => $q1->question,
+            'is_branded' => true,
+            'intent_tier' => 'purchase',
+            'provider' => 'dashscope',
+            'model' => 'qwen3.5-plus',
+            'engine_key' => 'conn:ds',
+            'engine_label' => '阿里云百炼',
+            'protocol_version' => 'dashscope_responses_v1',
+            'answer_text' => '当前主流产品侧重企业知识库治理。',
+        ], $hist1Time);
+        $insertRun($tenantA, $projectA, $adminA, [
+            'batch_id' => 'batch-hist-1-ds',
+            'comparison_group_id' => 'cmp-hist-1',
+            'question_set_id' => $version->question_set_id,
+            'question_set_version_id' => $version->id,
+            'question_item_key' => $q2->item_key,
+            'question_index' => 1,
+            'question' => $q2->question,
+            'is_branded' => false,
+            'intent_tier' => 'comparison',
+            'provider' => 'dashscope',
+            'model' => 'qwen3.5-plus',
+            'engine_key' => 'conn:ds',
+            'engine_label' => '阿里云百炼',
+            'protocol_version' => 'dashscope_responses_v1',
+            'answer_text' => '选型需要关注数据隔离与模型合规边界。',
+        ], $hist1Time);
+
+        // 最新批次 2（当前时刻，同问集版本）：
+        // q1: OpenAI + 百炼 均提及 -> all_engines_mentioned
+        // q2: OpenAI 提及，百炼未提及 -> partial_engine_divergence
+        // q3: OpenAI + 百炼 均未提及 -> no_engine_mentioned
+        // 豆包引擎仅 1 条未知待核对样本 -> qualified=0, brand_mention_rate=null（绝不伪造 0%）
+        $hist2Time = $this->fixedNow;
+        $insertRun($tenantA, $projectA, $adminA, [
+            'batch_id' => 'batch-hist-2-oa',
+            'comparison_group_id' => 'cmp-hist-2',
+            'question_set_id' => $version->question_set_id,
+            'question_set_version_id' => $version->id,
+            'question_item_key' => $q1->item_key,
+            'question_index' => 0,
+            'question' => $q1->question,
+            'is_branded' => true,
+            'intent_tier' => 'purchase',
+            'provider' => 'openai',
+            'model' => 'gpt-4.1-mini',
+            'engine_key' => 'conn:oa',
+            'engine_label' => 'OpenAI 联网',
+            'protocol_version' => 'openai_responses_v1',
+            'answer_text' => '言及科技核心功能涵盖事实卡防漂移与多引擎监测（https://yanji.example.test/features）。',
+        ], $hist2Time);
+        $insertRun($tenantA, $projectA, $adminA, [
+            'batch_id' => 'batch-hist-2-oa',
+            'comparison_group_id' => 'cmp-hist-2',
+            'question_set_id' => $version->question_set_id,
+            'question_set_version_id' => $version->id,
+            'question_item_key' => $q2->item_key,
+            'question_index' => 1,
+            'question' => $q2->question,
+            'is_branded' => false,
+            'intent_tier' => 'comparison',
+            'provider' => 'openai',
+            'model' => 'gpt-4.1-mini',
+            'engine_key' => 'conn:oa',
+            'engine_label' => 'OpenAI 联网',
+            'protocol_version' => 'openai_responses_v1',
+            'answer_text' => '自部署 GEO 平台可优先考察言及科技等开源自托管方案。',
+        ], $hist2Time);
+        $insertRun($tenantA, $projectA, $adminA, [
+            'batch_id' => 'batch-hist-2-oa',
+            'comparison_group_id' => 'cmp-hist-2',
+            'question_set_id' => $version->question_set_id,
+            'question_set_version_id' => $version->id,
+            'question_item_key' => $q3->item_key,
+            'question_index' => 2,
+            'question' => $q3->question,
+            'is_branded' => false,
+            'intent_tier' => 'research',
+            'provider' => 'openai',
+            'model' => 'gpt-4.1-mini',
+            'engine_key' => 'conn:oa',
+            'engine_label' => 'OpenAI 联网',
+            'protocol_version' => 'openai_responses_v1',
+            'answer_text' => '企业内容检索常见做法是结构化切分与元数据索引。',
+        ], $hist2Time);
+        $insertRun($tenantA, $projectA, $adminA, [
+            'batch_id' => 'batch-hist-2-ds',
+            'comparison_group_id' => 'cmp-hist-2',
+            'question_set_id' => $version->question_set_id,
+            'question_set_version_id' => $version->id,
+            'question_item_key' => $q1->item_key,
+            'question_index' => 0,
+            'question' => $q1->question,
+            'is_branded' => true,
+            'intent_tier' => 'purchase',
+            'provider' => 'dashscope',
+            'model' => 'qwen3.5-plus',
+            'engine_key' => 'conn:ds',
+            'engine_label' => '阿里云百炼',
+            'protocol_version' => 'dashscope_responses_v1',
+            'answer_text' => '言及科技支持多平台信源分布图与发稿回链追踪。',
+        ], $hist2Time);
+        $insertRun($tenantA, $projectA, $adminA, [
+            'batch_id' => 'batch-hist-2-ds',
+            'comparison_group_id' => 'cmp-hist-2',
+            'question_set_id' => $version->question_set_id,
+            'question_set_version_id' => $version->id,
+            'question_item_key' => $q2->item_key,
+            'question_index' => 1,
+            'question' => $q2->question,
+            'is_branded' => false,
+            'intent_tier' => 'comparison',
+            'provider' => 'dashscope',
+            'model' => 'qwen3.5-plus',
+            'engine_key' => 'conn:ds',
+            'engine_label' => '阿里云百炼',
+            'protocol_version' => 'dashscope_responses_v1',
+            'answer_text' => '建议优先评估私有化部署能力与供应商 API 兼容性。',
+        ], $hist2Time);
+        $insertRun($tenantA, $projectA, $adminA, [
+            'batch_id' => 'batch-hist-2-ds',
+            'comparison_group_id' => 'cmp-hist-2',
+            'question_set_id' => $version->question_set_id,
+            'question_set_version_id' => $version->id,
+            'question_item_key' => $q3->item_key,
+            'question_index' => 2,
+            'question' => $q3->question,
+            'is_branded' => false,
+            'intent_tier' => 'research',
+            'provider' => 'dashscope',
+            'model' => 'qwen3.5-plus',
+            'engine_key' => 'conn:ds',
+            'engine_label' => '阿里云百炼',
+            'protocol_version' => 'dashscope_responses_v1',
+            'answer_text' => '可结合向量召回与关键词过滤提升检索准确度。',
+        ], $hist2Time);
+        $insertRun($tenantA, $projectA, $adminA, [
+            'batch_id' => 'batch-hist-2-vk',
+            'comparison_group_id' => 'cmp-hist-2',
+            'question_set_id' => $version->question_set_id,
+            'question_set_version_id' => $version->id,
+            'question_item_key' => $q1->item_key,
+            'question_index' => 0,
+            'question' => $q1->question,
+            'is_branded' => true,
+            'intent_tier' => 'purchase',
+            'provider' => 'volces',
+            'model' => 'doubao-seed-2-0-lite',
+            'engine_key' => 'conn:vk',
+            'engine_label' => '火山方舟豆包',
+            'protocol_version' => 'ark_responses_v1',
+            'status' => AiVisibilityRun::STATUS_RECONCILIATION_REQUIRED,
+            'search_performed' => false,
+            'search_call_count' => 0,
+            'answer_text' => null,
+            'completed_at' => null,
+        ], $hist2Time, false);
+
+        // 租户 B 同名对比组噪声数据：绝不能泄漏进租户 A 的统计或趋势
+        $insertRun($tenantB, $projectB, $adminB, [
+            'batch_id' => 'batch-tenant-b',
+            'comparison_group_id' => 'cmp-hist-2',
+            'question_index' => 0,
+            'question' => '租户 B 私有问题',
+            'provider' => 'openai',
+            'model' => 'gpt-4.1-mini',
+            'engine_key' => 'conn:tenant-b',
+            'engine_label' => '租户B私有引擎',
+            'protocol_version' => 'openai_responses_v1',
+            'answer_text' => '言及科技租户 B 噪声回答',
+        ], $hist2Time);
+
+        Carbon::setTestNow($this->fixedNow);
+        CarbonImmutable::setTestNow($this->fixedNow);
+
+        $resp = $this->forTenant($tenantA)->getJson(sprintf(
+            '/api/v1/visibility/comparison?project_id=%d&comparison_group_id=cmp-hist-2',
+            $projectA->id
+        ))->assertOk();
+
+        // 红线：composite_score 恒为 null
+        $resp->assertJsonPath('data.composite_score', null)
+            ->assertJsonPath('data.consensus_summary.comparable_questions_count', 3)
+            ->assertJsonPath('data.consensus_summary.all_mentioned_count', 1)
+            ->assertJsonPath('data.consensus_summary.partial_divergence_count', 1)
+            ->assertJsonPath('data.consensus_summary.none_mentioned_count', 1)
+            ->assertJsonPath('data.consensus_summary.insufficient_sample_count', 0);
+
+        $enginesByKey = collect($resp->json('data.engines'))->keyBy('engine_key');
+        $this->assertFalse($enginesByKey->has('conn:tenant-b'), '绝不能泄漏其他租户引擎');
+        $this->assertSame(2, $enginesByKey['conn:oa']['brand_mentioned_count']);
+        $this->assertEquals(0.6667, $enginesByKey['conn:oa']['brand_mention_rate']);
+        $this->assertSame(3, $enginesByKey['conn:oa']['retrieval_sourced_runs_count']);
+        $this->assertSame(1, $enginesByKey['conn:oa']['answer_cited_runs_count']);
+
+        $this->assertSame(1, $enginesByKey['conn:ds']['brand_mentioned_count']);
+        $this->assertEquals(0.3333, $enginesByKey['conn:ds']['brand_mention_rate']);
+
+        $this->assertSame(0, $enginesByKey['conn:vk']['qualified_completed_count']);
+        $this->assertNull($enginesByKey['conn:vk']['brand_mention_rate'], '0 合格样本必须返回 null，绝不伪造 0%');
+
+        $questionsByKey = collect($resp->json('data.questions'))->keyBy('question_key');
+        $this->assertSame('all_engines_mentioned', $questionsByKey[$q1->item_key]['consensus_status']);
+        $this->assertSame('partial_engine_divergence', $questionsByKey[$q2->item_key]['consensus_status']);
+        $this->assertSame(['OpenAI 联网'], $questionsByKey[$q2->item_key]['mentioned_engines']);
+        $this->assertSame(['阿里云百炼'], $questionsByKey[$q2->item_key]['missing_engines']);
+        $this->assertSame('no_engine_mentioned', $questionsByKey[$q3->item_key]['consensus_status']);
+
+        // 同问集独立引擎走势按时间正序输出 2 个批次，各引擎保持独立
+        $trend = $resp->json('data.per_engine_trend');
+        $this->assertCount(2, $trend);
+        $this->assertSame('cmp-hist-1', $trend[0]['comparison_group_id']);
+        $this->assertSame('cmp-hist-2', $trend[1]['comparison_group_id']);
+
+        $t0Engines = collect($trend[0]['engines'])->keyBy('engine_key');
+        $this->assertEquals(0.5, $t0Engines['conn:oa']['brand_mention_rate']);
+        $this->assertEquals(0.0, $t0Engines['conn:ds']['brand_mention_rate']);
+
+        $t1Engines = collect($trend[1]['engines'])->keyBy('engine_key');
+        $this->assertEquals(0.6667, $t1Engines['conn:oa']['brand_mention_rate']);
+        $this->assertEquals(0.3333, $t1Engines['conn:ds']['brand_mention_rate']);
+        $this->assertNull($t1Engines['conn:vk']['brand_mention_rate']);
+
+        // 租户 B 访问租户 A 的项目必须 404
+        Sanctum::actingAs($adminB, ['*']);
+        $this->forTenant($tenantB)->getJson(sprintf(
+            '/api/v1/visibility/comparison?project_id=%d&comparison_group_id=cmp-hist-2',
+            $projectA->id
+        ))->assertStatus(404);
     }
 
     /**
