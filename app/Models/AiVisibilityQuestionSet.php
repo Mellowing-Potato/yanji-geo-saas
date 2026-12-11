@@ -18,7 +18,7 @@ class AiVisibilityQuestionSet extends Model
 
     public const STATUS_ARCHIVED = 'archived';
 
-    public const MAX_QUESTIONS = 20;
+    public const MAX_QUESTIONS = 100;
 
     public const DEFAULT_SAMPLE_COUNT = 1;
 

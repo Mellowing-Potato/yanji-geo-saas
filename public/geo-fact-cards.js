@@ -19,12 +19,14 @@
   let auditsRequestId = 0;
   let auditDetailRequestId = 0;
   let exportRequestId = 0;
+  let draftGenerateRequestId = 0;
 
   let cardSubmitBusy = false;
   let cardActionBusy = false;
   let auditRunBusy = false;
   let exportBusy = false;
   let conflictSaveBusy = false;
+  let draftGenerateBusy = false;
 
   let factCardsPayload = null;
   let auditHistory = [];
@@ -189,6 +191,13 @@
     return scope !== currentScope() || reqId !== latestReqId;
   }
 
+  const READY_DOC_STATUSES = new Set(["ready", "indexed", "completed"]);
+
+  function readyKnowledgeDocuments() {
+    const docs = Array.isArray(factCardsPayload?.knowledge_documents) ? factCardsPayload.knowledge_documents : [];
+    return docs.filter((doc) => READY_DOC_STATUSES.has(String(doc?.status || "")));
+  }
+
   function setBusyState() {
     const noProject = activeProjectId <= 0;
     const submitBtn = byId("factCardSubmitButton");
@@ -196,12 +205,14 @@
     const exportJsonBtn = byId("factCardsExportJsonButton");
     const exportMdBtn = byId("factCardsExportMdButton");
     const reloadBtn = byId("factCardsReloadButton");
+    const aiGenBtn = byId("factCardAiGenerateButton");
 
     if (submitBtn) submitBtn.disabled = noProject || cardSubmitBusy;
     if (runBtn) runBtn.disabled = noProject || auditRunBusy;
     if (exportJsonBtn) exportJsonBtn.disabled = noProject || exportBusy;
     if (exportMdBtn) exportMdBtn.disabled = noProject || exportBusy;
     if (reloadBtn) reloadBtn.disabled = noProject;
+    if (aiGenBtn) aiGenBtn.disabled = noProject || draftGenerateBusy || readyKnowledgeDocuments().length === 0;
   }
 
   function resetCardForm() {
@@ -279,17 +290,38 @@
   }
 
   function renderKnowledgeDocOptions() {
-    const select = byId("factCardEvidenceDocSelect");
-    if (!select) return;
-    const current = select.value;
     const docs = Array.isArray(factCardsPayload?.knowledge_documents) ? factCardsPayload.knowledge_documents : [];
-    const options = [`<option value="">不绑定知识库文档</option>`];
-    docs.forEach((doc) => {
-      options.push(`<option value="${esc(doc.id)}">#${esc(doc.id)} · ${esc(doc.title)}（${esc(docStatusLabel(doc.status))}）</option>`);
-    });
-    select.innerHTML = options.join("");
-    if (current && docs.some((d) => String(d.id) === String(current))) {
-      select.value = current;
+    const select = byId("factCardEvidenceDocSelect");
+    if (select) {
+      const current = select.value;
+      const options = [`<option value="">不绑定知识库文档</option>`];
+      docs.forEach((doc) => {
+        options.push(`<option value="${esc(doc.id)}">#${esc(doc.id)} · ${esc(doc.title)}（${esc(docStatusLabel(doc.status))}）</option>`);
+      });
+      select.innerHTML = options.join("");
+      if (current && docs.some((d) => String(d.id) === String(current))) {
+        select.value = current;
+      }
+    }
+
+    const aiSelect = byId("factCardAiDocSelect");
+    if (aiSelect) {
+      const currentAi = aiSelect.value;
+      const readyDocs = readyKnowledgeDocuments();
+      if (!readyDocs.length) {
+        aiSelect.innerHTML = `<option value="">暂无已就绪知识库文档（请先上传 PPTX / PDF / DOCX / XLSX）</option>`;
+        aiSelect.value = "";
+      } else {
+        const aiOptions = readyDocs.map((doc) =>
+          `<option value="${esc(doc.id)}">#${esc(doc.id)} · ${esc(doc.title)}（${esc(docStatusLabel(doc.status))}）</option>`
+        );
+        aiSelect.innerHTML = aiOptions.join("");
+        if (currentAi && readyDocs.some((d) => String(d.id) === String(currentAi))) {
+          aiSelect.value = currentAi;
+        } else {
+          aiSelect.value = String(readyDocs[0].id);
+        }
+      }
     }
   }
 
@@ -553,13 +585,18 @@
       auditsRequestId++;
       auditDetailRequestId++;
       exportRequestId++;
+      draftGenerateRequestId++;
       resetCardForm();
+      renderKnowledgeDocOptions();
       renderSummaryAndCards();
       renderAuditHistory();
       renderSelectedAuditRun();
       showStatus(byId("factCardFormMessage"), "", "neutral");
+      showStatus(byId("factCardAiMessage"), "", "neutral");
       showStatus(byId("factCardsExportMessage"), "", "neutral");
       showStatus(byId("factAuditMessage"), "", "neutral");
+      const focusInput = byId("factCardAiFocusInput");
+      if (focusInput) focusInput.value = "";
     }
 
     setBusyState();
@@ -627,6 +664,55 @@
         showStatus(byId("factAuditMessage"), errorText(error, "加载核查批次详情失败。"), "danger");
       }
       return null;
+    }
+  }
+
+  async function submitFactCardAiDraftForm(event) {
+    if (event?.preventDefault) event.preventDefault();
+    if (draftGenerateBusy || activeProjectId <= 0) return false;
+
+    const docId = Number(byId("factCardAiDocSelect")?.value || 0);
+    if (docId <= 0) {
+      showStatus(byId("factCardAiMessage"), "请先选择一篇已就绪的本项目知识库文档。", "danger");
+      return false;
+    }
+
+    const scope = currentScope();
+    const projectId = activeProjectId;
+    const reqId = ++draftGenerateRequestId;
+    const maxCards = Number(byId("factCardAiMaxSelect")?.value || 8) || 8;
+    const focusHint = String(byId("factCardAiFocusInput")?.value || "").trim();
+
+    draftGenerateBusy = true;
+    setBusyState();
+    showStatus(byId("factCardAiMessage"), "正在调用工作区对话模型抽取待审事实卡草稿（全部为草稿，不会自动审批）…", "neutral");
+
+    try {
+      const res = await api(`/api/v1/projects/${projectId}/fact-cards/generate-drafts`, {
+        method: "POST",
+        body: {
+          document_id: docId,
+          max_cards: maxCards,
+          focus_hint: focusHint || null,
+        },
+      });
+      if (isStaleScope(scope, reqId, draftGenerateRequestId)) return false;
+
+      showStatus(byId("factCardAiMessage"), res?.message || "已抽取事实卡草稿，请逐条人工复核审批。", "success");
+      const filterNode = byId("factCardsStatusFilter");
+      if (filterNode && filterNode.value === "active") {
+        filterNode.value = "draft";
+      }
+      await loadProjectFactCards();
+      return true;
+    } catch (error) {
+      if (!isStaleScope(scope, reqId, draftGenerateRequestId)) {
+        showStatus(byId("factCardAiMessage"), errorText(error, "AI 抽取事实卡草稿失败。"), "danger");
+      }
+      return false;
+    } finally {
+      draftGenerateBusy = false;
+      setBusyState();
     }
   }
 
@@ -876,6 +962,7 @@
     if (!section || section.dataset?.factCardsBound === "1") return;
     if (section.dataset) section.dataset.factCardsBound = "1";
 
+    byId("factCardAiDraftForm")?.addEventListener("submit", submitFactCardAiDraftForm);
     byId("factCardForm")?.addEventListener("submit", submitFactCardForm);
     byId("factCardCancelEditButton")?.addEventListener("click", () => {
       resetCardForm();
@@ -943,6 +1030,7 @@
 
   Object.assign(GEO, {
     loadProjectFactCards,
+    submitFactCardAiDraftForm,
     submitFactCardForm,
     reviewFactCard,
     deleteFactCard,

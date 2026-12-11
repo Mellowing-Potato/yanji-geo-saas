@@ -9,7 +9,7 @@
         'accountLoginUrl' => url('/login'),
         'accountUrl' => url('/#personal-settings'),
         'maxQuestions'    => max(1, (int) config('geo.visibility.max_questions', 10)),
-        'maxCohortQuestions' => max(1, min(20, (int) config('geo.visibility.max_cohort_questions', 20))),
+        'maxCohortQuestions' => max(1, min(\App\Models\AiVisibilityQuestionSet::MAX_QUESTIONS, (int) config('geo.visibility.max_cohort_questions', \App\Models\AiVisibilityQuestionSet::MAX_QUESTIONS))),
         'maxSampleCount'  => max(1, min(5, (int) config('geo.visibility.max_sample_count', 3))),
         'maxEnginesPerBatch' => max(1, min(8, (int) config('geo.visibility.max_engines_per_batch', 4))),
         'dailyMaxCalls'   => max(1, (int) config('geo.visibility.daily_max_calls', 200)),
@@ -338,7 +338,7 @@
         <div class="panel" id="questionSetPanel">
             <div class="panel-head">
                 <h2 tabindex="-1">固定问集管理</h2>
-                <span class="hint">最多 {{ max(1, min(20, (int) config('geo.visibility.max_cohort_questions', 20))) }} 条核心问题；修改文本、品牌词标记或意图分层后自动保存为新版本，不覆盖历史版本</span>
+                <span class="hint">最多 {{ max(1, min(\App\Models\AiVisibilityQuestionSet::MAX_QUESTIONS, (int) config('geo.visibility.max_cohort_questions', \App\Models\AiVisibilityQuestionSet::MAX_QUESTIONS))) }} 条核心问题；支持 CSV / Excel 批量导入导出；修改文本、品牌词标记或意图分层后自动保存为新版本，不覆盖历史版本</span>
             </div>
             <div class="panel-body">
                 <div class="toolbar gv-editor-toolbar">
@@ -347,6 +347,10 @@
                     </select>
                     <button type="button" class="btn ghost" id="newQuestionSetBtn">新建问集</button>
                     <button type="button" class="btn ghost" id="importSuggestionsToSetBtn">导入项目候选问题（草稿）</button>
+                    <button type="button" class="btn ghost" id="importQuestionSetFileBtn">导入 CSV / Excel</button>
+                    <input type="file" id="questionSetImportFile" accept=".csv,.xlsx" hidden>
+                    <button type="button" class="btn ghost" id="downloadQuestionSetTemplateBtn">下载导入模板</button>
+                    <button type="button" class="btn ghost" id="exportQuestionSetCsvBtn" disabled>导出当前问集</button>
                     <button type="button" class="btn ghost" id="addQuestionSetItemBtn">新增一题</button>
                 </div>
                 <p class="fld-help" id="editorVersionInfo">正在新建固定问集：人工确认保存后将生成不可变版本 v1。</p>
@@ -366,7 +370,7 @@
                         </label>
                     </div>
                     <div class="gv-items-list" id="questionSetItemsHost"></div>
-                    <span class="fld-help cost-help" id="questionSetCountHelp">已配置 0 / {{ max(1, min(20, (int) config('geo.visibility.max_cohort_questions', 20))) }} 题。</span>
+                    <span class="fld-help cost-help" id="questionSetCountHelp">已配置 0 / {{ max(1, min(\App\Models\AiVisibilityQuestionSet::MAX_QUESTIONS, (int) config('geo.visibility.max_cohort_questions', \App\Models\AiVisibilityQuestionSet::MAX_QUESTIONS))) }} 题。</span>
                     <label class="gv-check-row" for="questionSetConfirmed">
                         <input type="checkbox" id="questionSetConfirmed">
                         <span>我已人工核对以上题目文本、是否含品牌提示（branded / unbranded）与意图分层（研究 / 对比 / 购买），确认保存不可变版本</span>

@@ -7,6 +7,7 @@ use App\Models\Project;
 use App\Models\ProjectBrandFactCard;
 use App\Models\ProjectFactAuditRun;
 use App\Models\ProjectFactConflict;
+use App\Services\Geo\FactCards\BrandFactCardDraftGenerator;
 use App\Services\Geo\FactCards\BrandFactCardService;
 use App\Services\Geo\FactCards\BrandHallucinationAuditService;
 use App\Support\TenantContext;
@@ -28,6 +29,7 @@ class ProjectBrandFactCardController extends Controller
     public function __construct(
         private readonly BrandFactCardService $factCardService,
         private readonly BrandHallucinationAuditService $auditService,
+        private readonly BrandFactCardDraftGenerator $draftGenerator,
     ) {}
 
     /**
@@ -75,6 +77,42 @@ class ProjectBrandFactCardController extends Controller
                 'message' => '已保存品牌事实卡草稿；附带有效证据并经人工审批后将作为核查真值生效。',
                 'data' => $this->factCardService->serializeCard($card),
             ], 201),
+        );
+    }
+
+    /**
+     * POST /api/v1/projects/{projectId}/fact-cards/generate-drafts
+     *
+     * 显式触发一次对话模型，从本项目已就绪知识库文档抽取品牌事实卡待审草稿（不自动审批）。
+     */
+    public function generateDrafts(Request $request, int $projectId): JsonResponse
+    {
+        $project = $this->resolveCurrentTenantProject($projectId);
+
+        $validated = $request->validate([
+            'document_id' => 'required|integer|min:1',
+            'max_cards' => 'nullable|integer|min:1|max:'.BrandFactCardDraftGenerator::MAX_CARDS_PER_REQUEST,
+            'focus_hint' => 'nullable|string|max:300',
+        ]);
+
+        $result = $this->draftGenerator->generateFromDocument(
+            project: $project,
+            documentId: (int) $validated['document_id'],
+            actorId: $request->user()?->id,
+            maxCards: (int) ($validated['max_cards'] ?? BrandFactCardDraftGenerator::DEFAULT_MAX_CARDS),
+            focusHint: isset($validated['focus_hint']) ? (string) $validated['focus_hint'] : null,
+        );
+
+        $body = ['message' => $result['message']];
+        if (isset($result['action'])) {
+            $body['action'] = $result['action'];
+        }
+        if (isset($result['data'])) {
+            $body['data'] = $result['data'];
+        }
+
+        return $this->withPrivateHeaders(
+            response()->json($body, (int) $result['http_status']),
         );
     }
 

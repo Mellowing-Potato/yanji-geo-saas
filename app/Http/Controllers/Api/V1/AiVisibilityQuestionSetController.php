@@ -9,8 +9,11 @@ use App\Models\AiVisibilityQuestionSetVersion;
 use App\Models\Project;
 use App\Services\Geo\AiVisibility\AiVisibilityConfigurationResolver;
 use App\Services\Geo\AiVisibility\AiVisibilityQuestionSetService;
+use App\Services\Geo\AiVisibility\AiVisibilityQuestionSetTableCodec;
+use App\Services\Reports\ExportFilename;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -21,6 +24,7 @@ class AiVisibilityQuestionSetController extends Controller
     public function __construct(
         private readonly AiVisibilityQuestionSetService $service,
         private readonly AiVisibilityConfigurationResolver $config,
+        private readonly AiVisibilityQuestionSetTableCodec $tableCodec,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -169,6 +173,96 @@ class AiVisibilityQuestionSetController extends Controller
                 : '问项内容未变化，保留当前版本 v'.$versionNumber.'。',
             'version_created' => $updated['version_created'],
             'data' => $this->serializeSet($fresh, includeVersionItems: false),
+        ]);
+    }
+
+    /**
+     * GET /api/v1/visibility/question-sets/template — 下载固定问集 CSV 导入模板。
+     */
+    public function template(): Response
+    {
+        $this->assertEnabled();
+
+        $filename = ExportFilename::prefixed('question-set-template', 'csv');
+
+        return response($this->tableCodec->templateCsv(), 200, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+            'Cache-Control' => 'no-store, private',
+            'X-Content-Type-Options' => 'nosniff',
+            'X-Robots-Tag' => 'noindex, nofollow',
+        ]);
+    }
+
+    /**
+     * POST /api/v1/visibility/question-sets/import-preview — 零写库解析 CSV/XLSX 问集草稿，需人工核对后保存。
+     */
+    public function importPreview(Request $request): JsonResponse
+    {
+        $this->assertEnabled();
+
+        $validated = $request->validate([
+            'file' => ['nullable', 'file', 'max:5120', 'required_without:csv_text'],
+            'csv_text' => ['nullable', 'string', 'max:500000', 'required_without:file'],
+        ]);
+
+        $maxQuestions = $this->config->maxCohortQuestions();
+
+        if ($request->hasFile('file')) {
+            $uploaded = $request->file('file');
+            $parsed = $this->tableCodec->parseFile(
+                $uploaded->getRealPath(),
+                (string) $uploaded->getClientOriginalName(),
+                $maxQuestions,
+            );
+        } else {
+            $parsed = $this->tableCodec->parseCsvText((string) ($validated['csv_text'] ?? ''), $maxQuestions);
+        }
+
+        return response()->json([
+            'message' => '已解析 '.count($parsed['items']).' 条候选监测问题，请人工核对品牌词标记与意图分层后再保存问集。',
+            'data' => [
+                'items' => $parsed['items'],
+                'warnings' => $parsed['warnings'],
+                'skipped_count' => $parsed['skipped_count'],
+                'total_rows' => $parsed['total_rows'],
+                'max_questions' => $maxQuestions,
+            ],
+        ]);
+    }
+
+    /**
+     * GET /api/v1/visibility/question-sets/{questionSetId}/export — 导出指定不可变问集版本为 CSV。
+     */
+    public function export(Request $request, int $questionSetId): Response
+    {
+        $this->assertEnabled();
+
+        $set = AiVisibilityQuestionSet::query()
+            ->with(['currentVersion.items', 'versions.items'])
+            ->findOrFail($questionSetId);
+
+        if ($request->filled('project_id') && (int) $request->query('project_id') !== (int) $set->project_id) {
+            abort(404);
+        }
+
+        $versionId = (int) $request->query('version_id', 0);
+        $version = $versionId > 0
+            ? $set->versions->firstWhere('id', $versionId)
+            : $set->currentVersion;
+
+        if (! $version) {
+            abort(404);
+        }
+
+        $filename = ExportFilename::prefixed('question-set-'.$set->id.'-v'.$version->version_number, 'csv');
+
+        return response($this->tableCodec->exportVersionCsv($version), 200, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+            'Cache-Control' => 'no-store, private',
+            'X-Content-Type-Options' => 'nosniff',
+            'X-Robots-Tag' => 'noindex, nofollow',
         ]);
     }
 

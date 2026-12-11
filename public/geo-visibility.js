@@ -20,11 +20,11 @@
     accountLoginUrl: '/login',
     accountUrl: '/#personal-settings',
     maxQuestions: 10,
-    maxCohortQuestions: 20,
+    maxCohortQuestions: 100,
     maxSampleCount: 3
   };
   var MAX_QUESTIONS = Math.max(1, Number(CFG.maxQuestions) || 10);
-  var MAX_COHORT_QUESTIONS = Math.max(1, Math.min(20, Number(CFG.maxCohortQuestions) || 20));
+  var MAX_COHORT_QUESTIONS = Math.max(1, Math.min(100, Number(CFG.maxCohortQuestions) || 100));
   var MAX_SAMPLE_COUNT = Math.max(1, Math.min(5, Number(CFG.maxSampleCount) || 3));
 
   function token() { return sessionStorage.getItem('geo_visibility_token') || ''; }
@@ -164,7 +164,7 @@
           var h = { 'Accept': 'application/json', 'Authorization': 'Bearer ' + token() };
           var sub = tenantSubdomain();
           if (sub) { h['X-Tenant'] = sub; }
-          if (opts.body) { h['Content-Type'] = 'application/json'; }
+          if (opts.body && !opts.isFormData) { h['Content-Type'] = 'application/json'; }
           if (opts.idempotencyKey) { h['X-Idempotency-Key'] = opts.idempotencyKey; }
           return h;
         })(),
@@ -1678,6 +1678,8 @@
       }).join('');
     }
     if (addBtn) addBtn.disabled = cohortState.saveInFlight || cohortState.draftItems.length >= MAX_COHORT_QUESTIONS;
+    var exportBtn = $('#exportQuestionSetCsvBtn');
+    if (exportBtn) exportBtn.disabled = cohortState.saveInFlight || !cohortState.editingSetId;
     updateQuestionSetValidation();
   }
 
@@ -1987,6 +1989,107 @@
     });
     var importBtn = $('#importSuggestionsToSetBtn');
     if (importBtn) importBtn.addEventListener('click', importSuggestionsIntoQuestionSet);
+    var importFileBtn = $('#importQuestionSetFileBtn');
+    var importFileInput = $('#questionSetImportFile');
+    if (importFileBtn && importFileInput) {
+      importFileBtn.addEventListener('click', function () {
+        if (cohortState.saveInFlight) return;
+        importFileInput.value = '';
+        importFileInput.click();
+      });
+      importFileInput.addEventListener('change', function () {
+        var file = importFileInput.files && importFileInput.files[0];
+        if (!file || cohortState.saveInFlight) return;
+        var pid = currentProjectId();
+        var qsMsg = $('#questionSetMsg'), checkEl = $('#questionSetConfirmed');
+        if (qsMsg) { qsMsg.textContent = '正在解析「' + (file.name || '文件') + '」中的监测问题…'; qsMsg.className = 'form-msg'; }
+        var formData = new FormData();
+        formData.append('file', file);
+        apiReq('/api/v1/visibility/question-sets/import-preview', { method: 'POST', body: formData, isFormData: true })
+          .then(function (resp) {
+            if (currentProjectId() !== pid) return;
+            var imported = resp && resp.data && Array.isArray(resp.data.items) ? resp.data.items : [];
+            if (!imported.length) {
+              if (qsMsg) { qsMsg.textContent = '文件中未解析到有效监测问题。'; qsMsg.className = 'form-msg warn'; }
+              return;
+            }
+            var existing = cohortState.draftItems.filter(function (it) { return String(it.question || '').trim() !== ''; });
+            var seen = {};
+            existing.forEach(function (it) { seen[String(it.question).trim().toLowerCase()] = true; });
+            var added = 0;
+            imported.forEach(function (row) {
+              if (existing.length >= MAX_COHORT_QUESTIONS) return;
+              var q = String(row && row.question || '').trim();
+              if (!q || seen[q.toLowerCase()]) return;
+              seen[q.toLowerCase()] = true;
+              existing.push(defaultDraftItem({
+                question: q,
+                brand_type: row.brand_type === 'branded' || row.is_branded ? 'branded' : 'unbranded',
+                intent_tier: row.intent_tier || 'research',
+                priority: row.priority || 'P1',
+                source_cluster: row.source_cluster || null
+              }));
+              added += 1;
+            });
+            cohortState.draftItems = existing.length ? existing : [defaultDraftItem()];
+            if (checkEl) checkEl.checked = false;
+            renderQuestionSetEditor();
+            var warnList = resp && resp.data && Array.isArray(resp.data.warnings) ? resp.data.warnings : [];
+            if (qsMsg) {
+              qsMsg.textContent = '已从表格导入 ' + added + ' 条候选问题到草稿（请人工核对品牌词标记与意图分层后再勾选确认保存）'
+                + (warnList.length ? '；提示：' + warnList.slice(0, 2).join(' ') : '。');
+              qsMsg.className = added > 0 ? 'form-msg ok' : 'form-msg warn';
+            }
+          })
+          .catch(function (err) {
+            if (err && err.identityChanged) return;
+            if (qsMsg) { qsMsg.textContent = '导入问题表格失败：' + (err && err.message || '请检查 CSV / XLSX 格式'); qsMsg.className = 'form-msg err'; }
+          });
+      });
+    }
+    var templateBtn = $('#downloadQuestionSetTemplateBtn');
+    if (templateBtn) templateBtn.addEventListener('click', function () {
+      var qsMsg = $('#questionSetMsg');
+      apiReq('/api/v1/visibility/question-sets/template', { raw: true })
+        .then(function (resp) {
+          var filename = extractDispositionFilename(resp, 'yanji-geo-question-set-template.csv');
+          return resp.blob().then(function (blob) { return { blob: blob, filename: filename }; });
+        })
+        .then(function (result) {
+          var url = URL.createObjectURL(result.blob);
+          var a = document.createElement('a');
+          a.href = url; a.download = result.filename;
+          document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+        })
+        .catch(function (err) {
+          if (err && err.identityChanged) return;
+          if (qsMsg) { qsMsg.textContent = '下载导入模板失败：' + (err && err.message || '请求失败'); qsMsg.className = 'form-msg err'; }
+        });
+    });
+    var exportSetBtn = $('#exportQuestionSetCsvBtn');
+    if (exportSetBtn) exportSetBtn.addEventListener('click', function () {
+      var setId = cohortState.editingSetId;
+      var pid = currentProjectId();
+      var qsMsg = $('#questionSetMsg');
+      if (!setId) return;
+      apiReq('/api/v1/visibility/question-sets/' + encodeURIComponent(setId) + '/export?project_id=' + encodeURIComponent(pid), { raw: true })
+        .then(function (resp) {
+          var filename = extractDispositionFilename(resp, 'yanji-geo-question-set-' + setId + '.csv');
+          return resp.blob().then(function (blob) { return { blob: blob, filename: filename }; });
+        })
+        .then(function (result) {
+          var url = URL.createObjectURL(result.blob);
+          var a = document.createElement('a');
+          a.href = url; a.download = result.filename;
+          document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+        })
+        .catch(function (err) {
+          if (err && err.identityChanged) return;
+          if (qsMsg) { qsMsg.textContent = '导出问集失败：' + (err && err.message || '请求失败'); qsMsg.className = 'form-msg err'; }
+        });
+    });
     var addItemBtn = $('#addQuestionSetItemBtn');
     if (addItemBtn) addItemBtn.addEventListener('click', function () {
       if (cohortState.saveInFlight || cohortState.draftItems.length >= MAX_COHORT_QUESTIONS) return;

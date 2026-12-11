@@ -55,6 +55,12 @@ function createHarness(options = {}) {
     'factCardsReloadButton',
     'factCardsSummaryGrid',
     'factCardCancelEditButton',
+    'factCardAiDraftForm',
+    'factCardAiDocSelect',
+    'factCardAiMaxSelect',
+    'factCardAiFocusInput',
+    'factCardAiGenerateButton',
+    'factCardAiMessage',
     'factCardForm',
     'factCardEditingId',
     'factCardTypeSelect',
@@ -99,6 +105,7 @@ function createHarness(options = {}) {
   elements.get('factCardTypeSelect').value = 'official_website';
   elements.get('factCardEvidenceTierSelect').value = 'self_reported';
   elements.get('factCardLocaleInput').value = 'zh-CN';
+  elements.get('factCardAiMaxSelect').value = '8';
 
   const anchors = [];
   const state = {
@@ -476,4 +483,80 @@ test('fact-check conflict list cleans raw Markdown in answer_excerpt and localiz
   assert.match(disclaimerHtml, /<details class="fc-audit-details">/);
   assert.match(disclaimerHtml, /展开边界声明/);
   assert.match(disclaimerHtml, /本次核查为确定性规则比对。/);
+});
+
+test('AI fact card draft extraction filters ready docs, enforces in-flight mutex, and discards stale-project responses', async () => {
+  assert.match(routesPhp, /fact-cards\/generate-drafts/);
+  assert.match(projectBlade, /id="factCardAiDraftForm"/);
+  assert.match(projectBlade, /绝不自动审批/);
+
+  let genDeferred = deferred();
+  let generateCalls = 0;
+
+  const { elements, GEO } = createHarness({
+    selectedProject: null,
+    api: async (path, opts) => {
+      if (path.endsWith('/fact-cards')) {
+        const pid = path.includes('/11/') ? 11 : 12;
+        return {
+          project: { id: pid, name: `项目${pid}`, brand_name: `品牌${pid}` },
+          summary: { active_ground_truth_count: 0, draft_count: 0 },
+          knowledge_documents: pid === 11
+            ? [
+                { id: 101, title: '解析中的资料.pptx', status: 'processing' },
+                { id: 102, title: '客户产品手册.pptx', status: 'ready' },
+              ]
+            : [],
+          data: [],
+        };
+      }
+      if (path.endsWith('/fact-audits')) return { data: [] };
+      if (path.endsWith('/fact-cards/generate-drafts')) {
+        generateCalls++;
+        assert.equal(opts.method, 'POST');
+        assert.equal(opts.body.document_id, 102);
+        assert.equal(opts.body.max_cards, 8);
+        return genDeferred.promise;
+      }
+      return { data: [] };
+    },
+  });
+
+  GEO.renderProjectHome({ id: 11, name: '项目11', brand_name: '品牌11' });
+  await new Promise((r) => setTimeout(r, 15));
+
+  // 仅已就绪文档进入 AI 抽取下拉框，处理中文档不出现。
+  const aiDocSelect = elements.get('factCardAiDocSelect');
+  assert.match(aiDocSelect.innerHTML, /客户产品手册\.pptx/);
+  assert.doesNotMatch(aiDocSelect.innerHTML, /解析中的资料\.pptx/);
+  assert.equal(aiDocSelect.value, '102');
+  assert.equal(elements.get('factCardAiGenerateButton').disabled, false);
+
+  // 连续触发两次提交，在途互斥锁必须拦截第二次请求。
+  elements.get('factCardsStatusFilter').value = 'active';
+  const p1 = GEO.submitFactCardAiDraftForm();
+  const p2 = GEO.submitFactCardAiDraftForm();
+  assert.equal(await p2, false);
+  assert.equal(generateCalls, 1);
+  assert.equal(elements.get('factCardAiGenerateButton').disabled, true);
+
+  // 请求未返回前切换项目：迟到响应必须被静默丢弃，不得污染新项目状态。
+  GEO.renderProjectHome({ id: 12, name: '项目12', brand_name: '品牌12' });
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(elements.get('factCardAiGenerateButton').disabled, true);
+
+  genDeferred.resolve({ message: '旧项目抽取完成（应被丢弃）', data: { created_count: 2 } });
+  assert.equal(await p1, false);
+  assert.equal(elements.get('factCardAiMessage').textContent, '');
+
+  // 切回项目 11 后再次提交并正常完成：提示成功并将 active 筛选切至 draft 便于立即审批。
+  genDeferred = deferred();
+  GEO.renderProjectHome({ id: 11, name: '项目11', brand_name: '品牌11' });
+  await new Promise((r) => setTimeout(r, 15));
+  elements.get('factCardsStatusFilter').value = 'active';
+  const p3 = GEO.submitFactCardAiDraftForm();
+  genDeferred.resolve({ message: '已从《客户产品手册.pptx》抽取 2 条品牌事实卡草稿', data: { created_count: 2 } });
+  assert.equal(await p3, true);
+  assert.match(elements.get('factCardAiMessage').textContent, /抽取 2 条/);
+  assert.equal(elements.get('factCardsStatusFilter').value, 'draft');
 });

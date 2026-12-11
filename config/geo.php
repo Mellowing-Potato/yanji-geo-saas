@@ -283,8 +283,8 @@ return [
         'http_timeout' => (int) env('GEO_VISIBILITY_HTTP_TIMEOUT', 250),
         // 单次提交的问题数上限（「一个问题一个 Job」红线；10 问题约 8–9 分钟）。
         'max_questions' => (int) env('GEO_VISIBILITY_MAX_QUESTIONS', 10),
-        // GEO-07 固定问集题目上限（最多 20 题）与重复采样次数上限（默认 1，最多 3）。
-        'max_cohort_questions' => (int) env('GEO_VISIBILITY_MAX_COHORT_QUESTIONS', 20),
+        // GEO-07 固定问集题目上限（最多 100 题）与重复采样次数上限（默认 1，最多 3）。
+        'max_cohort_questions' => (int) env('GEO_VISIBILITY_MAX_COHORT_QUESTIONS', 100),
         'max_sample_count' => (int) env('GEO_VISIBILITY_MAX_SAMPLE_COUNT', 3),
         // GEO-01 单次多引擎上限（默认最多勾选 4 个引擎）与租户每日调用硬上限（默认 200 次，含未知待核对尝试）。
         'max_engines_per_batch' => (int) env('GEO_VISIBILITY_MAX_ENGINES_PER_BATCH', 4),

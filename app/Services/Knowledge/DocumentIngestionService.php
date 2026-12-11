@@ -563,10 +563,12 @@ class DocumentIngestionService
                 throw new IngestionFailure('正文太短，切不出可检索的内容。');
             }
 
-            // B6-1：切片→页号映射（仅多模态文档有页概念）。定位不到就 null，宁缺毋猜。
+            // B6-1：切片→页号映射（多模态 PDF 或带页偏移的 PPTX/XLSX 文档）。定位不到就 null，宁缺毋猜。
             $chunkPages = null;
             if ($vision !== null) {
                 $chunkPages = $this->mapChunksToPages($chunks, $text, $vision['page_starts']);
+            } elseif (! empty($extracted['page_starts']) && is_array($extracted['page_starts'])) {
+                $chunkPages = $this->mapChunksToPages($chunks, $text, $extracted['page_starts']);
             }
 
             $chunkCount = $this->embedAndStoreChunks($document, $chunks, $expectedEpoch);
@@ -590,7 +592,8 @@ class DocumentIngestionService
                     'prompt' => $vision['prompt_tokens'],
                     'completion' => $vision['completion_tokens'],
                 ];
-
+            } elseif ($chunkPages !== null) {
+                $extractionMeta['chunk_pages'] = $chunkPages;
             }
 
             $document->update(['metadata' => array_merge($document->metadata ?? [], [
@@ -805,21 +808,61 @@ class DocumentIngestionService
      *
      * 支持格式：
      *   - text/plain, text/markdown: 直接读取
+     *   - text/csv, application/csv: RFC 4180 + GB18030/UTF-8 表格行提取
      *   - text/html, application/xhtml+xml: strip_tags 提取
      *   - application/pdf: smalot/pdfextractor 解析
      *   - application/vnd.openxmlformats-officedocument.wordprocessingml.document: phpoffice/phpword 解析
+     *   - application/vnd.openxmlformats-officedocument.presentationml.presentation: PPTX 幻灯片正文/表格/备注解析
+     *   - application/vnd.openxmlformats-officedocument.spreadsheetml.sheet: XLSX 多工作表解析
      */
     private function extractText(string $storagePath, ?string $mimeType): array
     {
         $fullPath = Storage::disk('local')->path($storagePath);
+        $effectiveMime = $this->resolveEffectiveMimeType($fullPath, $mimeType);
+        $office = new OfficeDocumentExtractor;
 
-        return match ($mimeType) {
-            'text/plain', 'text/markdown' => ['text' => file_get_contents($fullPath), 'pages' => null],
-            'text/html', 'application/xhtml+xml' => ['text' => strip_tags(file_get_contents($fullPath)), 'pages' => null],
+        return match ($effectiveMime) {
+            'text/plain', 'text/markdown' => ['text' => (string) file_get_contents($fullPath), 'pages' => null],
+            'text/csv', 'application/csv', 'text/tab-separated-values' => $office->extractCsvText($fullPath),
+            'text/html', 'application/xhtml+xml' => ['text' => strip_tags((string) file_get_contents($fullPath)), 'pages' => null],
             'application/pdf' => $this->extractPdfText($fullPath),
             'application/vnd.openxmlformats-officedocument.wordprocessingml.document' => ['text' => $this->extractDocxText($fullPath), 'pages' => null],
+            OfficeDocumentExtractor::MIME_PPTX => $office->extractPptx($fullPath),
+            OfficeDocumentExtractor::MIME_XLSX => $office->extractXlsxText($fullPath),
             default => ['text' => '', 'pages' => null], // 不支持的 MIME 类型不读取原始二进制，避免产生垃圾向量
         };
+    }
+
+    /**
+     * 当 finfo 仅识别到通用 MIME（如 application/zip 或 application/octet-stream）时，
+     * 结合文件扩展名映射到对应 Office / CSV 解析器；Office 解析器仍会二次核验内部 OOXML 结构。
+     */
+    private function resolveEffectiveMimeType(string $fullPath, ?string $mimeType): string
+    {
+        $clean = strtolower(trim((string) $mimeType));
+        $ext = strtolower(pathinfo($fullPath, PATHINFO_EXTENSION));
+
+        if ($clean === OfficeDocumentExtractor::MIME_PPTX || $clean === OfficeDocumentExtractor::MIME_XLSX) {
+            return $clean;
+        }
+        if (in_array($clean, ['text/csv', 'application/csv', 'text/tab-separated-values'], true)) {
+            return $clean;
+        }
+
+        if ($ext === 'pptx' && in_array($clean, ['', 'application/zip', 'application/octet-stream', 'application/x-zip-compressed'], true)) {
+            return OfficeDocumentExtractor::MIME_PPTX;
+        }
+        if ($ext === 'xlsx' && in_array($clean, ['', 'application/zip', 'application/octet-stream', 'application/x-zip-compressed'], true)) {
+            return OfficeDocumentExtractor::MIME_XLSX;
+        }
+        if ($ext === 'csv' && in_array($clean, ['', 'text/plain', 'application/octet-stream', 'application/vnd.ms-excel'], true)) {
+            return 'text/csv';
+        }
+        if ($ext === 'md' && in_array($clean, ['', 'application/octet-stream'], true)) {
+            return 'text/markdown';
+        }
+
+        return $clean;
     }
 
     /**

@@ -243,6 +243,9 @@ Route::prefix('v1')
         Route::post('projects/{projectId}/fact-cards', [ProjectBrandFactCardController::class, 'store'])
             ->whereNumber('projectId')
             ->middleware('can:project:create', 'scope:projects:write');
+        Route::post('projects/{projectId}/fact-cards/generate-drafts', [ProjectBrandFactCardController::class, 'generateDrafts'])
+            ->whereNumber('projectId')
+            ->middleware('can:project:create', 'scope:projects:write', 'throttle:10,1');
         Route::patch('projects/{projectId}/fact-cards/{factCardId}', [ProjectBrandFactCardController::class, 'update'])
             ->whereNumber('projectId')
             ->whereNumber('factCardId')
@@ -503,9 +506,16 @@ Route::prefix('v1')
 
         Route::get('visibility/question-sets', [AiVisibilityQuestionSetController::class, 'index'])
             ->middleware('can:project:view', 'scope:projects:read');
+        Route::get('visibility/question-sets/template', [AiVisibilityQuestionSetController::class, 'template'])
+            ->middleware('can:project:view', 'scope:projects:read');
+        Route::post('visibility/question-sets/import-preview', [AiVisibilityQuestionSetController::class, 'importPreview'])
+            ->middleware('can:project:create', 'scope:projects:write', 'throttle:20,1');
         Route::post('visibility/question-sets', [AiVisibilityQuestionSetController::class, 'store'])
             ->middleware('can:project:create', 'scope:projects:write');
         Route::get('visibility/question-sets/{questionSetId}', [AiVisibilityQuestionSetController::class, 'show'])
+            ->whereNumber('questionSetId')
+            ->middleware('can:project:view', 'scope:projects:read');
+        Route::get('visibility/question-sets/{questionSetId}/export', [AiVisibilityQuestionSetController::class, 'export'])
             ->whereNumber('questionSetId')
             ->middleware('can:project:view', 'scope:projects:read');
         Route::match(['put', 'patch'], 'visibility/question-sets/{questionSetId}', [AiVisibilityQuestionSetController::class, 'update'])
