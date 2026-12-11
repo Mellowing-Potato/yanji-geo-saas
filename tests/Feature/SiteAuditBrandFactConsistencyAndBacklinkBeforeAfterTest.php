@@ -211,15 +211,23 @@ HTML;
         $this->assertContains('numeric_fact_drift', $codes);
         $this->assertSame('jsonld', $findings->firstWhere('code', 'forbidden_claim_present')['surface']);
 
-        // Markdown 导出包含 3.4 官网与品牌事实卡一致性核查段落且不包含草稿/跨租户词
+        $findingsJson = (string) json_encode($findings->all(), JSON_UNESCAPED_UNICODE);
+        $this->assertStringNotContainsString('草稿专属词', $findingsJson);
+        $this->assertStringNotContainsString('无证据禁用词', $findingsJson);
+        $this->assertStringNotContainsString('跨租户隔离禁用词', $findingsJson);
+
+        // Markdown 导出包含 3.4 官网与品牌事实卡一致性核查段落，且 3.4 段落不包含草稿/无证据/跨租户词
+        // （注：第一节 prose_excerpt 会原样展示被测网页正文摘录，因此隔离断言定向检查 findings 与 3.4 段落）
         $audit = ProjectSiteAudit::withoutGlobalScopes()->findOrFail((int) $res->json('data.id'));
         $md = app(SiteAuditMarkdownExporter::class)->toMarkdown($audit);
         $this->assertStringContainsString('### 3.4 官网内容与品牌事实卡一致性核查', $md);
-        $this->assertStringContainsString('终身免费', $md);
-        $this->assertStringContainsString('9800 元', $md);
-        $this->assertStringNotContainsString('草稿专属词', $md);
-        $this->assertStringNotContainsString('无证据禁用词', $md);
-        $this->assertStringNotContainsString('跨租户隔离禁用词', $md);
+        $parts = explode('### 3.4 官网内容与品牌事实卡一致性核查', $md, 2);
+        $section34 = explode("\n## ", $parts[1] ?? '', 2)[0];
+        $this->assertStringContainsString('终身免费', $section34);
+        $this->assertStringContainsString('9800 元', $section34);
+        $this->assertStringNotContainsString('草稿专属词', $section34);
+        $this->assertStringNotContainsString('无证据禁用词', $section34);
+        $this->assertStringNotContainsString('跨租户隔离禁用词', $section34);
     }
 
     public function test_backlinks_computes_same_question_set_before_and_after_comparison_without_fabricating_missing_baselines(): void
