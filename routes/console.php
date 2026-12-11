@@ -101,6 +101,9 @@ Schedule::command('sanctum:prune-expired')->dailyAt('03:30');
 // deliveries. Unknown or unconfirmed supplier state remains unresolved.
 Schedule::command('geo:reconcile-ai-visibility')->everyFiveMinutes()->withoutOverlapping();
 
+// GEO-09：预算受控的项目定时周期巡检（超预算 0 入队、未知结果达到阈值自动熔断暂停、仅异动告警）
+Schedule::command('geo:monitoring-tick')->everyFifteenMinutes()->withoutOverlapping();
+
 /**
  * 隐私生命周期（计划 §9.5，口径由用户 2026-09-21 拍板）。
  *
