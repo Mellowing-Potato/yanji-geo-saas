@@ -421,6 +421,34 @@
           ? `<p class="sa-hint">核心实体推荐字段齐全。</p>`
           : `<ul class="sa-finding-list">${missing.map((item) => `<li><code>${esc(item.field)}</code>：${esc(item.message)}</li>`).join("")}</ul>`;
 
+        const factConsistency = jsonLd.brand_fact_consistency && typeof jsonLd.brand_fact_consistency === "object"
+          ? jsonLd.brand_fact_consistency
+          : null;
+        let factConsistencyBlockHtml = "";
+        if (factConsistency) {
+          const bfFindings = Array.isArray(factConsistency.findings) ? factConsistency.findings : [];
+          const bfChecked = Number(factConsistency.active_cards_checked_count || 0);
+          const bfHigh = Number(factConsistency.high_severity_count || 0);
+          const bfBadgeTone = bfHigh > 0 ? "danger" : (bfFindings.length > 0 ? "warning" : (bfChecked > 0 ? "success" : "neutral"));
+          const bfBadgeText = bfHigh > 0
+            ? `${fmtNum(bfFindings.length)} 项口径冲突`
+            : (bfFindings.length > 0
+              ? `${fmtNum(bfFindings.length)} 项待复核`
+              : (bfChecked > 0 ? `已核对 ${fmtNum(bfChecked)} 卡 · 0 冲突` : "无生效事实卡"));
+          const bfBodyHtml = factConsistency.status === "no_active_fact_cards"
+            ? `<p class="sa-hint">当前项目尚未审批生效的品牌事实卡（GEO-05）；审批事实卡后，每次官网体检将自动核验官网正文与 JSON-LD 是否残留旧价格、旧参数或禁用误述。</p>`
+            : (bfFindings.length === 0
+              ? `<p class="sa-hint">已核对 ${esc(fmtNum(bfChecked))} 条生效品牌事实卡，未检出官网正文或 JSON-LD 与已审批真值冲突（零模型费）。</p>`
+              : `<ul class="sa-finding-list">${bfFindings.map((item) => `<li><strong>${esc(item.expected_fact || "")}</strong>：${esc(item.message || "")}${item.observed_snippet ? ` · 片段：<code>${esc(item.observed_snippet)}</code>` : ""}</li>`).join("")}</ul>`);
+          factConsistencyBlockHtml = `<div class="sa-finding-group" id="siteAuditBrandFactConsistencyBox">
+            <div class="sa-tier-head">
+              <h4>官网内容 × 品牌事实卡一致性核查（GEO-05 联动 · 零模型费）</h4>
+              <span class="md-badge md-badge--${bfBadgeTone}">${esc(bfBadgeText)}</span>
+            </div>
+            ${bfBodyHtml}
+          </div>`;
+        }
+
         findingsEl.innerHTML = `<div class="sa-findings-stack">
           <div class="sa-finding-group">
             <div class="sa-tier-head">
@@ -443,6 +471,7 @@
             </div>
             ${missingHtml}
           </div>
+          ${factConsistencyBlockHtml}
         </div>`;
       }
     }
