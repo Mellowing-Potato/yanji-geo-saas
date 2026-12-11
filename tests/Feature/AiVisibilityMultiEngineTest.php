@@ -1215,11 +1215,15 @@ class AiVisibilityMultiEngineTest extends TestCase
         $this->assertEquals(0.3333, $t1Engines['conn:ds']['brand_mention_rate']);
         $this->assertNull($t1Engines['conn:vk']['brand_mention_rate']);
 
-        // 租户 B 访问租户 A 的项目必须 404
+        // 租户 B 访问租户 A 的项目必须被租户校验 422 拒绝；借用租户 A 独有对比组 ID 访问自己项目必须 404
         Sanctum::actingAs($adminB, ['*']);
         $this->forTenant($tenantB)->getJson(sprintf(
             '/api/v1/visibility/comparison?project_id=%d&comparison_group_id=cmp-hist-2',
             $projectA->id
+        ))->assertStatus(422);
+        $this->forTenant($tenantB)->getJson(sprintf(
+            '/api/v1/visibility/comparison?project_id=%d&comparison_group_id=cmp-hist-1',
+            $projectB->id
         ))->assertStatus(404);
     }
 
