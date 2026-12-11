@@ -1648,6 +1648,129 @@ class ClientPeriodicReportTest extends TestCase
         }
     }
 
+    public function test_periodic_report_freezes_and_exports_platform_distribution_backlinks_and_fact_governance(): void
+    {
+        [$tenant, $admin] = $this->createTenantAdmin('periodic-c-pos');
+        $project = $this->createProjectFor($tenant, $admin, '青岚储能', 'https://qinglan.example.com');
+        [$set, $ver] = $this->createQuestionSetVersion($tenant, $project, $admin, '客户交付核心问集', 1, [
+            ['key' => 'q1', 'question' => '工商业储能有哪些权威实测？', 'is_branded' => false, 'intent_tier' => 'research'],
+        ]);
+
+        $inPeriodAt = $this->anchorTime->subHours(2);
+        TenantContext::set($tenant);
+        $article = Article::forceCreate([
+            'tenant_id' => $tenant->id,
+            'project_id' => $project->id,
+            'author_id' => $admin->id,
+            'title' => '=1+1 公众号实测白皮书',
+            'body_markdown' => '# 实测白皮书',
+            'content_type' => 'explainer',
+            'status' => Article::STATUS_PUBLISHED,
+            'version' => 1,
+            'word_count' => 1000,
+            'metadata' => [],
+        ]);
+        ManualPublication::forceCreate([
+            'tenant_id' => $tenant->id,
+            'article_id' => $article->id,
+            'persona_id' => 1,
+            'created_by_user_id' => $admin->id,
+            'platform' => 'wechat',
+            'content' => '公众号正文',
+            'content_fingerprint' => hash('sha256', 'periodic-bl-1'),
+            'status' => ManualPublication::STATUS_COMPLETED,
+            'completion_url' => 'https://mp.weixin.qq.com/s/periodic-demo-1?utm_source=geo',
+            'status_changed_at' => $inPeriodAt->subDays(2),
+            'completed_at' => $inPeriodAt->subDays(2),
+        ]);
+        ManualPublication::forceCreate([
+            'tenant_id' => $tenant->id,
+            'article_id' => $article->id,
+            'persona_id' => 1,
+            'created_by_user_id' => $admin->id,
+            'platform' => 'zhihu',
+            'content' => '私密草稿',
+            'content_fingerprint' => hash('sha256', 'periodic-draft-1'),
+            'status' => ManualPublication::STATUS_DRAFT,
+            'draft_url' => 'https://zhuanlan.zhihu.com/p/secret-draft-99',
+        ]);
+        \App\Models\ProjectBrandFactCard::query()->create([
+            'tenant_id' => $tenant->id,
+            'project_id' => $project->id,
+            'created_by' => $admin->id,
+            'fact_type' => 'official_website',
+            'subject' => '青岚储能',
+            'predicate' => '官方网站',
+            'fact_value' => 'https://qinglan.example.com',
+            'locale' => 'zh-CN',
+            'evidence_tier' => \App\Models\ProjectBrandFactCard::EVIDENCE_TIER_THIRD_PARTY,
+            'evidence_url' => 'https://registry.example.com/qinglan',
+            'evidence_source_status' => \App\Models\ProjectBrandFactCard::SOURCE_STATUS_INTACT,
+            'review_status' => \App\Models\ProjectBrandFactCard::REVIEW_APPROVED,
+            'version_number' => 1,
+            'reviewed_by' => $admin->id,
+            'reviewed_at' => $inPeriodAt,
+            'is_public_exportable' => true,
+        ]);
+        TenantContext::forget();
+
+        $this->seedRun($tenant, $project, $admin, [
+            'batch_id' => 'batch_cpos_01',
+            'question_index' => 0,
+            'question' => '工商业储能有哪些权威实测？',
+            'question_set_id' => $set->id,
+            'question_set_version_id' => $ver->id,
+            'question_item_key' => 'q1',
+            'intent_tier' => 'research',
+            'is_branded' => false,
+            'config_version' => 'cfg_cpos',
+            'answer_text' => '参考青岚储能公众号实测 https://mp.weixin.qq.com/s/periodic-demo-1 与 36氪报道 https://36kr.com/p/9901 。',
+            'created_at' => $inPeriodAt,
+            'completed_at' => $inPeriodAt->addMinute(),
+        ], [
+            ['url' => 'https://mp.weixin.qq.com/s/periodic-demo-1', 'title' => '公众号实测白皮书'],
+            ['url' => 'https://36kr.com/p/9901', 'title' => '36氪行业评测'],
+        ]);
+
+        Sanctum::actingAs($admin, ['*']);
+        $createRes = $this->forTenant($tenant)->postJson("/api/v1/projects/{$project->id}/periodic-reports", [
+            'title' => '客户 C 位复盘战报',
+            'period_start' => $inPeriodAt->format('Y-m-d'),
+            'period_end' => $inPeriodAt->format('Y-m-d'),
+            'question_set_version_id' => $ver->id,
+            'config_version' => 'cfg_cpos',
+        ])->assertCreated();
+
+        $reportId = (int) $createRes->json('data.id');
+        $snapshot = $createRes->json('data.snapshot_payload');
+
+        $this->assertSame(2, $snapshot['platform_distribution']['total_source_hosts']);
+        $this->assertSame(1, $snapshot['publication_backlinks']['summary']['published_url_count']);
+        $this->assertSame(1, $snapshot['publication_backlinks']['summary']['exact_cited_count']);
+        $this->assertSame(1, $snapshot['publication_backlinks']['summary']['excluded_draft_count']);
+        $this->assertSame(1, $snapshot['fact_governance']['active_ground_truth_count']);
+
+        $html = (string) $this->forTenant($tenant)
+            ->get("/api/v1/projects/{$project->id}/periodic-reports/{$reportId}/export/html")
+            ->assertOk()
+            ->getContent();
+        $this->assertStringContainsString('多平台第三方信源分布', $html);
+        $this->assertStringContainsString('官号与垂媒发稿回链追踪', $html);
+        $this->assertStringContainsString('品牌事实口径防漂移治理', $html);
+        $this->assertStringContainsString('mp.weixin.qq.com/s/periodic-demo-1', $html);
+        $this->assertStringNotContainsString('secret-draft-99', $html);
+
+        $csv = (string) $this->forTenant($tenant)
+            ->get("/api/v1/projects/{$project->id}/periodic-reports/{$reportId}/export/csv")
+            ->assertOk()
+            ->getContent();
+        $this->assertStringContainsString('platform_distribution', $csv);
+        $this->assertStringContainsString('publication_backlink', $csv);
+        $this->assertStringContainsString('fact_governance', $csv);
+        $this->assertStringContainsString("'=1+1 公众号实测白皮书", $csv);
+        $this->assertStringNotContainsString('secret-draft-99', $csv);
+    }
+
     private function forTenant(Tenant $tenant): self
     {
         return $this
