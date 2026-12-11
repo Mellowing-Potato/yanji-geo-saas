@@ -57,6 +57,8 @@ final class BrandFactPageConsistencyService
                     if (is_string($encoded) && $encoded !== '') {
                         $jsonLdTextParts[] = $encoded;
                     }
+                } elseif (is_string($block['raw_snippet'] ?? null) && trim($block['raw_snippet']) !== '') {
+                    $jsonLdTextParts[] = trim($block['raw_snippet']);
                 }
             } elseif (is_string($block) && trim($block) !== '') {
                 $jsonLdTextParts[] = trim($block);
@@ -106,10 +108,13 @@ final class BrandFactPageConsistencyService
 
         foreach ($cards as $card) {
             if (! $card->isActiveGroundTruth($checkedAt)) {
+                $isStaleOrExpired = $card->review_status === ProjectBrandFactCard::REVIEW_NEEDS_REVALIDATION
+                    || ($card->hasValidEvidence() && $card->isExpired($checkedAt));
                 $subject = trim((string) $card->subject);
                 $predicate = trim((string) $card->predicate);
                 if (
-                    $subject !== ''
+                    $isStaleOrExpired
+                    && $subject !== ''
                     && $predicate !== ''
                     && str_contains($lowerHaystack, mb_strtolower($subject, 'UTF-8'))
                     && str_contains($lowerHaystack, mb_strtolower($predicate, 'UTF-8'))

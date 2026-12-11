@@ -65,7 +65,7 @@ class SiteAuditBrandFactConsistencyAndBacklinkBeforeAfterTest extends TestCase
         [$tenantB, $adminB, $projectB] = $this->createProjectFixture('geo04-fact-b');
 
         TenantContext::set($tenantA);
-        // 1) 已审批定价卡：19800 元
+        // 1) 已审批且具备有效证据的定价卡：19800 元
         ProjectBrandFactCard::query()->create([
             'tenant_id' => $tenantA->id,
             'project_id' => $projectA->id,
@@ -76,19 +76,23 @@ class SiteAuditBrandFactConsistencyAndBacklinkBeforeAfterTest extends TestCase
             'fact_value' => '19800 元/年',
             'numeric_value' => 19800,
             'unit' => '元',
+            'evidence_tier' => ProjectBrandFactCard::EVIDENCE_TIER_SELF_REPORTED,
+            'evidence_url' => 'https://qingsong.example.com/pricing-policy',
             'review_status' => ProjectBrandFactCard::REVIEW_APPROVED,
             'version_number' => 2,
         ]);
-        // 2) 已审批规格卡含禁用误述：终身免费
+        // 2) 已审批且具备有效证据的产品范围卡含禁用误述：终身免费
         ProjectBrandFactCard::query()->create([
             'tenant_id' => $tenantA->id,
             'project_id' => $projectA->id,
             'created_by' => $adminA->id,
-            'fact_type' => 'product_spec',
+            'fact_type' => 'product_scope',
             'subject' => '青松智造',
             'predicate' => '授权模式',
             'fact_value' => '按年订阅商业授权',
             'forbidden_claims' => ['终身免费'],
+            'evidence_tier' => ProjectBrandFactCard::EVIDENCE_TIER_SELF_REPORTED,
+            'evidence_url' => 'https://qingsong.example.com/license',
             'review_status' => ProjectBrandFactCard::REVIEW_APPROVED,
             'version_number' => 1,
         ]);
@@ -97,27 +101,45 @@ class SiteAuditBrandFactConsistencyAndBacklinkBeforeAfterTest extends TestCase
             'tenant_id' => $tenantA->id,
             'project_id' => $projectA->id,
             'created_by' => $adminA->id,
-            'fact_type' => 'product_spec',
+            'fact_type' => 'product_scope',
             'subject' => '青松智造',
             'predicate' => '草稿口径',
             'fact_value' => '仅草稿',
             'forbidden_claims' => ['草稿专属词'],
+            'evidence_tier' => ProjectBrandFactCard::EVIDENCE_TIER_SELF_REPORTED,
+            'evidence_url' => 'https://qingsong.example.com/draft-note',
             'review_status' => ProjectBrandFactCard::REVIEW_DRAFT,
+            'version_number' => 1,
+        ]);
+        // 4) 无证据卡片（即使误标 approved 也因 hasValidEvidence=false 绝不能参与判错）
+        ProjectBrandFactCard::query()->create([
+            'tenant_id' => $tenantA->id,
+            'project_id' => $projectA->id,
+            'created_by' => $adminA->id,
+            'fact_type' => 'product_scope',
+            'subject' => '青松智造',
+            'predicate' => '无证据口径',
+            'fact_value' => '待补证',
+            'forbidden_claims' => ['无证据禁用词'],
+            'evidence_tier' => ProjectBrandFactCard::EVIDENCE_TIER_NONE,
+            'review_status' => ProjectBrandFactCard::REVIEW_APPROVED,
             'version_number' => 1,
         ]);
         TenantContext::forget();
 
-        // 4) 租户 B 的已审批卡（绝不能串入租户 A 官网核验）
+        // 5) 租户 B 的已审批有证据卡（绝不能串入租户 A 官网核验）
         TenantContext::set($tenantB);
         ProjectBrandFactCard::query()->create([
             'tenant_id' => $tenantB->id,
             'project_id' => $projectB->id,
             'created_by' => $adminB->id,
-            'fact_type' => 'product_spec',
+            'fact_type' => 'product_scope',
             'subject' => '租户B品牌',
             'predicate' => '隔离口径',
             'fact_value' => '隔离值',
             'forbidden_claims' => ['跨租户隔离禁用词'],
+            'evidence_tier' => ProjectBrandFactCard::EVIDENCE_TIER_SELF_REPORTED,
+            'evidence_url' => 'https://tenantb.example.com/facts',
             'review_status' => ProjectBrandFactCard::REVIEW_APPROVED,
             'version_number' => 1,
         ]);
@@ -143,7 +165,7 @@ class SiteAuditBrandFactConsistencyAndBacklinkBeforeAfterTest extends TestCase
 <body>
   <main>
     <h1>青松智造企业版产品介绍</h1>
-    <p>青松智造企业版当前历史页面仍残留旧价格 9800 元，以及草稿专属词和跨租户隔离禁用词。我们为制造业与工业企业提供可自部署的生产排程与质量追溯工作台，覆盖需求规划、工艺路线、工单下发、检验归档和供应链协同等完整环节，支持多工厂协同部署与私有化数据隔离，帮助企业显著降低信息漂移风险并提升交付透明度。</p>
+    <p>青松智造企业版当前历史页面仍残留旧价格 9800 元，以及草稿专属词、无证据禁用词和跨租户隔离禁用词。我们为制造业与工业企业提供可自部署的生产排程与质量追溯工作台，覆盖需求规划、工艺路线、工单下发、检验归档和供应链协同等完整环节，支持多工厂协同部署与私有化数据隔离，帮助企业显著降低信息漂移风险并提升交付透明度。</p>
   </main>
 </body>
 </html>
@@ -195,6 +217,7 @@ HTML;
         $this->assertStringContainsString('终身免费', $md);
         $this->assertStringContainsString('9800 元', $md);
         $this->assertStringNotContainsString('草稿专属词', $md);
+        $this->assertStringNotContainsString('无证据禁用词', $md);
         $this->assertStringNotContainsString('跨租户隔离禁用词', $md);
     }
 
