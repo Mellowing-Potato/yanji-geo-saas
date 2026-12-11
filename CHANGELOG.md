@@ -1,8 +1,8 @@
 # 版本变化
 
-## v0.4.0（2026-12-11，准备中 / 待发布）— 高频 GEO 运营工作台闭环：信源自定义规则、发稿回链漏斗与前后对照、官网×事实卡校验、技能分层微动作与受控定时巡检
+## v0.4.0（2026-12-11，已发布）— 高频 GEO 运营工作台闭环：信源自定义规则、发稿回链漏斗与前后对照、官网×事实卡校验、技能分层微动作与受控定时巡检
 
-> **版本状态：目标版本准备中（尚未打标发布）。** 当前正式免 Docker 便携安装包、双架构 Docker 镜像与在线一键入口仍指向已发布的 [v0.3.1](https://github.com/Mellowing-Potato/yanji-geo-saas/releases/tag/v0.3.1)（`portable/release-pin.json` 与 `SHA256SUMS` 保持 `v0.3.1` 不变）；版本标签与正式发行由维护者本人推送。
+已通过 [GitHub Release v0.4.0](https://github.com/Mellowing-Potato/yanji-geo-saas/releases/tag/v0.4.0) 正式发布，对应构建源 `9115d395bd82a8c37a4681fc7824dbe1c67d78de`，统一 `SHA256SUMS` 摘要为 `a849c014c223151ca2d009f27e8488e2b03a21e7ca36dfe999a1a150584e3950`；`v0.3.1`、`v0.3.0`、`v0.2.0`、`v0.1.3`、`v0.1.2`、`v0.1.1` 与 `v0.1.0` 的历史标签与资产保持不变。
 
 - **交付质量、依赖安全与高频资料入库升级（PR #64 `4aba679`、PR #65 `4ace346`、PR #66 `9fc3c1e`）**：完成 `v0.3.1` 后 P0/P1 交付质量修复与 UI/UX 细化，同步升级 Composer 锁文件修复 Carbon 安全通告；知识库新增 `PPTX` / `XLSX` / `CSV` 客户资料直接解析入库；固定问集上限扩展至 100 题并支持 CSV/XLSX 导入导出（含公式注入防护）；新增基于项目知识库材料抽取待审品牌事实卡草稿（仅草稿，须人工审批与补全证据后才生效）。
 - **多平台第三方信源分布图、中国全行业信源规则与项目自定义规则底座（GEO-02B · PR #67 `d3e739b`、PR #69 `9363d3c`）**：建立 8 类第三方信源分布图与「自营 / 第三方 / 竞品」分层，深化中国全行业默认信源词库；新增项目级自定义域名归类覆盖（`ProjectSourceRuleService` 与 `/api/v1/visibility/source-rules`）及「未归类高频域名 Top 8」一键收编，底层规则结构保持多国家、多行业开放可扩展，并同步冻结至客户周期战报。
@@ -12,9 +12,9 @@
 - **技能运营分层与三大高频运营微动作零静默扣费预填（GEO-10 · PR #72 `2f672aa`）**：在技能注册表与工作台将技能清晰分为「高频运营动作（周/日级）」与「战略诊断大报告（月/季级）」（支持 `GET /api/v1/skills?tier=`）；新增只读预填接口 `GET /api/v1/projects/{projectId}/micro-actions/candidates`，一键生成「分歧题补位草稿」「零费用事实冲突勘误包（FAQ + 官网勘误段 + `FAQPage` JSON-LD）」与「平台信源适配改写」表单预填，严格保持 `auto_execute=false`、零静默扣费与人工确认闸门。
 - **预算受控的定时周期巡检与仅异动告警（GEO-09 · PR #73 `9f845b1`）**：新增 `project_monitoring_schedules` 与 `project_monitoring_alerts` 表、`geo:monitoring-tick` 调度命令及项目主页巡检面板（默认关闭）；支持周/双周定时策略，多引擎采样入队前双重锁定项目单次硬上限与工作区当日硬上限（超限 0 入队），检测到未解决未知监测尝试（`reconciliation_required`）达到阈值立即自动熔断暂停（绝不自动重发）；零模型费复核公开链接漂移；仅在出现同口径提及率显著波动、分歧题、品牌事实冲突或外链异常时生成站内告警，可选飞书/钉钉/企业微信/通用 HTTPS Webhook（加密存储脱敏回显，严格经 `SafeOutboundHttpClient::withEnforcement()` 发送）。
 
-**本轮已跑自动化检查：** PR #64–#73 合并前均逐一通过 GitHub Actions 6/6 检查：双架构 `Tests`（Linux amd64 / arm64 SQLite 2,033 项与 PostgreSQL 553 项 PHPUnit + 全量 `npm run test:js`）、双架构 Linux 11 技能便携渲染验收、原生 Windows x64 便携构建与冷装恢复验收及 `PR Body Check`；同步通过隐私扫描与 C1–C3 静态守门、`scripts/frontend-piece-sizes.mjs --check` 及 `composer audit --locked`（0 已知漏洞）。
+**本轮与正式发行 CI 已跑：** PR #64–#74 合并前均逐一通过 GitHub Actions 6/6 检查（双架构 SQLite 2,033 项与 PostgreSQL 553 项 PHPUnit + 全量 `npm run test:js`、双架构 Linux 11 技能便携渲染验收、原生 Windows x64 便携构建与冷装恢复验收及 `PR Body Check`）、隐私/C1–C3 扫描与 `composer audit --locked`（0 已知漏洞）。正式 [发行流 #48805360892](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/48805360892) 共 12 项任务中 **11 项通过**：双架构完整测试与依赖审计、四平台原生组包与冷安装验收（含 `macos-arm64`）、双架构 GHCR 镜像、17 项正式资产上传，以及三项公开标准安装入口验收（[Mac 中断接续](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/48805360892/job/150112010344)、[Windows 全新](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/48805360892/job/150112010325)、[Windows 中断接续](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/48805360892/job/150112010579)）；线上发布的 `SHA256SUMS`（14 项条目，1,511 字节，SHA-256 `a849c014c223151ca2d009f27e8488e2b03a21e7ca36dfe999a1a150584e3950`）、纯 7-bit ASCII `get-yanji.ps1`（5,752 字节）、`get-yanji.sh`（1,316 字节）、`install-local.sh`、`install-local.ps1` 及 `v0.3.1` 历史 17 项资产保留状态均已独立下载核对通过。
 
-**未跑 / 待验收：** `v0.4.0` 正式发行流水线与四平台便携打包（待维护者打标触发）；真实中国多行业客户项目在桌面浏览器中的端到端手工走查；真实付费外部模型与多引擎联网 API 在线调用；真实飞书 / 钉钉 / 企业微信线上机器人 Webhook 接收验收；真实公网客户官网与外链抓取验收；以及历史待验收的 Linux amd64 Docker 完整手工业务流程、Windows 本机桌面浏览器与未验收外部发布渠道。
+**未跑 / 待验收：** 发行流 #48805360892 的 `Verify Published Reader Installation on macOS (fresh)`（[#150112005845](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/48805360892/job/150112005845)）因 GitHub `macos-15` 公共池排队 15 分钟未分配宿主机而超时取消（未执行步骤），保留为待补跑；真实中国多行业客户项目在桌面浏览器中的端到端手工走查；真实付费外部模型与多引擎联网 API 在线调用；真实飞书 / 钉钉 / 企业微信线上机器人 Webhook 接收验收；真实公网客户官网与外链抓取验收；以及历史待验收的 Linux amd64 Docker 完整手工业务流程、Windows 本机桌面浏览器与未验收外部发布渠道。
 
 ## v0.3.1（2026-12-10，已发布）— 多引擎自动适配默认模型、百炼主力模型升级、文章抽屉配图缩略图、Markdown 渲染与统一导出前缀
 
