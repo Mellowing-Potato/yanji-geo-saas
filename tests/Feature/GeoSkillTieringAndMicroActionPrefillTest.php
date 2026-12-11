@@ -63,7 +63,7 @@ class GeoSkillTieringAndMicroActionPrefillTest extends TestCase
     {
         [$tenant, $admin] = $this->createProjectFixture('geo10-tier');
 
-        Sanctum::actingAs($admin);
+        Sanctum::actingAs($admin, ['*']);
 
         $allResp = $this->forTenant($tenant)->getJson('/api/v1/skills')->assertOk();
         $allSkills = $allResp->json('data');
@@ -96,7 +96,7 @@ class GeoSkillTieringAndMicroActionPrefillTest extends TestCase
     {
         [$tenant, $admin, $project] = $this->createProjectFixture('geo10-empty');
 
-        Sanctum::actingAs($admin);
+        Sanctum::actingAs($admin, ['*']);
 
         $resp = $this->forTenant($tenant)->getJson("/api/v1/projects/{$project->id}/micro-actions/candidates")
             ->assertOk()
@@ -347,7 +347,7 @@ class GeoSkillTieringAndMicroActionPrefillTest extends TestCase
 
         // ── 5) 以租户 A 调用接口并验证三大微动作 + 零静默扣费 + 隔离边界 ──
         TenantContext::forget();
-        Sanctum::actingAs($adminA);
+        Sanctum::actingAs($adminA, ['*']);
 
         $resp = $this->forTenant($tenantA)->getJson("/api/v1/projects/{$projectA->id}/micro-actions/candidates")->assertOk();
         $jsonText = json_encode($resp->json(), JSON_UNESCAPED_UNICODE);
@@ -396,7 +396,7 @@ class GeoSkillTieringAndMicroActionPrefillTest extends TestCase
         $this->assertSame(0, SkillExecution::query()->count());
 
         // 租户 B 访问租户 A 的项目必须 404
-        Sanctum::actingAs($adminB);
+        Sanctum::actingAs($adminB, ['*']);
         $this->forTenant($tenantB)->getJson("/api/v1/projects/{$projectA->id}/micro-actions/candidates")->assertNotFound();
     }
 

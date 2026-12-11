@@ -531,10 +531,25 @@ final class SkillMicroActionPrefillService
 
         $sov = $this->sovService->analyze($project);
         $cohorts = is_array($sov['cohorts'] ?? null) ? $sov['cohorts'] : [];
-        $latestCohort = $cohorts[0] ?? null;
-        $sourceMap = is_array($latestCohort['citation_mining']['platform_distribution']['categories'] ?? null)
-            ? $latestCohort['citation_mining']['platform_distribution']['categories']
-            : [];
+        $sourceMap = [];
+        foreach ($cohorts as $cohort) {
+            $cats = is_array($cohort['citation_mining']['platform_distribution']['categories'] ?? null)
+                ? $cohort['citation_mining']['platform_distribution']['categories']
+                : [];
+            $hasMatched = false;
+            foreach ($cats as $c) {
+                $k = is_array($c) ? (string) ($c['category_key'] ?? '') : '';
+                $hits = is_array($c) ? ((int) ($c['retrieval_run_count'] ?? 0) + (int) ($c['answer_citation_run_count'] ?? 0)) : 0;
+                if ($hits > 0 && isset(self::PLATFORM_FORMAT_MAP[$k])) {
+                    $hasMatched = true;
+                    break;
+                }
+            }
+            if ($hasMatched) {
+                $sourceMap = $cats;
+                break;
+            }
+        }
 
         // 按 AI 实际引用占比降序挑出映射在 PLATFORM_FORMAT_MAP 中的第三方信源类别。
         $rankedCategories = [];
