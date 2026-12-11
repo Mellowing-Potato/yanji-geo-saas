@@ -13,6 +13,7 @@ use App\Support\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 /**
@@ -22,6 +23,12 @@ use InvalidArgumentException;
  */
 class ProjectSiteAuditController extends Controller
 {
+    public const PRIORITY_CORE = 'core';
+
+    public const PRIORITY_REFERENCE = 'reference';
+
+    public const PRIORITIES = [self::PRIORITY_CORE, self::PRIORITY_REFERENCE];
+
     public function __construct(
         private readonly ClientSiteTechnicalAuditService $auditService,
         private readonly SiteAuditMarkdownExporter $exporter,
@@ -54,6 +61,44 @@ class ProjectSiteAuditController extends Controller
                 'name' => $project->name,
                 'brand_name' => $project->brand_name,
                 'brand_url' => $project->brand_url,
+                'site_audit_priority' => $this->resolveSiteAuditPriority($project),
+            ],
+        ]);
+    }
+
+    /**
+     * PATCH /api/v1/projects/{projectId}/site-audits/preference
+     * 切换项目级官网 GEO 体检适用度权重（core: 核心必做 / reference: 按需参考）。
+     */
+    public function updatePreference(Request $request, int $projectId): JsonResponse
+    {
+        $project = $this->resolveCurrentTenantProject($projectId);
+
+        $validated = $request->validate([
+            'site_audit_priority' => 'required|string|in:'.implode(',', self::PRIORITIES),
+        ]);
+
+        $priority = (string) $validated['site_audit_priority'];
+
+        DB::transaction(function () use ($project, $priority): void {
+            $locked = Project::query()
+                ->where('tenant_id', $project->tenant_id)
+                ->whereKey($project->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $settings = is_array($locked->settings) ? $locked->settings : [];
+            $settings['site_audit_priority'] = $priority;
+            $locked->update(['settings' => $settings]);
+        });
+
+        return response()->json([
+            'message' => $priority === self::PRIORITY_REFERENCE
+                ? '已设为「按需参考（平台生态优先）」，官网体检模块将默认折叠静默展示。'
+                : '已设为「核心必做（独立官网优先）」，官网体检将在项目工作台保持正常展示权重。',
+            'data' => [
+                'project_id' => (int) $project->id,
+                'site_audit_priority' => $priority,
             ],
         ]);
     }
@@ -219,6 +264,14 @@ class ProjectSiteAuditController extends Controller
             'Content-Type' => 'text/markdown; charset=UTF-8',
             'Content-Disposition' => sprintf('attachment; filename="%s"', ExportFilename::prefixed(sprintf('site-audit-%s-%d', $safeHost, $audit->id), 'md')),
         ]);
+    }
+
+    private function resolveSiteAuditPriority(Project $project): string
+    {
+        $settings = is_array($project->settings) ? $project->settings : [];
+        $raw = (string) ($settings['site_audit_priority'] ?? self::PRIORITY_CORE);
+
+        return in_array($raw, self::PRIORITIES, true) ? $raw : self::PRIORITY_CORE;
     }
 
     private function resolveCurrentTenantProject(int $projectId): Project

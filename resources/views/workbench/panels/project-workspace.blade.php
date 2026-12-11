@@ -152,6 +152,10 @@
                                 <span class="sa-collapse-summary" id="siteAuditCollapseSummary"></span>
                             </div>
                             <div class="sa-head-actions">
+                                <select class="md-input fc-filter-select" id="siteAuditPrioritySelect" aria-label="官网 GEO 体检适用度权重">
+                                    <option value="core">权重：核心必做（独立官网优先）</option>
+                                    <option value="reference">权重：按需参考（平台生态优先）</option>
+                                </select>
                                 <button class="md-btn md-btn--secondary md-btn--sm" id="siteAuditToggleButton" type="button" aria-expanded="false" aria-controls="siteAuditPanelBody">展开体检</button>
                                 <button class="md-btn md-btn--secondary md-btn--sm" id="siteAuditReloadButton" type="button">刷新记录</button>
                             </div>
@@ -710,12 +714,32 @@
                                 </div>
                                 <div class="fc-kpi-grid" id="publicationBacklinksSummaryGrid"></div>
                                 <div class="pc-platform-bar" id="publicationBacklinksPlatformBar" hidden></div>
+                                <details class="pj-more-fields" id="publicationQuickImportDetails">
+                                    <summary class="pj-more-summary">
+                                        <span class="pj-more-title">批量登记已发公开链接（官号 / 垂媒 / 官网文章快捷录入）</span>
+                                        <span class="pj-more-hint">每行一条公开 http(s) 链接，可选「链接 | 标题」或「链接 | 标题 | YYYY-MM-DD」；自动去重并纳入回链与巡检</span>
+                                    </summary>
+                                    <div class="pj-more-body">
+                                        <form id="publicationQuickImportForm">
+                                            <label class="md-field-label" for="publicationQuickUrlsInput">已公开发布的文章链接清单（单次最多 30 条）</label>
+                                            <textarea class="md-textarea md-input--mono" id="publicationQuickUrlsInput" rows="3" placeholder="https://zhihu.com/question/123456/answer/789 | 行业选型实测 | 2026-12-01&#10;https://mp.weixin.qq.com/s/example-slug | 品牌白皮书解读"></textarea>
+                                            <div class="fc-filter-bar">
+                                                <button class="md-btn md-btn--primary md-btn--sm" id="publicationQuickImportBtn" type="submit">批量登记公开链接</button>
+                                                <p class="md-status" id="publicationQuickImportMessage" role="status" aria-live="polite"></p>
+                                            </div>
+                                        </form>
+                                    </div>
+                                </details>
                                 <div class="fc-filter-bar">
-                                    <label class="md-field-label" for="publicationBacklinksFilter">筛选回链状态</label>
+                                    <label class="md-field-label" for="publicationBacklinksFilter">筛选四态漏斗</label>
                                     <select class="md-input fc-filter-select" id="publicationBacklinksFilter">
                                         <option value="all">全部已发公开链接</option>
-                                        <option value="cited">已被 AI 精确命中</option>
-                                        <option value="uncited">暂未被 AI 命中</option>
+                                        <option value="answer_cited">正文已引用</option>
+                                        <option value="retrieval_only">检索已参考</option>
+                                        <option value="pending_index">已发稿待收录</option>
+                                        <option value="crawl_blocked">抓取受限待复核</option>
+                                        <option value="cited">全部已被 AI 命中</option>
+                                        <option value="uncited">全部暂未被 AI 命中</option>
                                     </select>
                                     <p class="md-status" id="publicationBacklinksMessage" role="status" aria-live="polite"></p>
                                 </div>

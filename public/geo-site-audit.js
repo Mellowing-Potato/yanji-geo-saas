@@ -19,10 +19,16 @@
   let submitBusy = false;
   let llmsBusy = false;
   let exportBusy = false;
+  let preferenceBusy = false;
+  let siteAuditPriority = "core";
   let auditHistory = [];
   let selectedAudit = null;
   let panelExpanded = false;
   let userToggledPanel = false;
+
+  function normalizePriority(raw) {
+    return raw === "reference" ? "reference" : "core";
+  }
 
   function hostLabelOf(rawUrl) {
     const text = String(rawUrl || "").trim();
@@ -36,19 +42,25 @@
     const bodyEl = byId("siteAuditPanelBody");
     const toggleBtn = byId("siteAuditToggleButton");
     const summaryEl = byId("siteAuditCollapseSummary");
+    const prioritySel = byId("siteAuditPrioritySelect");
+    if (prioritySel) {
+      prioritySel.value = siteAuditPriority;
+      prioritySel.disabled = !Number(project?.id || 0) || preferenceBusy;
+    }
     if (bodyEl) bodyEl.hidden = !panelExpanded;
     if (toggleBtn) {
       toggleBtn.textContent = panelExpanded ? "收起" : "展开体检";
       toggleBtn.setAttribute?.("aria-expanded", String(panelExpanded));
     }
     if (summaryEl) {
+      const priorityPrefix = siteAuditPriority === "reference" ? "按需参考（平台生态优先） · " : "";
       if (selectedAudit) {
         const meta = verdictMeta(selectedAudit.verdict);
-        summaryEl.textContent = `${meta.label} · ${fmtNum(auditHistory.length || 1)} 份快照`;
+        summaryEl.textContent = `${priorityPrefix}${meta.label} · ${fmtNum(auditHistory.length || 1)} 份快照`;
       } else if (project?.brand_url) {
-        summaryEl.textContent = `官网：${hostLabelOf(project.brand_url)} · 尚未体检`;
+        summaryEl.textContent = `${priorityPrefix}官网：${hostLabelOf(project.brand_url)} · 尚未体检`;
       } else {
-        summaryEl.textContent = "未配置官网 · 按需展开";
+        summaryEl.textContent = `${priorityPrefix}未配置官网 · 按需展开`;
       }
     }
   }
@@ -536,6 +548,8 @@
     submitBusy = false;
     llmsBusy = false;
     exportBusy = false;
+    preferenceBusy = false;
+    siteAuditPriority = normalizePriority(project?.settings?.site_audit_priority);
     auditHistory = [];
     selectedAudit = null;
     panelExpanded = false;
@@ -577,8 +591,9 @@
       }
       auditHistory = Array.isArray(response?.data) ? response.data : [];
       const latest = response?.latest || null;
+      siteAuditPriority = normalizePriority(response?.project?.site_audit_priority ?? project?.settings?.site_audit_priority);
       if (!userToggledPanel) {
-        panelExpanded = auditHistory.length > 0 || Boolean(latest);
+        panelExpanded = siteAuditPriority !== "reference" && (auditHistory.length > 0 || Boolean(latest));
       }
       renderSelectedAudit(latest);
       syncSiteAuditCollapseState(project);
@@ -860,12 +875,61 @@
     }
   }
 
+  async function updateSiteAuditPriority(nextPriority) {
+    const project = state.selectedProject;
+    const projectId = Number(project?.id || 0);
+    const normalized = normalizePriority(nextPriority);
+    if (!projectId || preferenceBusy) return false;
+
+    const scope = currentScope(project);
+    const prevPriority = siteAuditPriority;
+    preferenceBusy = true;
+    siteAuditPriority = normalized;
+    if (normalized === "reference") {
+      userToggledPanel = false;
+      panelExpanded = false;
+    }
+    syncSiteAuditCollapseState(project);
+
+    try {
+      const response = await api(`/api/v1/projects/${encodeURIComponent(projectId)}/site-audits/preference`, {
+        method: "PATCH",
+        body: JSON.stringify({ site_audit_priority: normalized }),
+      });
+      if (scope !== currentScope()) return false;
+      siteAuditPriority = normalizePriority(response?.data?.site_audit_priority ?? normalized);
+      if (state.selectedProject && Number(state.selectedProject.id) === projectId) {
+        state.selectedProject.settings = Object.assign({}, state.selectedProject.settings || {}, {
+          site_audit_priority: siteAuditPriority,
+        });
+      }
+      showStatus(byId("siteAuditMessage"), response?.message || "已更新官网体检项目权重。", "success");
+      syncSiteAuditCollapseState(state.selectedProject);
+      return true;
+    } catch (error) {
+      if (scope === currentScope()) {
+        siteAuditPriority = prevPriority;
+        showStatus(byId("siteAuditMessage"), errorText(error, "保存官网体检权重失败。"), "danger");
+        syncSiteAuditCollapseState(state.selectedProject);
+      }
+      return false;
+    } finally {
+      preferenceBusy = false;
+      if (scope === currentScope()) {
+        syncSiteAuditCollapseState(state.selectedProject);
+      }
+    }
+  }
+
   function bindSiteAuditControls() {
     const section = byId("projectSiteAuditSection");
     if (!section || section.dataset?.siteAuditBound === "1") return;
     if (section.dataset) section.dataset.siteAuditBound = "1";
 
     byId("siteAuditForm")?.addEventListener("submit", submitSiteAuditForm);
+    byId("siteAuditPrioritySelect")?.addEventListener("change", (event) => {
+      void updateSiteAuditPriority(event?.target?.value);
+    });
     byId("siteAuditToggleButton")?.addEventListener("click", () => {
       userToggledPanel = true;
       panelExpanded = !panelExpanded;
@@ -923,6 +987,7 @@
 
   Object.assign(GEO, {
     loadProjectSiteAudits,
+    updateSiteAuditPriority,
     selectSiteAuditSnapshot,
     submitSiteAuditForm,
     submitSiteAuditLlmsForm,

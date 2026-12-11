@@ -5,7 +5,9 @@ namespace App\Services\Geo\PublicationCheck;
 use App\Models\AiVisibilityRun;
 use App\Models\AiVisibilitySource;
 use App\Models\Project;
+use App\Models\ProjectPublicationCheck;
 use App\Services\Geo\AiVisibility\AiVisibilityEntityConfigService;
+use App\Services\Geo\AiVisibility\ProjectSourceRuleService;
 use App\Services\Geo\AiVisibility\ThirdPartySourceClassifier;
 use App\Support\TenantContext;
 use Carbon\CarbonImmutable;
@@ -37,10 +39,19 @@ final class PublicationCitationTrackerService
 
     public const STATUS_NO_VISIBILITY_RUNS = 'no_visibility_runs';
 
+    public const FUNNEL_ANSWER_CITED = 'answer_cited';
+
+    public const FUNNEL_RETRIEVAL_ONLY = 'retrieval_only';
+
+    public const FUNNEL_PENDING_INDEX = 'pending_index';
+
+    public const FUNNEL_CRAWL_BLOCKED = 'crawl_blocked';
+
     public function __construct(
         private readonly PublicationDriftCheckService $driftCheckService,
         private readonly AiVisibilityEntityConfigService $entityConfigService,
         private readonly ThirdPartySourceClassifier $sourceClassifier = new ThirdPartySourceClassifier,
+        private readonly ProjectSourceRuleService $sourceRuleService = new ProjectSourceRuleService,
     ) {}
 
     /**
@@ -55,6 +66,7 @@ final class PublicationCitationTrackerService
         $excludedDraftCount = (int) ($targetsData['excluded_draft_count'] ?? 0);
 
         $entityConfig = $this->entityConfigService->resolve($project);
+        $customSourceRules = $this->sourceRuleService->rulesForClassifier($project);
         $brandDomains = array_values(array_unique(array_filter(array_map(
             fn ($d): string => $this->sourceClassifier->normalizeHost((string) $d),
             is_array($entityConfig['brand_domains'] ?? null) ? $entityConfig['brand_domains'] : [],
@@ -150,13 +162,17 @@ final class PublicationCitationTrackerService
         $exactRetrievalOnlyCount = 0;
         $domainOnlyCount = 0;
         $notYetCitedCount = 0;
+        $funnelAnswerCited = 0;
+        $funnelRetrievalOnly = 0;
+        $funnelPendingIndex = 0;
+        $funnelCrawlBlocked = 0;
 
         foreach ($targets as $target) {
             $url = (string) ($target['url'] ?? '');
             $normUrl = $this->sourceClassifier->normalizeUrlForMatching($url);
             $host = $this->extractHost($url, '');
             $ownership = $this->isBrandHost($host, $brandDomains) ? 'brand' : 'third_party';
-            $classified = $this->sourceClassifier->classify($host, $ownership);
+            $classified = $this->sourceClassifier->classify($host, $ownership, null, $customSourceRules);
 
             $exactMatches = ($normUrl !== null && isset($urlIndex[$normUrl])) ? $urlIndex[$normUrl] : [];
             $answerCount = 0;
@@ -234,6 +250,27 @@ final class PublicationCitationTrackerService
                 $categorySummary[$catKey]['exact_answer_cited_count']++;
             }
 
+            $latestCheck = is_array($target['latest_check'] ?? null) ? $target['latest_check'] : null;
+            $latestCheckStatus = (string) ($latestCheck['check_status'] ?? '');
+            $isCrawlBlocked = in_array($latestCheckStatus, [
+                ProjectPublicationCheck::STATUS_UNVERIFIABLE_BLOCKED,
+                ProjectPublicationCheck::STATUS_MISSING_OR_ERROR,
+            ], true);
+
+            if ($status === self::STATUS_EXACT_ANSWER_CITED) {
+                $funnelStage = self::FUNNEL_ANSWER_CITED;
+                $funnelAnswerCited++;
+            } elseif ($status === self::STATUS_EXACT_RETRIEVAL_CITED) {
+                $funnelStage = self::FUNNEL_RETRIEVAL_ONLY;
+                $funnelRetrievalOnly++;
+            } elseif ($isCrawlBlocked) {
+                $funnelStage = self::FUNNEL_CRAWL_BLOCKED;
+                $funnelCrawlBlocked++;
+            } else {
+                $funnelStage = self::FUNNEL_PENDING_INDEX;
+                $funnelPendingIndex++;
+            }
+
             $items[] = [
                 'source_type' => $target['source_type'],
                 'source_id' => (int) $target['source_id'],
@@ -249,6 +286,8 @@ final class PublicationCitationTrackerService
                 'published_at' => $publishedAtIso,
                 'attribution_status' => $status,
                 'attribution_status_label' => self::statusLabel($status),
+                'funnel_stage' => $funnelStage,
+                'funnel_stage_label' => self::funnelStageLabel($funnelStage),
                 'answer_citation_run_count' => $answerCount,
                 'retrieval_run_count' => $retrievalCount,
                 'total_matched_run_count' => $totalMatchedRuns,
@@ -258,7 +297,7 @@ final class PublicationCitationTrackerService
                 'last_cited_at' => $lastCitedAt,
                 'days_to_first_citation' => $daysToFirstCitation,
                 'cited_questions' => $recentMatches,
-                'latest_check' => $target['latest_check'] ?? null,
+                'latest_check' => $latestCheck,
             ];
         }
 
@@ -307,6 +346,12 @@ final class PublicationCitationTrackerService
                 'exact_citation_rate' => ($publishedCount > 0 && $runsScanned > 0)
                     ? round($exactCitedCount / $publishedCount, 4)
                     : null,
+                'funnel' => [
+                    'answer_cited_count' => $funnelAnswerCited,
+                    'retrieval_only_count' => $funnelRetrievalOnly,
+                    'pending_index_count' => $funnelPendingIndex,
+                    'crawl_blocked_count' => $funnelCrawlBlocked,
+                ],
             ],
             'by_platform_category' => $byCategory,
             'items' => $items,
@@ -316,6 +361,16 @@ final class PublicationCitationTrackerService
                 'attribution_boundary' => '「正文精确引用」与「检索精确命中」均要求完整文章链接匹配（仅剥离 utm/spm 等分享追踪参数）；同域名其他文章命中单列为「仅同域名出现」，绝不冒充本篇发稿被引用。',
             ],
         ];
+    }
+
+    public static function funnelStageLabel(string $stage): string
+    {
+        return match ($stage) {
+            self::FUNNEL_ANSWER_CITED => '正文已引用',
+            self::FUNNEL_RETRIEVAL_ONLY => '检索已参考',
+            self::FUNNEL_CRAWL_BLOCKED => '抓取受限待复核',
+            default => '已发稿待收录',
+        };
     }
 
     public static function statusLabel(string $status): string

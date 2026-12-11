@@ -12,6 +12,8 @@
   let backlinksRequestId = 0;
   let runningTargetKey = "";
   let creatingBriefForCheckId = 0;
+  let quickImportBusy = false;
+  let deletingExternalLinkId = 0;
   let targetsPayload = null;
   let checksList = [];
   let backlinksPayload = null;
@@ -124,11 +126,17 @@
           summary.exact_citation_rate != null && Number.isFinite(Number(summary.exact_citation_rate))
             ? `${(Number(summary.exact_citation_rate) * 100).toFixed(1)}%`
             : "—";
+        const funnel = summary.funnel || {
+          answer_cited_count: summary.exact_answer_cited_count ?? 0,
+          retrieval_only_count: summary.exact_retrieval_only_count ?? 0,
+          pending_index_count: summary.not_yet_cited_count ?? 0,
+          crawl_blocked_count: 0,
+        };
         summaryEl.innerHTML = [
-          `<div class="fc-kpi-card"><span class="fc-kpi-label">已发公开链接</span><strong class="fc-kpi-value">${esc(summary.published_url_count ?? 0)} 篇</strong><span class="fc-kpi-sub">已排除草稿/未完成 ${esc(summary.excluded_draft_count ?? 0)} 条</span></div>`,
-          `<div class="fc-kpi-card"><span class="fc-kpi-label">精确命中 AI 引用</span><strong class="fc-kpi-value">${esc(summary.exact_cited_count ?? 0)} 篇</strong><span class="fc-kpi-sub">命中率 ${esc(rateText)}（正文直引 ${esc(summary.exact_answer_cited_count ?? 0)} 篇）</span></div>`,
-          `<div class="fc-kpi-card"><span class="fc-kpi-label">仅同域名出现</span><strong class="fc-kpi-value">${esc(summary.domain_only_seen_count ?? 0)} 篇</strong><span class="fc-kpi-sub">本篇链接暂未命中，不计入回链</span></div>`,
-          `<div class="fc-kpi-card"><span class="fc-kpi-label">已扫描监测回答</span><strong class="fc-kpi-value">${esc(summary.visibility_runs_scanned ?? 0)} 条</strong><span class="fc-kpi-sub">本项目已完成样本 · 0 次模型调用</span></div>`,
+          `<div class="fc-kpi-card"><span class="fc-kpi-label">正文已引用</span><strong class="fc-kpi-value">${esc(funnel.answer_cited_count ?? 0)} 篇</strong><span class="fc-kpi-sub">总命中率 ${esc(rateText)} · 共 ${esc(summary.published_url_count ?? 0)} 篇公开链接</span></div>`,
+          `<div class="fc-kpi-card"><span class="fc-kpi-label">检索已参考</span><strong class="fc-kpi-value">${esc(funnel.retrieval_only_count ?? 0)} 篇</strong><span class="fc-kpi-sub">精确命中 AI 联网检索参考（总命中 ${esc(summary.exact_cited_count ?? 0)} 篇）</span></div>`,
+          `<div class="fc-kpi-card"><span class="fc-kpi-label">已发稿待收录</span><strong class="fc-kpi-value">${esc(funnel.pending_index_count ?? 0)} 篇</strong><span class="fc-kpi-sub">其中仅同域名出现 ${esc(summary.domain_only_seen_count ?? 0)} 篇（不计回链）</span></div>`,
+          `<div class="fc-kpi-card"><span class="fc-kpi-label">抓取受限待复核</span><strong class="fc-kpi-value">${esc(funnel.crawl_blocked_count ?? 0)} 篇</strong><span class="fc-kpi-sub">已排除草稿 ${esc(summary.excluded_draft_count ?? 0)} 条 · 扫描回答 ${esc(summary.visibility_runs_scanned ?? 0)} 条</span></div>`,
         ].join("");
       }
     }
@@ -149,10 +157,21 @@
     }
 
     const filterMode = String(byId("publicationBacklinksFilter")?.value || "all");
+    const resolveItemStage = (item) => {
+      if (item.funnel_stage) return item.funnel_stage;
+      if (item.attribution_status === "exact_answer_cited") return "answer_cited";
+      if (item.attribution_status === "exact_retrieval_cited") return "retrieval_only";
+      const chk = item.latest_check?.check_status;
+      if (chk === "unverifiable_blocked" || chk === "missing_or_error") return "crawl_blocked";
+      return "pending_index";
+    };
     const filtered = allItems.filter((item) => {
-      const isCited =
-        item.attribution_status === "exact_answer_cited" ||
-        item.attribution_status === "exact_retrieval_cited";
+      const stage = resolveItemStage(item);
+      const isCited = stage === "answer_cited" || stage === "retrieval_only";
+      if (filterMode === "answer_cited") return stage === "answer_cited";
+      if (filterMode === "retrieval_only") return stage === "retrieval_only";
+      if (filterMode === "pending_index") return stage === "pending_index";
+      if (filterMode === "crawl_blocked") return stage === "crawl_blocked";
       if (filterMode === "cited") return isCited;
       if (filterMode === "uncited") return !isCited;
       return true;
@@ -195,6 +214,11 @@
               .join("")}</ul></details>`
           : "";
 
+        const deleteExtBtn =
+          item.source_type === "external_link"
+            ? ` <button class="md-btn md-btn--ghost md-btn--sm" type="button" data-pc-delete-external-id="${esc(item.source_id)}" ${deletingExternalLinkId === Number(item.source_id) ? "disabled" : ""}>移除链接</button>`
+            : "";
+
         return `<article class="pc-card" data-pc-backlink="${esc(item.source_type)}:${esc(item.source_id)}">
           <div class="pc-card-head">
             <div class="pc-card-badges">
@@ -202,7 +226,7 @@
               <span class="md-badge md-badge--neutral">${esc(platformTag)}</span>
               ${latest ? checkStatusBadge(latest.check_status, latest.check_status_label) : ""}
             </div>
-            <div class="pc-hint">正文引用 ${esc(item.answer_citation_run_count ?? 0)} 次 · 检索命中 ${esc(item.retrieval_run_count ?? 0)} 次</div>
+            <div class="pc-hint">正文引用 ${esc(item.answer_citation_run_count ?? 0)} 次 · 检索命中 ${esc(item.retrieval_run_count ?? 0)} 次${deleteExtBtn}</div>
           </div>
           <div class="pc-card-title">${esc(item.article_title || item.url)}</div>
           <div class="pc-card-meta">公开链接：${renderSafeLink(item.url)}</div>
@@ -370,10 +394,13 @@
       backlinksRequestId++;
       runningTargetKey = "";
       creatingBriefForCheckId = 0;
+      quickImportBusy = false;
+      deletingExternalLinkId = 0;
       renderBacklinksSection();
       renderTargetsSection();
       renderHistorySection();
       showStatus(byId("publicationBacklinksMessage"), "", "neutral");
+      showStatus(byId("publicationQuickImportMessage"), "", "neutral");
       showStatus(byId("publicationTargetsMessage"), "", "neutral");
       showStatus(byId("publicationHistoryMessage"), "", "neutral");
     }
@@ -464,11 +491,102 @@
     }
   }
 
+  async function submitQuickImportForm(event) {
+    event?.preventDefault?.();
+    const projectId = Number(state.selectedProject?.id || activeProjectId || 0);
+    if (!projectId || quickImportBusy) return;
+
+    const inputEl = byId("publicationQuickUrlsInput");
+    const msgEl = byId("publicationQuickImportMessage");
+    const btnEl = byId("publicationQuickImportBtn");
+    const rawLines = String(inputEl?.value || "").trim();
+    if (!rawLines) {
+      showStatus(msgEl, "请先粘贴至少一条已公开发布的 http(s) 链接。", "error");
+      return;
+    }
+
+    const reqScope = currentScope();
+    quickImportBusy = true;
+    if (btnEl) btnEl.disabled = true;
+    showStatus(msgEl, "正在校验并批量登记公开链接…", "neutral");
+
+    try {
+      const res = await apiFetch(`/api/v1/projects/${projectId}/publication-checks/external-links/batch`, {
+        method: "POST",
+        body: JSON.stringify({ lines: rawLines }),
+      });
+      if (currentScope() !== reqScope) return;
+      if (inputEl && Number(res?.data?.added_count || 0) > 0) {
+        inputEl.value = "";
+      }
+      const rejected = Array.isArray(res?.data?.rejected) ? res.data.rejected : [];
+      const rejectNote = rejected.length ? ` 驳回示例：第 ${rejected[0].line} 行 ${rejected[0].reason}` : "";
+      showStatus(msgEl, `${res?.message || "已完成批量登记。"}${rejectNote}`, rejected.length ? "warning" : "success");
+      await loadProjectPublicationChecks(state.selectedProject);
+    } catch (err) {
+      if (currentScope() !== reqScope) return;
+      showStatus(msgEl, err?.message || "批量登记公开链接失败。", "error");
+    } finally {
+      if (currentScope() === reqScope) {
+        quickImportBusy = false;
+        if (btnEl) btnEl.disabled = false;
+      } else {
+        quickImportBusy = false;
+      }
+    }
+  }
+
+  async function deleteQuickExternalLink(linkId) {
+    const projectId = Number(state.selectedProject?.id || activeProjectId || 0);
+    const numericId = Number(linkId || 0);
+    if (!projectId || !numericId || deletingExternalLinkId) return;
+
+    const reqScope = currentScope();
+    deletingExternalLinkId = numericId;
+    renderBacklinksSection();
+
+    try {
+      const res = await apiFetch(`/api/v1/projects/${projectId}/publication-checks/external-links/${numericId}`, {
+        method: "DELETE",
+      });
+      if (currentScope() !== reqScope) return;
+      showStatus(byId("publicationBacklinksMessage"), res?.message || "已移除该公开链接。", "success");
+      await loadProjectPublicationChecks(state.selectedProject);
+    } catch (err) {
+      if (currentScope() !== reqScope) return;
+      showStatus(byId("publicationBacklinksMessage"), err?.message || "移除公开链接失败。", "error");
+    } finally {
+      if (currentScope() === reqScope) {
+        deletingExternalLinkId = 0;
+        renderBacklinksSection();
+      } else {
+        deletingExternalLinkId = 0;
+      }
+    }
+  }
+
   function bindEvents() {
     const reloadBtn = byId("publicationChecksReloadButton");
     if (reloadBtn) {
       reloadBtn.addEventListener("click", () => {
         loadProjectPublicationChecks(state.selectedProject);
+      });
+    }
+
+    const quickForm = byId("publicationQuickImportForm");
+    if (quickForm) {
+      quickForm.addEventListener("submit", submitQuickImportForm);
+    }
+
+    const backlinksList = byId("publicationBacklinksList");
+    if (backlinksList) {
+      backlinksList.addEventListener("click", (e) => {
+        const delBtn = e.target?.closest?.("[data-pc-delete-external-id]");
+        if (!delBtn) return;
+        const id = Number(delBtn.getAttribute("data-pc-delete-external-id") || 0);
+        if (id > 0) {
+          deleteQuickExternalLink(id);
+        }
       });
     }
 
@@ -516,6 +634,8 @@
 
   GEO.loadProjectPublicationChecks = loadProjectPublicationChecks;
   GEO.loadProjectPublicationBacklinks = loadProjectPublicationBacklinks;
+  GEO.submitQuickExternalLinks = submitQuickImportForm;
+  GEO.deleteQuickExternalLink = deleteQuickExternalLink;
   GEO.runPublicationCheck = runPublicationCheck;
   GEO.createBriefFromPublicationCheck = createBriefFromCheck;
 
