@@ -44,6 +44,10 @@ function createHarness(apiFetchImpl, { scriptOverride = null } = {}) {
     "publicationHistoryMessage",
     "publicationHistoryEmpty",
     "publicationHistoryList",
+    "publicationQuickImportForm",
+    "publicationQuickUrlsInput",
+    "publicationQuickImportBtn",
+    "publicationQuickImportMessage",
   ];
   const elements = new Map(ids.map((id) => [id, makeElement(id)]));
   elements.get("publicationBacklinksFilter").value = "all";
@@ -368,4 +372,108 @@ test("publication backlinks tracker renders KPIs, platform breakdown, safe links
   const citedOnlyHtml = elements.get("publicationBacklinksList").innerHTML;
   assert.match(citedOnlyHtml, /公众号深度实测/);
   assert.doesNotMatch(citedOnlyHtml, /知乎未命中专栏/);
+});
+
+test("backlinks 4-state funnel filter, batch quick-import and delete external link work cleanly", async () => {
+  const routes = read("routes/api.php");
+  assert.match(routes, /publication-checks\/external-links\/batch/);
+  assert.match(routes, /publication-checks\/external-links\/\{linkId\}/);
+
+  const calls = [];
+  const { GEO, state, elements } = createHarness(async (url, opts) => {
+    calls.push({ url, method: opts?.method || "GET", body: opts?.body || null });
+    if (url.includes("/external-links/batch") && opts?.method === "POST") {
+      return {
+        message: "已登记 1 条公开链接（重复跳过 0 条，格式驳回 0 条）。",
+        data: { added_count: 1, skipped_duplicate_count: 0, rejected: [], total_external_links: 3 },
+      };
+    }
+    if (url.includes("/external-links/55") && opts?.method === "DELETE") {
+      return { message: "已移除该快捷登记的公开链接。", data: { deleted: true, total_external_links: 2 } };
+    }
+    if (url.endsWith("/backlinks")) {
+      return {
+        summary: {
+          published_url_count: 3,
+          excluded_draft_count: 0,
+          visibility_runs_scanned: 8,
+          exact_cited_count: 1,
+          exact_answer_cited_count: 0,
+          exact_retrieval_only_count: 1,
+          domain_only_seen_count: 0,
+          not_yet_cited_count: 2,
+          exact_citation_rate: 0.3333,
+          funnel: {
+            answer_cited_count: 0,
+            retrieval_only_count: 1,
+            pending_index_count: 1,
+            crawl_blocked_count: 1,
+          },
+        },
+        by_platform_category: [],
+        items: [
+          {
+            source_type: "external_link",
+            source_id: 55,
+            article_title: "垂媒检索命中文章",
+            url: "https://media.example.cn/hit",
+            host: "media.example.cn",
+            platform_category_label: "垂媒与行业评测",
+            platform_label: "华东垂媒",
+            attribution_status: "exact_retrieval_cited",
+            attribution_status_label: "检索精确命中",
+            funnel_stage: "retrieval_only",
+            answer_citation_run_count: 0,
+            retrieval_run_count: 2,
+            cited_engines: ["通义千问"],
+            cited_questions: [],
+          },
+          {
+            source_type: "external_link",
+            source_id: 56,
+            article_title: "403 抓取受限文章",
+            url: "https://blocked.example.cn/post",
+            host: "blocked.example.cn",
+            platform_category_label: "其他第三方站点",
+            platform_label: "独立第三方站点",
+            attribution_status: "not_yet_cited",
+            attribution_status_label: "暂未被 AI 命中",
+            funnel_stage: "crawl_blocked",
+            latest_check: { check_status: "unverifiable_blocked", check_status_label: "不可验证（受限）" },
+            answer_citation_run_count: 0,
+            retrieval_run_count: 0,
+            cited_engines: [],
+            cited_questions: [],
+          },
+        ],
+      };
+    }
+    return url.endsWith("/targets") ? { targets: [], excluded_draft_count: 0 } : { data: [] };
+  });
+
+  state.selectedProject = { id: 8 };
+  await GEO.loadProjectPublicationChecks(state.selectedProject);
+  await new Promise((r) => setTimeout(r, 15));
+
+  const kpiHtml = elements.get("publicationBacklinksSummaryGrid").innerHTML;
+  assert.match(kpiHtml, /正文已引用/);
+  assert.match(kpiHtml, /检索已参考/);
+  assert.match(kpiHtml, /已发稿待收录/);
+  assert.match(kpiHtml, /抓取受限待复核/);
+
+  // 按四态漏斗筛选「抓取受限待复核」
+  elements.get("publicationBacklinksFilter").value = "crawl_blocked";
+  elements.get("publicationBacklinksFilter").dispatch("change");
+  const blockedOnlyHtml = elements.get("publicationBacklinksList").innerHTML;
+  assert.match(blockedOnlyHtml, /403 抓取受限文章/);
+  assert.doesNotMatch(blockedOnlyHtml, /垂媒检索命中文章/);
+
+  // 批量快捷登记公开链接
+  elements.get("publicationQuickUrlsInput").value = "https://zhihu.com/question/123 | 知乎测试";
+  await GEO.submitQuickExternalLinks();
+  assert.ok(calls.some((c) => c.method === "POST" && c.url.includes("/projects/8/publication-checks/external-links/batch")));
+
+  // 移除快捷登记公开链接
+  await GEO.deleteQuickExternalLink(55);
+  assert.ok(calls.some((c) => c.method === "DELETE" && c.url.includes("/projects/8/publication-checks/external-links/55")));
 });

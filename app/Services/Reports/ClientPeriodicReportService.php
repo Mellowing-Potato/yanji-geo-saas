@@ -319,6 +319,9 @@ final class ClientPeriodicReportService
                 'name' => $project->name,
                 'brand_name' => $entityConfig['brand_name'] !== '' ? $entityConfig['brand_name'] : $project->brand_name,
                 'brand_url' => self::sanitizeHttpUrl($project->brand_url),
+                'site_audit_priority' => in_array((string) (($project->settings ?? [])['site_audit_priority'] ?? 'core'), ['core', 'reference'], true)
+                    ? (string) (($project->settings ?? [])['site_audit_priority'] ?? 'core')
+                    : 'core',
             ],
             'period' => [
                 'period_start' => $periodStart,

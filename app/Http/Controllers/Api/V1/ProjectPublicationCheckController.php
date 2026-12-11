@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\Project;
 use App\Models\ProjectPublicationCheck;
+use App\Services\Geo\PublicationCheck\ProjectExternalPublicLinkService;
 use App\Services\Geo\PublicationCheck\PublicationCheckBlockedException;
 use App\Services\Geo\PublicationCheck\PublicationCitationTrackerService;
 use App\Services\Geo\PublicationCheck\PublicationDriftCheckService;
@@ -28,6 +29,7 @@ class ProjectPublicationCheckController extends Controller
         private readonly PublicationDriftCheckService $checkService,
         private readonly ContentRemediationBriefService $briefService,
         private readonly PublicationCitationTrackerService $backlinkTracker,
+        private readonly ProjectExternalPublicLinkService $externalLinks = new ProjectExternalPublicLinkService,
     ) {}
 
     public function backlinks(int $projectId): JsonResponse
@@ -37,6 +39,54 @@ class ProjectPublicationCheckController extends Controller
         return $this->withPrivateHeaders(response()->json(
             $this->backlinkTracker->summarizeBacklinks($project),
         ));
+    }
+
+    public function batchImportExternalLinks(Request $request, int $projectId): JsonResponse
+    {
+        $project = $this->resolveCurrentTenantProject($projectId);
+
+        $validated = $request->validate([
+            'lines' => 'nullable|string|max:60000',
+            'entries' => 'nullable|array|max:'.ProjectExternalPublicLinkService::MAX_BATCH_SIZE,
+            'entries.*.url' => 'required_with:entries|string|max:2000',
+            'entries.*.title' => 'nullable|string|max:160',
+            'entries.*.published_at' => 'nullable|string|max:40',
+            'default_published_at' => 'nullable|string|max:40',
+        ]);
+
+        $input = isset($validated['entries']) && is_array($validated['entries'])
+            ? $validated['entries']
+            : (string) ($validated['lines'] ?? '');
+
+        $result = $this->externalLinks->batchImport(
+            project: $project,
+            userId: (int) ($request->user()?->id ?? 0),
+            input: $input,
+            defaultPublishedAt: is_string($validated['default_published_at'] ?? null) ? $validated['default_published_at'] : null,
+        );
+
+        $msg = sprintf(
+            '已登记 %d 条公开链接（重复跳过 %d 条，格式驳回 %d 条）。',
+            $result['added_count'],
+            $result['skipped_duplicate_count'],
+            count($result['rejected']),
+        );
+
+        return $this->withPrivateHeaders(response()->json([
+            'message' => $msg,
+            'data' => $result,
+        ], $result['added_count'] > 0 ? 201 : 200));
+    }
+
+    public function deleteExternalLink(int $projectId, int $linkId): JsonResponse
+    {
+        $project = $this->resolveCurrentTenantProject($projectId);
+        $result = $this->externalLinks->delete($project, $linkId);
+
+        return $this->withPrivateHeaders(response()->json([
+            'message' => '已移除该快捷登记的公开链接。',
+            'data' => $result,
+        ]));
     }
 
     public function targets(int $projectId): JsonResponse

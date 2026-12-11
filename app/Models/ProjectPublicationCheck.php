@@ -28,10 +28,13 @@ class ProjectPublicationCheck extends Model
 
     public const SOURCE_REMEDIATION_BRIEF = 'remediation_brief';
 
+    public const SOURCE_EXTERNAL_LINK = 'external_link';
+
     public const SOURCE_TYPES = [
         self::SOURCE_ARTICLE_PUBLICATION,
         self::SOURCE_MANUAL_PUBLICATION,
         self::SOURCE_REMEDIATION_BRIEF,
+        self::SOURCE_EXTERNAL_LINK,
     ];
 
     public const STATUS_OK = 'ok';

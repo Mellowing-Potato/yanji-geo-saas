@@ -195,6 +195,9 @@ Route::prefix('v1')
         Route::get('projects/{projectId}/site-audits', [ProjectSiteAuditController::class, 'index'])
             ->whereNumber('projectId')
             ->middleware('can:project:view', 'scope:projects:read');
+        Route::patch('projects/{projectId}/site-audits/preference', [ProjectSiteAuditController::class, 'updatePreference'])
+            ->whereNumber('projectId')
+            ->middleware('can:project:create', 'scope:projects:write');
         Route::post('projects/{projectId}/site-audits', [ProjectSiteAuditController::class, 'store'])
             ->whereNumber('projectId')
             ->middleware('throttle:geo-site-audit', 'can:project:create', 'scope:projects:write');
@@ -305,6 +308,13 @@ Route::prefix('v1')
         Route::get('projects/{projectId}/publication-checks/backlinks', [ProjectPublicationCheckController::class, 'backlinks'])
             ->whereNumber('projectId')
             ->middleware('can:project:view', 'scope:projects:read');
+        Route::post('projects/{projectId}/publication-checks/external-links/batch', [ProjectPublicationCheckController::class, 'batchImportExternalLinks'])
+            ->whereNumber('projectId')
+            ->middleware('can:project:create', 'scope:projects:write');
+        Route::delete('projects/{projectId}/publication-checks/external-links/{linkId}', [ProjectPublicationCheckController::class, 'deleteExternalLink'])
+            ->whereNumber('projectId')
+            ->whereNumber('linkId')
+            ->middleware('can:project:create', 'scope:projects:write');
         Route::get('projects/{projectId}/publication-checks/targets', [ProjectPublicationCheckController::class, 'targets'])
             ->whereNumber('projectId')
             ->middleware('can:project:view', 'scope:projects:read');

@@ -92,6 +92,7 @@ final class PublicationDriftCheckService
         private readonly SecureHttpFactory $http,
         private readonly PageFactExtractor $extractor,
         private readonly ContentRemediationBriefService $briefService,
+        private readonly ProjectExternalPublicLinkService $externalLinks = new ProjectExternalPublicLinkService,
     ) {}
 
     /**
@@ -213,6 +214,25 @@ final class PublicationDriftCheckService
                     'published_at' => $brief->content_published_at?->toIso8601String() ?? $brief->updated_at?->toIso8601String(),
                 ];
             }
+        }
+
+        // 4. GEO-08B 快捷登记的外部公开链接（已验证公开 http(s) URL）
+        foreach ($this->externalLinks->list($project) as $extLink) {
+            $url = $this->validPublicHttpUrl($extLink['url']);
+            if ($url === null) {
+                continue;
+            }
+            $platform = trim((string) ($extLink['platform_label'] ?? ''));
+            $targets[] = [
+                'source_type' => ProjectPublicationCheck::SOURCE_EXTERNAL_LINK,
+                'source_id' => (int) $extLink['id'],
+                'source_label' => '快捷登记公开链接'.($platform !== '' ? ' · '.$platform : ''),
+                'url' => $url,
+                'article_id' => null,
+                'article_title' => $extLink['title'],
+                'article_version' => null,
+                'published_at' => $extLink['published_at'] ?? $extLink['created_at'],
+            ];
         }
 
         // 附带每个目标最近一次不可变复核摘要
@@ -784,6 +804,19 @@ final class PublicationDriftCheckService
                 'url' => $rawUrl,
                 'article' => $manual->article,
                 'article_version' => (int) ($manual->article->version ?? 1),
+            ];
+        }
+
+        if ($sourceType === ProjectPublicationCheck::SOURCE_EXTERNAL_LINK) {
+            $ext = $this->externalLinks->find($project, $sourceId);
+            if ($ext === null) {
+                abort(404);
+            }
+
+            return [
+                'url' => (string) $ext['url'],
+                'article' => null,
+                'article_version' => null,
             ];
         }
 

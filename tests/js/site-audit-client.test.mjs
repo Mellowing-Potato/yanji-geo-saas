@@ -159,6 +159,7 @@ function sampleAudit(overrides = {}) {
 function createHarness({ clipboardImpl = undefined, fetchImpl = undefined } = {}) {
   const ids = [
     'projectSiteAuditSection',
+    'siteAuditPrioritySelect',
     'siteAuditCollapseSummary',
     'siteAuditToggleButton',
     'siteAuditPanelBody',
@@ -540,4 +541,42 @@ test('site audit panel collapses cleanly when no audits exist and auto-expands w
   assert.equal(h.nodes.siteAuditPanelBody.hidden, false);
   assert.equal(h.nodes.siteAuditToggleButton.textContent, '收起');
   assert.match(h.nodes.siteAuditCollapseSummary.textContent, /基础就绪.*1 份快照/);
+});
+
+test('site audit priority preference keeps reference-priority projects collapsed and persists PATCH preference', async () => {
+  assert.match(projectBlade, /id="siteAuditPrioritySelect"/);
+  assert.match(routesPhp, /projects\/\{projectId\}\/site-audits\/preference/);
+
+  const h = createHarness();
+  const existing = sampleAudit({ id: 710, project_id: 40, verdict: 'ready' });
+  h.setResponder((path, opts = {}) => {
+    if (path === '/api/v1/projects/40/site-audits/preference' && opts.method === 'PATCH') {
+      const body = JSON.parse(opts.body || '{}');
+      return Promise.resolve({
+        message: '已切换官网体检权重。',
+        data: { project_id: 40, site_audit_priority: body.site_audit_priority },
+      });
+    }
+    return Promise.resolve({
+      data: [existing],
+      latest: existing,
+      project: { id: 40, site_audit_priority: 'reference' },
+    });
+  });
+
+  h.state.selectedProject = { id: 40, name: '第三方平台优先项目', brand_url: 'https://brand.example.com' };
+  await h.GEO.loadProjectSiteAudits(h.state.selectedProject);
+
+  // Even when snapshots exist, priority=reference keeps panel collapsed by default and displays reference label
+  assert.equal(h.nodes.siteAuditPrioritySelect.value, 'reference');
+  assert.equal(h.nodes.siteAuditPanelBody.hidden, true);
+  assert.match(h.nodes.siteAuditCollapseSummary.textContent, /按需参考（平台生态优先）/);
+
+  // Switching priority via select persists via PATCH
+  h.nodes.siteAuditPrioritySelect.value = 'core';
+  await h.GEO.updateSiteAuditPriority('core');
+  const patchCall = h.apiCalls.find((c) => c.path === '/api/v1/projects/40/site-audits/preference' && c.options?.method === 'PATCH');
+  assert.ok(patchCall, 'Must send PATCH preference request');
+  assert.equal(JSON.parse(patchCall.options.body).site_audit_priority, 'core');
+  assert.equal(h.nodes.siteAuditPrioritySelect.value, 'core');
 });
