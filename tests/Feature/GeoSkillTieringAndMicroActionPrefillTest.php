@@ -64,9 +64,8 @@ class GeoSkillTieringAndMicroActionPrefillTest extends TestCase
         [$tenant, $admin] = $this->createProjectFixture('geo10-tier');
 
         Sanctum::actingAs($admin);
-        TenantContext::set($tenant);
 
-        $allResp = $this->getJson('/api/v1/skills')->assertOk();
+        $allResp = $this->forTenant($tenant)->getJson('/api/v1/skills')->assertOk();
         $allSkills = $allResp->json('data');
         $this->assertNotEmpty($allSkills);
 
@@ -76,21 +75,21 @@ class GeoSkillTieringAndMicroActionPrefillTest extends TestCase
             $this->assertNotEmpty($skill['cadence_label'] ?? '');
         }
 
-        $highFreqResp = $this->getJson('/api/v1/skills?tier=high_frequency_ops')->assertOk();
+        $highFreqResp = $this->forTenant($tenant)->getJson('/api/v1/skills?tier=high_frequency_ops')->assertOk();
         $highFreqIds = array_column($highFreqResp->json('data'), 'id');
         $this->assertContains('yao-geo-content-refiner', $highFreqIds);
         $this->assertContains('yao-geo-explainer-builder', $highFreqIds);
         $this->assertNotContains('yao-geo-panorama-audit', $highFreqIds);
         $this->assertNotContains('yao-geo-execution-roadmap', $highFreqIds);
 
-        $strategicResp = $this->getJson('/api/v1/skills?tier=strategic_report')->assertOk();
+        $strategicResp = $this->forTenant($tenant)->getJson('/api/v1/skills?tier=strategic_report')->assertOk();
         $strategicIds = array_column($strategicResp->json('data'), 'id');
         $this->assertContains('yao-geo-panorama-audit', $strategicIds);
         $this->assertContains('yao-geo-execution-roadmap', $strategicIds);
         $this->assertNotContains('yao-geo-content-refiner', $strategicIds);
 
         // 非法 tier 值必须返回 422
-        $this->getJson('/api/v1/skills?tier=invalid_tier')->assertStatus(422);
+        $this->forTenant($tenant)->getJson('/api/v1/skills?tier=invalid_tier')->assertStatus(422);
     }
 
     public function test_micro_actions_returns_honest_empty_states_for_new_project_with_zero_model_calls(): void
@@ -98,9 +97,8 @@ class GeoSkillTieringAndMicroActionPrefillTest extends TestCase
         [$tenant, $admin, $project] = $this->createProjectFixture('geo10-empty');
 
         Sanctum::actingAs($admin);
-        TenantContext::set($tenant);
 
-        $resp = $this->getJson("/api/v1/projects/{$project->id}/micro-actions/candidates")
+        $resp = $this->forTenant($tenant)->getJson("/api/v1/projects/{$project->id}/micro-actions/candidates")
             ->assertOk()
             ->assertHeader('X-Content-Type-Options', 'nosniff');
 
@@ -131,27 +129,35 @@ class GeoSkillTieringAndMicroActionPrefillTest extends TestCase
         $setA = AiVisibilityQuestionSet::query()->create([
             'tenant_id' => $tenantA->id,
             'project_id' => $projectA->id,
+            'created_by' => $adminA->id,
             'name' => 'GEO-10 核心监测问集',
             'locale' => 'zh-CN',
+            'status' => 'active',
         ]);
         $versionA = AiVisibilityQuestionSetVersion::query()->create([
             'tenant_id' => $tenantA->id,
             'project_id' => $projectA->id,
             'question_set_id' => $setA->id,
             'version_number' => 1,
+            'locale' => 'zh-CN',
+            'created_by' => $adminA->id,
             'question_count' => 1,
+            'branded_count' => 0,
+            'unbranded_count' => 1,
             'content_hash' => hash('sha256', 'geo10-q1'),
         ]);
+        $setA->update(['current_version_id' => $versionA->id]);
         AiVisibilityQuestionSetItem::query()->create([
             'tenant_id' => $tenantA->id,
             'project_id' => $projectA->id,
             'question_set_id' => $setA->id,
-            'version_id' => $versionA->id,
+            'question_set_version_id' => $versionA->id,
+            'sort_order' => 0,
             'item_key' => 'q-div-1',
-            'position' => 1,
             'question' => '工业 MES 系统哪家支持私有化部署？',
             'is_branded' => false,
-            'intent_tier' => 'decision',
+            'intent_tier' => 'comparison',
+            'priority' => 'P0',
         ]);
 
         $groupId = 'cmp-geo10-001';
@@ -162,10 +168,10 @@ class GeoSkillTieringAndMicroActionPrefillTest extends TestCase
             'question_set_id' => $setA->id,
             'question_set_version_id' => $versionA->id,
             'question_item_key' => 'q-div-1',
-            'question_index' => 1,
+            'question_index' => 0,
             'question' => '工业 MES 系统哪家支持私有化部署？',
             'is_branded' => false,
-            'intent_tier' => 'decision',
+            'intent_tier' => 'comparison',
             'comparison_group_id' => $groupId,
             'batch_id' => 'batch-doubao-1',
             'engine_key' => 'volces_ark',
@@ -186,10 +192,10 @@ class GeoSkillTieringAndMicroActionPrefillTest extends TestCase
             'question_set_id' => $setA->id,
             'question_set_version_id' => $versionA->id,
             'question_item_key' => 'q-div-1',
-            'question_index' => 1,
+            'question_index' => 0,
             'question' => '工业 MES 系统哪家支持私有化部署？',
             'is_branded' => false,
-            'intent_tier' => 'decision',
+            'intent_tier' => 'comparison',
             'comparison_group_id' => $groupId,
             'batch_id' => 'batch-bailian-1',
             'engine_key' => 'dashscope',
@@ -340,10 +346,10 @@ class GeoSkillTieringAndMicroActionPrefillTest extends TestCase
         ]);
 
         // ── 5) 以租户 A 调用接口并验证三大微动作 + 零静默扣费 + 隔离边界 ──
+        TenantContext::forget();
         Sanctum::actingAs($adminA);
-        TenantContext::set($tenantA);
 
-        $resp = $this->getJson("/api/v1/projects/{$projectA->id}/micro-actions/candidates")->assertOk();
+        $resp = $this->forTenant($tenantA)->getJson("/api/v1/projects/{$projectA->id}/micro-actions/candidates")->assertOk();
         $jsonText = json_encode($resp->json(), JSON_UNESCAPED_UNICODE);
 
         $this->assertStringNotContainsString('租户B机密产品', (string) $jsonText);
@@ -391,41 +397,57 @@ class GeoSkillTieringAndMicroActionPrefillTest extends TestCase
 
         // 租户 B 访问租户 A 的项目必须 404
         Sanctum::actingAs($adminB);
-        TenantContext::set($tenantB);
-        $this->getJson("/api/v1/projects/{$projectA->id}/micro-actions/candidates")->assertNotFound();
+        $this->forTenant($tenantB)->getJson("/api/v1/projects/{$projectA->id}/micro-actions/candidates")->assertNotFound();
     }
 
     /**
      * @return array{0: Tenant, 1: User, 2: Project}
      */
-    private function createProjectFixture(string $slug, string $brandName = '测试品牌', string $brandUrl = 'https://brand.example.com'): array
+    private function createProjectFixture(string $subdomain, string $brandName = '测试品牌', string $brandUrl = 'https://brand.example.com'): array
     {
         $tenant = Tenant::query()->create([
-            'name' => '租户 '.$slug,
-            'slug' => $slug,
+            'name' => '租户 '.$subdomain,
+            'subdomain' => $subdomain,
             'status' => 'active',
         ]);
 
-        $admin = User::query()->create([
+        TenantContext::set($tenant);
+        $admin = User::factory()->create([
             'tenant_id' => $tenant->id,
-            'name' => '管理员 '.$slug,
-            'email' => $slug.'@example.com',
-            'password' => 'TestPass!1234',
             'role' => 'admin',
         ]);
 
-        TenantContext::set($tenant);
+        $host = parse_url($brandUrl, PHP_URL_HOST) ?: 'brand.example.com';
         $project = Project::query()->create([
-            'tenant_id' => $tenant->id,
-            'name' => '项目 '.$slug,
+            'owner_id' => $admin->id,
+            'name' => '项目 '.$subdomain,
             'brand_name' => $brandName,
             'brand_url' => $brandUrl,
             'settings' => [
                 'target_market' => '中国 B2B 制造',
                 'competitors' => ['竞品甲制造'],
+                'visibility_entity_config' => [
+                    'confirmed' => true,
+                    'version_number' => 1,
+                    'brand_name' => $brandName,
+                    'brand_aliases' => [],
+                    'brand_domains' => [$host],
+                    'competitors' => [
+                        ['name' => '竞品甲制造', 'aliases' => [], 'domains' => []],
+                    ],
+                ],
             ],
         ]);
+        TenantContext::forget();
 
         return [$tenant, $admin, $project];
+    }
+
+    private function forTenant(Tenant $tenant): self
+    {
+        return $this->withHeaders([
+            'Host' => $tenant->subdomain.'.geo.example.test',
+            'X-Tenant-ID' => (string) $tenant->id,
+        ]);
     }
 }
