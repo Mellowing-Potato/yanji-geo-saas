@@ -32,6 +32,12 @@ function createHarness(apiFetchImpl, { scriptOverride = null } = {}) {
   const ids = [
     "publicationChecksReloadButton",
     "publicationChecksDraftNotice",
+    "publicationBacklinksSummaryGrid",
+    "publicationBacklinksPlatformBar",
+    "publicationBacklinksFilter",
+    "publicationBacklinksMessage",
+    "publicationBacklinksEmpty",
+    "publicationBacklinksList",
     "publicationTargetsMessage",
     "publicationTargetsEmpty",
     "publicationTargetsList",
@@ -40,6 +46,7 @@ function createHarness(apiFetchImpl, { scriptOverride = null } = {}) {
     "publicationHistoryList",
   ];
   const elements = new Map(ids.map((id) => [id, makeElement(id)]));
+  elements.get("publicationBacklinksFilter").value = "all";
   const remediationReloadCalls = [];
 
   const state = {
@@ -254,4 +261,111 @@ test("late responses from previous project are discarded, proven by in-memory gu
   );
   const brokenHtml = await runScenario(unguardedScript);
   assert.match(brokenHtml, /旧项目公开页/, "移除防迟到守卫后旧项目响应会污染当前项目，证明测试有效");
+});
+
+test("publication backlinks tracker renders KPIs, platform breakdown, safe links, filter, and discards stale-project responses", async () => {
+  const routes = read("routes/api.php");
+  assert.match(routes, /projects\/\{projectId\}\/publication-checks\/backlinks/);
+
+  let resolveSlowBacklinks;
+  const { GEO, state, elements } = createHarness(async (url) => {
+    if (url.includes("/projects/1/publication-checks/backlinks")) {
+      return new Promise((r) => {
+        resolveSlowBacklinks = r;
+      });
+    }
+    if (url.includes("/projects/2/publication-checks/backlinks")) {
+      return {
+        summary: {
+          published_url_count: 2,
+          excluded_draft_count: 1,
+          visibility_runs_scanned: 10,
+          exact_cited_count: 1,
+          exact_answer_cited_count: 1,
+          domain_only_seen_count: 1,
+          exact_citation_rate: 0.5,
+        },
+        by_platform_category: [
+          { category_key: "official_account_social", category_label: "官号与内容社区", published_count: 2, exact_cited_count: 1 },
+        ],
+        items: [
+          {
+            source_type: "manual_publication",
+            source_id: 21,
+            article_title: "公众号深度实测",
+            url: "https://mp.weixin.qq.com/s/demo-cited",
+            host: "mp.weixin.qq.com",
+            platform_category: "official_account_social",
+            platform_category_label: "官号与内容社区",
+            platform_label: "微信公众号",
+            published_at: "2026-12-08T00:00:00Z",
+            attribution_status: "exact_answer_cited",
+            attribution_status_label: "正文精确引用",
+            answer_citation_run_count: 2,
+            retrieval_run_count: 3,
+            total_matched_run_count: 3,
+            cited_engines: ["豆包", "通义千问"],
+            days_to_first_citation: 2.5,
+            cited_questions: [
+              { run_id: 501, engine_label: "豆包", match_type: "answer_citation", question: "行业方案怎么选？", observed_at: "2026-12-10T12:00:00Z" },
+            ],
+          },
+          {
+            source_type: "manual_publication",
+            source_id: 22,
+            article_title: "知乎未命中专栏",
+            url: "javascript:alert(9)",
+            host: "zhuanlan.zhihu.com",
+            platform_category: "official_account_social",
+            platform_category_label: "官号与内容社区",
+            platform_label: "知乎",
+            published_at: "2026-12-09T00:00:00Z",
+            attribution_status: "domain_only_seen",
+            attribution_status_label: "仅同域名出现（本篇未命中）",
+            answer_citation_run_count: 0,
+            retrieval_run_count: 0,
+            total_matched_run_count: 0,
+            domain_only_run_count: 4,
+            cited_engines: [],
+            cited_questions: [],
+          },
+        ],
+      };
+    }
+    return url.endsWith("/targets") ? { targets: [], excluded_draft_count: 0 } : { data: [] };
+  });
+
+  state.selectedProject = { id: 1 };
+  const slowLoad = GEO.loadProjectPublicationChecks(state.selectedProject);
+
+  state.selectedProject = { id: 2 };
+  await GEO.loadProjectPublicationChecks(state.selectedProject);
+  await new Promise((r) => setTimeout(r, 15));
+
+  // 迟到项目 1 回链响应必须被丢弃
+  resolveSlowBacklinks({
+    summary: { published_url_count: 99 },
+    by_platform_category: [],
+    items: [{ source_type: "manual_publication", source_id: 99, article_title: "旧项目泄漏回链", url: "https://old.example.com", attribution_status: "exact_answer_cited" }],
+  });
+  await slowLoad;
+  await new Promise((r) => setTimeout(r, 15));
+
+  const summaryHtml = elements.get("publicationBacklinksSummaryGrid").innerHTML;
+  const listHtml = elements.get("publicationBacklinksList").innerHTML;
+  assert.match(summaryHtml, /2 篇/);
+  assert.match(summaryHtml, /50\.0%/);
+  assert.doesNotMatch(listHtml, /旧项目泄漏回链/);
+  assert.match(listHtml, /公众号深度实测/);
+  assert.match(listHtml, /发稿后 2\.5 天首次被 AI 命中/);
+  assert.match(listHtml, /豆包、通义千问/);
+  assert.match(listHtml, /非公开 http\(s\) 链接已拦截/);
+  assert.doesNotMatch(listHtml, /\sstyle=/i);
+
+  // 切换筛选至「仅已命中」后，未命中的知乎卡片不再渲染
+  elements.get("publicationBacklinksFilter").value = "cited";
+  elements.get("publicationBacklinksFilter").dispatch("change");
+  const citedOnlyHtml = elements.get("publicationBacklinksList").innerHTML;
+  assert.match(citedOnlyHtml, /公众号深度实测/);
+  assert.doesNotMatch(citedOnlyHtml, /知乎未命中专栏/);
 });

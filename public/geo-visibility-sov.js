@@ -93,6 +93,7 @@
     selectedScopeValue: '',
     activeStratum: 'unbranded',
     sourceLeaderboardView: 'hosts',
+    sourceCategoryFilter: 'all',
     activeEvidence: null
   };
 
@@ -714,11 +715,76 @@
       '</tr></thead><tbody>' + entityRowsHtml + '</tbody></table></div>' +
     '</div>';
 
-    // 双列高频信源榜（支持按精确 Host 汇总与按完整 URL 保留 Query 参数切换）。
-    var isUrlsView = state.sourceLeaderboardView === 'urls';
-    var sourceItems = isUrlsView ? (sources.urls || []) : (sources.hosts || []);
+    // 多平台第三方信源分布图（官网 vs 官号社区 vs 垂媒 vs 百科权威 vs 新闻门户，零模型调用，支持点击筛选下方明细）。
+    var dist = sources.platform_distribution || null;
+    var distCategories = (dist && Array.isArray(dist.categories)) ? dist.categories : [];
+    var activeCat = state.sourceCategoryFilter || 'all';
+    if (activeCat !== 'all' && !distCategories.some(function (c) { return c.category_key === activeCat; })) {
+      activeCat = 'all';
+      state.sourceCategoryFilter = 'all';
+    }
 
-    var sourceRowsHtml = sourceItems.length ? sourceItems.map(function (row, idx) {
+    var distHtml = '';
+    if (distCategories.length) {
+      var tpShareText = fmtPct(dist.third_party_host_share);
+      var distRowsHtml = distCategories.map(function (cat) {
+        var retRate = fmtPct(cat.retrieval_rate);
+        var sharePct = fmtPct(cat.share_of_host_hits);
+        var meterVal = Math.max(0, Math.min(100, Math.round((Number(cat.retrieval_rate != null ? cat.retrieval_rate : (cat.share_of_host_hits || 0)) || 0) * 100)));
+        var topHostsText = (cat.top_hosts || []).map(function (h) {
+          return (h.platform_label && h.platform_label !== '独立第三方站点' && h.platform_label !== '品牌官网' && h.platform_label !== '竞品官网')
+            ? (h.platform_label + '（' + h.host + '）')
+            : h.host;
+        }).join('、');
+        var isSel = activeCat === cat.category_key;
+        var kindPill = cat.category_key === 'official_brand'
+          ? '<span class="pill ok">品牌自有</span>'
+          : (cat.category_key === 'competitor_official' ? '<span class="pill warn">竞品官网</span>' : '<span class="pill">第三方平台</span>');
+
+        return '<button type="button" class="gv-dist-row' + (isSel ? ' is-active' : '') + '" data-source-category="' + esc(cat.category_key) + '" aria-pressed="' + (isSel ? 'true' : 'false') + '">' +
+          '<div class="gv-dist-head">' +
+            '<span class="gv-dist-title">' + esc(cat.category_label) + ' ' + kindPill + '</span>' +
+            '<span class="tnum">检索覆盖 <strong>' + fmtInt(cat.retrieval_run_count || 0) + '</strong> / ' + fmtInt(qualified) + ' 条回答' +
+              (retRate ? '（' + retRate + '）' : '') +
+              ' · 正文引用 <strong>' + fmtInt(cat.answer_citation_run_count || 0) + '</strong> 条</span>' +
+          '</div>' +
+          '<progress class="gv-dist-meter" max="100" value="' + String(meterVal) + '">' + esc(retRate || sharePct || '0%') + '</progress>' +
+          '<div class="gv-dist-meta">' +
+            '<span>' + fmtInt(cat.host_count || 0) + ' 个域名 · ' + fmtInt(cat.unique_url_count || 0) + ' 条 URL' + (sharePct ? ' · 信源命中占比 ' + sharePct : '') + '</span>' +
+            '<span>代表站点：' + esc(topHostsText || '—') + '</span>' +
+          '</div>' +
+        '</button>';
+      }).join('');
+
+      distHtml = '<div class="gv-subcard" id="sovPlatformDistributionBox">' +
+        '<div class="gv-subhead-bar">' +
+          '<h3>' + esc(stratumLabel) + ' · 多平台第三方信源分布图（点击平台类别可筛选下方明细）</h3>' +
+          '<div class="gv-switch-group" role="group" aria-label="信源平台筛选">' +
+            '<button type="button" class="gv-switch-btn' + (activeCat === 'all' ? ' is-active' : '') + '" data-source-category="all">全部信源（' + fmtInt(dist.total_source_hosts || 0) + ' 域名）</button>' +
+            (tpShareText ? '<span class="pill">第三方域名占比 ' + esc(tpShareText) + '（' + fmtInt(dist.total_third_party_hosts || 0) + '/' + fmtInt(dist.total_source_hosts || 0) + '）</span>' : '') +
+          '</div>' +
+        '</div>' +
+        '<p class="fld-help">按已保存联网样本的真实域名确定性归类（覆盖中文、新马与全球主流平台；未命中规则的独立站点归为「其他第三方站点」，不编造权威分）。同回答内多条同类别域名仅计 1 次回答覆盖。</p>' +
+        '<div class="gv-dist-list">' + distRowsHtml + '</div>' +
+      '</div>';
+    }
+
+    // 双列高频信源榜（支持按精确 Host 汇总与按完整 URL 保留 Query 参数切换，并联动上方平台分类筛选）。
+    var isUrlsView = state.sourceLeaderboardView === 'urls';
+    var rawSourceItems = isUrlsView ? (sources.urls || []) : (sources.hosts || []);
+    var indexedSourceItems = rawSourceItems
+      .map(function (row, origIdx) { return { row: row, origIdx: origIdx }; })
+      .filter(function (entry) {
+        if (activeCat === 'all') return true;
+        return entry.row.platform_category === activeCat;
+      });
+
+    var sourceRowsHtml = indexedSourceItems.length ? indexedSourceItems.map(function (entry) {
+      var row = entry.row;
+      var origIdx = entry.origIdx;
+      var platformNote = row.platform_category_label
+        ? '<div class="muted">' + esc(row.platform_category_label) + (row.platform_label && row.platform_label !== '品牌官网' && row.platform_label !== '竞品官网' ? ' · ' + esc(row.platform_label) : '') + '</div>'
+        : '';
       var primaryCol = isUrlsView
         ? ('<a href="' + esc(row.url) + '" target="_blank" rel="noopener noreferrer">' + esc(row.url) + '</a>' +
            (row.title ? '<div class="muted">' + esc(row.title) + '</div>' : ''))
@@ -730,11 +796,11 @@
 
       return '<tr>' +
         '<td>' + primaryCol + '</td>' +
-        '<td>' + ownershipBadge(row.ownership, row.owner_name) + '</td>' +
+        '<td>' + ownershipBadge(row.ownership, row.owner_name) + platformNote + '</td>' +
         '<td class="tnum"><strong>' + fmtInt(row.retrieval_run_count || 0) + '</strong> / ' + fmtInt(qualified) + ' 条回答</td>' +
         '<td class="tnum"><strong>' + fmtInt(row.answer_citation_run_count || 0) + '</strong> 条回答</td>' +
         '<td>' + coveredPreview + '</td>' +
-        '<td><button type="button" class="btn ghost" data-sov-source-evidence="' + idx + '" data-sov-source-mode="' + (isUrlsView ? 'urls' : 'hosts') + '">展开证据</button></td>' +
+        '<td><button type="button" class="btn ghost" data-sov-source-evidence="' + origIdx + '" data-sov-source-mode="' + (isUrlsView ? 'urls' : 'hosts') + '">展开证据</button></td>' +
       '</tr>';
     }).join('') : '<tr><td colspan="6" class="state-td"><div class="state-tpl"><div class="st-icon">○</div><p>当前分组（' + esc(stratumLabel) + '）暂无检索参考或正文引用信源记录。</p></div></td></tr>';
 
@@ -749,7 +815,7 @@
       '<p class="fld-help">说明：「检索参考」来自上游联网检索返回列表（ai_visibility_sources）；「正文引用」仅统计回答正文显式 URL 或上游结构化锚点可明确对齐的来源，同一回答内均已去重。</p>' +
       '<div class="tbl-wrap"><table class="tbl"><thead><tr>' +
         '<th>' + (isUrlsView ? '完整信源 URL（保留 Query 参数）' : '精确域名（Host）') + '</th>' +
-        '<th>域名归属</th>' +
+        '<th>域名归属 / 平台类别</th>' +
         '<th>检索参考（retrieval_sources）</th>' +
         '<th>正文引用（answer_citations）</th>' +
         '<th>覆盖问题</th>' +
@@ -774,7 +840,9 @@
 
       return '<div class="gv-opp-card">' +
         '<div class="gv-cohort-head">' +
-          '<div><strong>高频第三方信源：' + esc(item.host) + '</strong> · <span class="pill warn">本品牌缺席回答出现 ' + fmtInt(item.gap_run_count) + ' 次</span> <span class="muted">（全口径出现 ' + fmtInt(item.cohort_total_run_count) + ' 次）</span></div>' +
+          '<div><strong>高频第三方信源：' + esc(item.host) + '</strong>' +
+            (item.platform_category_label ? ' · <span class="pill">' + esc(item.platform_category_label) + '</span>' : '') +
+            ' · <span class="pill warn">本品牌缺席回答出现 ' + fmtInt(item.gap_run_count) + ' 次</span> <span class="muted">（全口径出现 ' + fmtInt(item.cohort_total_run_count) + ' 次）</span></div>' +
           '<button type="button" class="btn ghost" data-sov-opp-evidence="' + idx + '">查看缺口证据</button>' +
         '</div>' +
         '<div><strong>本品牌未提及的目标非品牌问题：</strong>' + esc(targetQs) + '</div>' +
@@ -798,6 +866,7 @@
       bannerHtml +
       sovTableHtml +
       renderEvidenceBox() +
+      distHtml +
       sourceBoardHtml +
       oppHtml +
     '</div>';
@@ -953,6 +1022,7 @@
     if (scopeSelect) scopeSelect.addEventListener('change', function () {
       var nextVal = scopeSelect.value;
       state.selectedScopeValue = nextVal;
+      state.sourceCategoryFilter = 'all';
       state.activeEvidence = null;
       var parsed = parseScopeValue(nextVal);
       var pid = currentProjectId();
@@ -993,6 +1063,15 @@
     if (host) host.addEventListener('click', function (event) {
       var target = event.target;
       if (!target || typeof target.closest !== 'function') return;
+
+      var catBtn = target.closest('[data-source-category]');
+      if (catBtn) {
+        var nextCat = catBtn.getAttribute('data-source-category') || 'all';
+        state.sourceCategoryFilter = (state.sourceCategoryFilter === nextCat && nextCat !== 'all') ? 'all' : nextCat;
+        state.activeEvidence = null;
+        renderSovPanel();
+        return;
+      }
 
       var viewBtn = target.closest('[data-source-view]');
       if (viewBtn) {
@@ -1083,6 +1162,7 @@
     state.entityConfig = null;
     state.draftCompetitors = [];
     state.sovData = null;
+    state.sourceCategoryFilter = 'all';
     state.cohortCatalog = [];
     state.selectedScopeValue = '';
     state.activeStratum = 'unbranded';

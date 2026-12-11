@@ -301,6 +301,9 @@ Route::prefix('v1')
             ->middleware('can:project:create', 'scope:projects:write');
 
         // ─── GEO-08：发布后可抓取与事实漂移只读复核（排除草稿、安全出站、限流与不可变快照）───
+        Route::get('projects/{projectId}/publication-checks/backlinks', [ProjectPublicationCheckController::class, 'backlinks'])
+            ->whereNumber('projectId')
+            ->middleware('can:project:view', 'scope:projects:read');
         Route::get('projects/{projectId}/publication-checks/targets', [ProjectPublicationCheckController::class, 'targets'])
             ->whereNumber('projectId')
             ->middleware('can:project:view', 'scope:projects:read');

@@ -8,6 +8,7 @@ use App\Models\AiVisibilityRun;
 use App\Models\AiVisibilitySource;
 use App\Models\Project;
 use App\Services\Geo\AiVisibility\AiVisibilityEntityConfigService;
+use App\Services\Geo\AiVisibility\ThirdPartySourceClassifier;
 use App\Support\TenantContext;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -34,6 +35,7 @@ final class AiVisibilitySovCitationService
 
     public function __construct(
         private readonly AiVisibilityEntityConfigService $entityConfigService,
+        private readonly ThirdPartySourceClassifier $sourceClassifier = new ThirdPartySourceClassifier,
     ) {}
 
     /**
@@ -650,6 +652,7 @@ final class AiVisibilitySovCitationService
 
         $hostBuckets = [];
         $urlBuckets = [];
+        $categoryBuckets = [];
 
         foreach ($qualifiedRuns as $ev) {
             $runId = $ev['run_id'];
@@ -673,6 +676,8 @@ final class AiVisibilitySovCitationService
             $seenHostsRetrieval = [];
             $seenHostsCitation = [];
             $seenHostsAny = [];
+            $seenCategoriesRetrieval = [];
+            $seenCategoriesCitation = [];
 
             foreach ($allUrlKeysInRun as $urlKey) {
                 $inRetrieval = isset($runRetrievalByUrl[$urlKey]);
@@ -748,11 +753,16 @@ final class AiVisibilitySovCitationService
 
                 if (! isset($hostBuckets[$host])) {
                     $ownership = $this->classifyHostOwnership($host, $entities);
+                    $classified = $this->sourceClassifier->classify($host, $ownership['ownership'], $meta['site_name'] ?? null);
                     $hostBuckets[$host] = [
                         'host' => $host,
                         'ownership' => $ownership['ownership'],
                         'owner_key' => $ownership['owner_key'],
                         'owner_name' => $ownership['owner_name'],
+                        'platform_category' => $classified['category_key'],
+                        'platform_category_label' => $classified['category_label'],
+                        'platform_label' => $classified['platform_label'],
+                        'is_third_party' => $classified['is_third_party'],
                         'retrieval_run_count' => 0,
                         'answer_citation_run_count' => 0,
                         'unbranded_retrieval_run_count' => 0,
@@ -761,6 +771,27 @@ final class AiVisibilitySovCitationService
                         'questions_map' => [],
                         'evidence_by_run' => [],
                     ];
+                }
+
+                $catKey = $hostBuckets[$host]['platform_category'];
+                if (! isset($categoryBuckets[$catKey])) {
+                    $categoryBuckets[$catKey] = [
+                        'category_key' => $catKey,
+                        'category_label' => $hostBuckets[$host]['platform_category_label'],
+                        'is_third_party' => $hostBuckets[$host]['is_third_party'],
+                        'hosts_map' => [],
+                        'urls_map' => [],
+                        'retrieval_run_count' => 0,
+                        'answer_citation_run_count' => 0,
+                    ];
+                }
+                $categoryBuckets[$catKey]['hosts_map'][$host] = true;
+                $categoryBuckets[$catKey]['urls_map'][$urlKey] = true;
+                if ($inRetrieval) {
+                    $seenCategoriesRetrieval[$catKey] = true;
+                }
+                if ($inCitation) {
+                    $seenCategoriesCitation[$catKey] = true;
                 }
 
                 $hostBuckets[$host]['unique_urls_map'][$urlKey] = true;
@@ -794,6 +825,12 @@ final class AiVisibilitySovCitationService
             foreach (array_keys($seenHostsCitation) as $host) {
                 $hostBuckets[$host]['answer_citation_run_count']++;
             }
+            foreach (array_keys($seenCategoriesRetrieval) as $catKey) {
+                $categoryBuckets[$catKey]['retrieval_run_count']++;
+            }
+            foreach (array_keys($seenCategoriesCitation) as $catKey) {
+                $categoryBuckets[$catKey]['answer_citation_run_count']++;
+            }
             foreach ($seenHostsAny as $host => $hostRunUrls) {
                 if (count($hostBuckets[$host]['evidence_by_run']) >= self::MAX_EVIDENCE_PER_ITEM) {
                     continue;
@@ -822,6 +859,9 @@ final class AiVisibilitySovCitationService
                 'ownership' => $row['ownership'],
                 'owner_key' => $row['owner_key'],
                 'owner_name' => $row['owner_name'],
+                'platform_category' => $row['platform_category'],
+                'platform_category_label' => $row['platform_category_label'],
+                'platform_label' => $row['platform_label'],
                 'retrieval_run_count' => $row['retrieval_run_count'],
                 'retrieval_rate' => $qualifiedCount > 0 ? round($row['retrieval_run_count'] / $qualifiedCount, 4) : null,
                 'answer_citation_run_count' => $row['answer_citation_run_count'],
@@ -850,7 +890,14 @@ final class AiVisibilitySovCitationService
             return strcmp($a['host'], $b['host']);
         });
 
-        $urls = array_values(array_map(static function (array $row) use ($qualifiedCount, $verifiableCount): array {
+        $hostMetaByHost = [];
+        foreach ($hosts as $hostRow) {
+            $hostMetaByHost[$hostRow['host']] = $hostRow;
+        }
+
+        $urls = array_values(array_map(static function (array $row) use ($qualifiedCount, $verifiableCount, $hostMetaByHost): array {
+            $hm = $hostMetaByHost[$row['host']] ?? null;
+
             return [
                 'url' => $row['url'],
                 'host' => $row['host'],
@@ -859,6 +906,9 @@ final class AiVisibilitySovCitationService
                 'ownership' => $row['ownership'],
                 'owner_key' => $row['owner_key'],
                 'owner_name' => $row['owner_name'],
+                'platform_category' => $hm['platform_category'] ?? ThirdPartySourceClassifier::CAT_OTHER_THIRD_PARTY,
+                'platform_category_label' => $hm['platform_category_label'] ?? ThirdPartySourceClassifier::categoryLabel(ThirdPartySourceClassifier::CAT_OTHER_THIRD_PARTY),
+                'platform_label' => $hm['platform_label'] ?? '独立第三方站点',
                 'retrieval_run_count' => $row['retrieval_run_count'],
                 'retrieval_rate' => $qualifiedCount > 0 ? round($row['retrieval_run_count'] / $qualifiedCount, 4) : null,
                 'answer_citation_run_count' => $row['answer_citation_run_count'],
@@ -886,11 +936,75 @@ final class AiVisibilitySovCitationService
             return strcmp($a['url'], $b['url']);
         });
 
+        $hostsByCategory = [];
+        $totalThirdPartyHosts = 0;
+        $totalCategoryHostHits = 0;
+        foreach ($hosts as $hostRow) {
+            $catKey = (string) $hostRow['platform_category'];
+            $hostsByCategory[$catKey][] = $hostRow;
+            if ($hostRow['ownership'] === 'third_party') {
+                $totalThirdPartyHosts++;
+            }
+            $totalCategoryHostHits += max(1, (int) $hostRow['retrieval_run_count'] + (int) $hostRow['answer_citation_run_count']);
+        }
+
+        $categories = [];
+        foreach ($categoryBuckets as $catKey => $cat) {
+            $catHosts = $hostsByCategory[$catKey] ?? [];
+            $catHitSum = 0;
+            foreach ($catHosts as $ch) {
+                $catHitSum += max(1, (int) $ch['retrieval_run_count'] + (int) $ch['answer_citation_run_count']);
+            }
+            $topHosts = array_map(static fn (array $h): array => [
+                'host' => $h['host'],
+                'platform_label' => $h['platform_label'],
+                'retrieval_run_count' => $h['retrieval_run_count'],
+                'answer_citation_run_count' => $h['answer_citation_run_count'],
+            ], array_slice($catHosts, 0, 5));
+
+            $categories[] = [
+                'category_key' => $catKey,
+                'category_label' => $cat['category_label'],
+                'is_third_party' => (bool) $cat['is_third_party'],
+                'host_count' => count($cat['hosts_map']),
+                'unique_url_count' => count($cat['urls_map']),
+                'retrieval_run_count' => $cat['retrieval_run_count'],
+                'retrieval_rate' => $qualifiedCount > 0 ? round($cat['retrieval_run_count'] / $qualifiedCount, 4) : null,
+                'answer_citation_run_count' => $cat['answer_citation_run_count'],
+                'answer_citation_rate' => $verifiableCount > 0 ? round($cat['answer_citation_run_count'] / $verifiableCount, 4) : null,
+                'share_of_host_hits' => $totalCategoryHostHits > 0 ? round($catHitSum / $totalCategoryHostHits, 4) : null,
+                'top_hosts' => $topHosts,
+            ];
+        }
+
+        usort($categories, static function (array $a, array $b): int {
+            if ($a['retrieval_run_count'] !== $b['retrieval_run_count']) {
+                return $b['retrieval_run_count'] <=> $a['retrieval_run_count'];
+            }
+            if ($a['answer_citation_run_count'] !== $b['answer_citation_run_count']) {
+                return $b['answer_citation_run_count'] <=> $a['answer_citation_run_count'];
+            }
+            if ($a['host_count'] !== $b['host_count']) {
+                return $b['host_count'] <=> $a['host_count'];
+            }
+
+            return ThirdPartySourceClassifier::categoryOrder($a['category_key']) <=> ThirdPartySourceClassifier::categoryOrder($b['category_key']);
+        });
+
+        $totalSourceHosts = count($hosts);
+        $platformDistribution = [
+            'total_source_hosts' => $totalSourceHosts,
+            'total_third_party_hosts' => $totalThirdPartyHosts,
+            'third_party_host_share' => $totalSourceHosts > 0 ? round($totalThirdPartyHosts / $totalSourceHosts, 4) : null,
+            'categories' => $categories,
+        ];
+
         return [
             'qualified_runs_count' => $qualifiedCount,
             'verifiable_runs_count' => $verifiableCount,
             'hosts' => $hosts,
             'urls' => $urls,
+            'platform_distribution' => $platformDistribution,
         ];
     }
 
@@ -1085,8 +1199,12 @@ final class AiVisibilitySovCitationService
             $topUrls = array_values($row['urls_map']);
             usort($topUrls, static fn (array $a, array $b): int => ($b['gap_answer_citation_runs'] + $b['gap_retrieval_runs']) <=> ($a['gap_answer_citation_runs'] + $a['gap_retrieval_runs']));
 
+            $classified = $this->sourceClassifier->classify($host, 'third_party');
             $items[] = [
                 'host' => $host,
+                'platform_category' => $classified['category_key'],
+                'platform_category_label' => $classified['category_label'],
+                'platform_label' => $classified['platform_label'],
                 'authority_score' => null,
                 'gap_run_count' => $row['gap_run_count'],
                 'gap_answer_citation_count' => $row['gap_answer_citation_count'],
