@@ -10,10 +10,15 @@ use App\Models\Article;
 use App\Models\ArticlePublication;
 use App\Models\ManualPublication;
 use App\Models\Project;
+use App\Models\ProjectBrandFactCard;
+use App\Models\ProjectFactAuditRun;
+use App\Models\ProjectFactConflict;
 use App\Models\ProjectPeriodicReport;
 use App\Models\ProjectSiteAudit;
 use App\Models\SkillExecution;
 use App\Services\Geo\AiVisibility\AiVisibilityEntityConfigService;
+use App\Services\Geo\AiVisibility\ThirdPartySourceClassifier;
+use App\Services\Geo\PublicationCheck\PublicationCitationTrackerService;
 use App\Support\ArticleAssetClassifier;
 use App\Support\TenantContext;
 use Carbon\CarbonImmutable;
@@ -48,6 +53,8 @@ final class ClientPeriodicReportService
         private readonly AiVisibilityAnalyticsService $analyticsService,
         private readonly AiVisibilitySovCitationService $sovCitationService,
         private readonly AiVisibilityEntityConfigService $entityConfigService,
+        private readonly ?PublicationCitationTrackerService $backlinkTracker = null,
+        private readonly ThirdPartySourceClassifier $sourceClassifier = new ThirdPartySourceClassifier,
     ) {}
 
     /**
@@ -294,6 +301,12 @@ final class ClientPeriodicReportService
             baselineReport: $baselineReport,
         );
 
+        $platformDistribution = $this->buildPlatformDistributionSnapshot(
+            $monitoringSnapshot['citation_leaderboards'] ?? [],
+        );
+        $publicationBacklinks = $this->buildPublicationBacklinksSnapshot($project);
+        $factGovernance = $this->buildFactGovernanceSnapshot($project, $generatedAt);
+
         $snapshotPayload = [
             'schema_version' => 'geo06_snapshot_v1',
             'rule_version' => ProjectPeriodicReport::RULE_VERSION,
@@ -317,6 +330,9 @@ final class ClientPeriodicReportService
                 'publication_boundary' => '「真实已公开链接」仅计入状态已完成且具备合法 http(s) 公开地址的发布记录；草稿、仅接收或无公开链接一律单列为「草稿/未公开」。',
             ],
             'monitoring' => $monitoringSnapshot,
+            'platform_distribution' => $platformDistribution,
+            'publication_backlinks' => $publicationBacklinks,
+            'fact_governance' => $factGovernance,
             'completed_work' => $completedWork,
             'comparison' => $comparison,
             'notes' => [
@@ -1890,6 +1906,253 @@ final class ClientPeriodicReportService
     }
 
     // ── 输入校验与纯函数辅助 ────────────────────────────────────────────────
+
+    /**
+     * 基于本期已冻结的检索/正文信源宿主机榜汇总多平台第三方信源分布（零额外查询、零模型调用）。
+     *
+     * @param  array<string, mixed>  $citationLeaderboards
+     * @return array<string, mixed>
+     */
+    private function buildPlatformDistributionSnapshot(array $citationLeaderboards): array
+    {
+        $hostIndex = [];
+        foreach ((array) ($citationLeaderboards['retrieval_hosts'] ?? []) as $row) {
+            $host = strtolower(trim((string) ($row['host'] ?? '')));
+            if ($host === '') {
+                continue;
+            }
+            $hostIndex[$host] = [
+                'host' => $host,
+                'ownership' => (string) ($row['ownership'] ?? 'third_party'),
+                'retrieval_run_count' => (int) ($row['retrieval_run_count'] ?? 0),
+                'answer_citation_run_count' => (int) ($row['answer_citation_run_count'] ?? 0),
+            ];
+        }
+        foreach ((array) ($citationLeaderboards['answer_citation_hosts'] ?? []) as $row) {
+            $host = strtolower(trim((string) ($row['host'] ?? '')));
+            if ($host === '') {
+                continue;
+            }
+            if (! isset($hostIndex[$host])) {
+                $hostIndex[$host] = [
+                    'host' => $host,
+                    'ownership' => (string) ($row['ownership'] ?? 'third_party'),
+                    'retrieval_run_count' => (int) ($row['retrieval_run_count'] ?? 0),
+                    'answer_citation_run_count' => (int) ($row['answer_citation_run_count'] ?? 0),
+                ];
+            } else {
+                $hostIndex[$host]['answer_citation_run_count'] = max(
+                    $hostIndex[$host]['answer_citation_run_count'],
+                    (int) ($row['answer_citation_run_count'] ?? 0),
+                );
+            }
+        }
+
+        if ($hostIndex === []) {
+            return [
+                'total_source_hosts' => 0,
+                'total_third_party_hosts' => 0,
+                'third_party_host_share' => null,
+                'categories' => [],
+            ];
+        }
+
+        $buckets = [];
+        $totalThirdParty = 0;
+        $totalHits = 0;
+
+        foreach ($hostIndex as $row) {
+            $classified = $this->sourceClassifier->classify($row['host'], $row['ownership']);
+            $catKey = $classified['category_key'];
+            $weight = max(1, $row['retrieval_run_count'] + $row['answer_citation_run_count']);
+            $totalHits += $weight;
+            if ($row['ownership'] === 'third_party') {
+                $totalThirdParty++;
+            }
+
+            if (! isset($buckets[$catKey])) {
+                $buckets[$catKey] = [
+                    'category_key' => $catKey,
+                    'category_label' => $classified['category_label'],
+                    'is_third_party' => $classified['is_third_party'],
+                    'host_count' => 0,
+                    'retrieval_hit_sum' => 0,
+                    'answer_citation_hit_sum' => 0,
+                    'weight_sum' => 0,
+                    'hosts' => [],
+                ];
+            }
+            $buckets[$catKey]['host_count']++;
+            $buckets[$catKey]['retrieval_hit_sum'] += $row['retrieval_run_count'];
+            $buckets[$catKey]['answer_citation_hit_sum'] += $row['answer_citation_run_count'];
+            $buckets[$catKey]['weight_sum'] += $weight;
+            $buckets[$catKey]['hosts'][] = [
+                'host' => $row['host'],
+                'platform_label' => $classified['platform_label'],
+                'retrieval_run_count' => $row['retrieval_run_count'],
+                'answer_citation_run_count' => $row['answer_citation_run_count'],
+            ];
+        }
+
+        $categories = [];
+        foreach ($buckets as $bucket) {
+            usort($bucket['hosts'], static fn (array $a, array $b): int => ($b['retrieval_run_count'] + $b['answer_citation_run_count']) <=> ($a['retrieval_run_count'] + $a['answer_citation_run_count']));
+            $categories[] = [
+                'category_key' => $bucket['category_key'],
+                'category_label' => $bucket['category_label'],
+                'is_third_party' => $bucket['is_third_party'],
+                'host_count' => $bucket['host_count'],
+                'retrieval_hit_sum' => $bucket['retrieval_hit_sum'],
+                'answer_citation_hit_sum' => $bucket['answer_citation_hit_sum'],
+                'share_of_host_hits' => $totalHits > 0 ? round($bucket['weight_sum'] / $totalHits, 4) : null,
+                'top_hosts' => array_slice($bucket['hosts'], 0, 5),
+            ];
+        }
+
+        usort($categories, static function (array $a, array $b): int {
+            if ($a['retrieval_hit_sum'] !== $b['retrieval_hit_sum']) {
+                return $b['retrieval_hit_sum'] <=> $a['retrieval_hit_sum'];
+            }
+            if ($a['host_count'] !== $b['host_count']) {
+                return $b['host_count'] <=> $a['host_count'];
+            }
+
+            return ThirdPartySourceClassifier::categoryOrder($a['category_key']) <=> ThirdPartySourceClassifier::categoryOrder($b['category_key']);
+        });
+
+        $totalHosts = count($hostIndex);
+
+        return [
+            'total_source_hosts' => $totalHosts,
+            'total_third_party_hosts' => $totalThirdParty,
+            'third_party_host_share' => $totalHosts > 0 ? round($totalThirdParty / $totalHosts, 4) : null,
+            'categories' => $categories,
+        ];
+    }
+
+    /**
+     * 冻结当前项目的官号与垂媒发稿回链追踪快照（仅公开 http(s) URL，绝不含草稿链接或私有字段）。
+     *
+     * @return array<string, mixed>
+     */
+    private function buildPublicationBacklinksSnapshot(Project $project): array
+    {
+        $tracker = $this->backlinkTracker ?? app(PublicationCitationTrackerService::class);
+        $raw = $tracker->summarizeBacklinks($project);
+        $items = [];
+        foreach (array_slice((array) ($raw['items'] ?? []), 0, 30) as $item) {
+            $safeUrl = self::sanitizeHttpUrl($item['url'] ?? null);
+            if ($safeUrl === null) {
+                continue;
+            }
+            $latest = is_array($item['latest_check'] ?? null) ? $item['latest_check'] : null;
+            $items[] = [
+                'article_title' => (string) ($item['article_title'] ?? ''),
+                'url' => $safeUrl,
+                'host' => (string) ($item['host'] ?? ''),
+                'platform_category' => (string) ($item['platform_category'] ?? ''),
+                'platform_category_label' => (string) ($item['platform_category_label'] ?? ''),
+                'platform_label' => (string) ($item['platform_label'] ?? ''),
+                'published_at' => $item['published_at'] ?? null,
+                'attribution_status' => (string) ($item['attribution_status'] ?? ''),
+                'attribution_status_label' => (string) ($item['attribution_status_label'] ?? ''),
+                'answer_citation_run_count' => (int) ($item['answer_citation_run_count'] ?? 0),
+                'retrieval_run_count' => (int) ($item['retrieval_run_count'] ?? 0),
+                'total_matched_run_count' => (int) ($item['total_matched_run_count'] ?? 0),
+                'cited_engines' => array_values((array) ($item['cited_engines'] ?? [])),
+                'days_to_first_citation' => $item['days_to_first_citation'] ?? null,
+                'latest_check_status' => $latest['check_status'] ?? null,
+                'latest_check_status_label' => $latest['check_status_label'] ?? null,
+            ];
+        }
+
+        return [
+            'summary' => is_array($raw['summary'] ?? null) ? $raw['summary'] : [],
+            'by_platform_category' => array_values((array) ($raw['by_platform_category'] ?? [])),
+            'items' => $items,
+        ];
+    }
+
+    /**
+     * 冻结当前项目的品牌事实卡与幻觉核查治理计数快照（严格不含私有知识库文档 ID 或草稿正文）。
+     *
+     * @return array<string, mixed>
+     */
+    private function buildFactGovernanceSnapshot(Project $project, CarbonImmutable $at): array
+    {
+        $cards = ProjectBrandFactCard::query()
+            ->where('tenant_id', $project->tenant_id)
+            ->where('project_id', $project->id)
+            ->get(['review_status', 'evidence_tier', 'evidence_url', 'evidence_document_id', 'evidence_source_status', 'effective_from', 'expires_at']);
+
+        $activeCount = 0;
+        $draftCount = 0;
+        $expiredCount = 0;
+        $needsRevalidationCount = 0;
+        $thirdPartyCount = 0;
+        $selfReportedCount = 0;
+
+        foreach ($cards as $card) {
+            if ($card->isActiveGroundTruth($at)) {
+                $activeCount++;
+            }
+            if ($card->review_status === ProjectBrandFactCard::REVIEW_DRAFT) {
+                $draftCount++;
+            }
+            if ($card->isExpired($at)) {
+                $expiredCount++;
+            }
+            if ($card->review_status === ProjectBrandFactCard::REVIEW_NEEDS_REVALIDATION) {
+                $needsRevalidationCount++;
+            }
+            if ($card->evidence_tier === ProjectBrandFactCard::EVIDENCE_TIER_THIRD_PARTY) {
+                $thirdPartyCount++;
+            } elseif ($card->evidence_tier === ProjectBrandFactCard::EVIDENCE_TIER_SELF_REPORTED) {
+                $selfReportedCount++;
+            }
+        }
+
+        $latestAudit = ProjectFactAuditRun::query()
+            ->where('tenant_id', $project->tenant_id)
+            ->where('project_id', $project->id)
+            ->orderByDesc('audited_at')
+            ->orderByDesc('id')
+            ->first();
+
+        $auditSummary = null;
+        if ($latestAudit) {
+            $humanCounts = ProjectFactConflict::query()
+                ->where('tenant_id', $project->tenant_id)
+                ->where('project_id', $project->id)
+                ->where('audit_run_id', $latestAudit->id)
+                ->selectRaw('human_status, COUNT(*) as cnt')
+                ->groupBy('human_status')
+                ->pluck('cnt', 'human_status');
+
+            $auditSummary = [
+                'audit_run_id' => (int) $latestAudit->id,
+                'audited_at' => $latestAudit->audited_at?->toIso8601String(),
+                'checked_runs_count' => (int) $latestAudit->checked_runs_count,
+                'suspected_conflict_count' => (int) $latestAudit->suspected_conflict_count,
+                'needs_verification_count' => (int) $latestAudit->needs_verification_count,
+                'consistent_count' => (int) $latestAudit->consistent_count,
+                'pending_review_count' => (int) ($humanCounts[ProjectFactConflict::HUMAN_PENDING] ?? 0),
+                'confirmed_hallucination_count' => (int) ($humanCounts[ProjectFactConflict::HUMAN_CONFIRMED] ?? 0),
+                'resolved_count' => (int) ($humanCounts[ProjectFactConflict::HUMAN_RESOLVED] ?? 0),
+            ];
+        }
+
+        return [
+            'total_cards_count' => $cards->count(),
+            'active_ground_truth_count' => $activeCount,
+            'draft_count' => $draftCount,
+            'expired_count' => $expiredCount,
+            'needs_revalidation_count' => $needsRevalidationCount,
+            'third_party_evidence_count' => $thirdPartyCount,
+            'self_reported_evidence_count' => $selfReportedCount,
+            'latest_audit' => $auditSummary,
+        ];
+    }
 
     private function assertTenantOwnership(Project $project): void
     {

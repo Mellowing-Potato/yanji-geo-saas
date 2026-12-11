@@ -888,3 +888,72 @@ test('supports explicit batch_ids selection and 0-sample test batch archiving wi
   assert.match(h.nodes.periodicReportKpiGrid.innerHTML, /技能 1 · 体检 1/);
   assert.doesNotMatch(h.nodes.periodicReportKpiGrid.innerHTML, /技能 27/);
 });
+
+test('periodic report detail renders platform distribution, backlink attribution, and fact governance with zero inline styles', async () => {
+  const h = createHarness();
+  const base = sampleReport({ id: 961 });
+  base.snapshot_payload = {
+    ...base.snapshot_payload,
+    platform_distribution: {
+      total_source_hosts: 3,
+      total_third_party_hosts: 2,
+      third_party_host_share: 0.6667,
+      categories: [
+        {
+          category_key: 'official_account_social',
+          category_label: '官号与内容社区',
+          is_third_party: true,
+          host_count: 2,
+          retrieval_hit_sum: 4,
+          answer_citation_hit_sum: 2,
+          share_of_host_hits: 0.6,
+          top_hosts: [{ host: 'mp.weixin.qq.com', platform_label: '微信公众号' }],
+        },
+      ],
+    },
+    publication_backlinks: {
+      summary: {
+        published_url_count: 3,
+        exact_cited_count: 2,
+        exact_answer_cited_count: 1,
+        domain_only_seen_count: 1,
+        visibility_runs_scanned: 12,
+      },
+      items: [
+        {
+          article_title: '公众号深度白皮书',
+          url: 'https://mp.weixin.qq.com/s/demo-1',
+          platform_label: '微信公众号',
+          attribution_status_label: '正文精确引用',
+          total_matched_run_count: 2,
+        },
+      ],
+    },
+    fact_governance: {
+      active_ground_truth_count: 8,
+      draft_count: 2,
+      needs_revalidation_count: 1,
+      latest_audit: {
+        checked_runs_count: 12,
+        suspected_conflict_count: 1,
+        confirmed_hallucination_count: 1,
+        resolved_count: 1,
+      },
+    },
+  };
+  h.GEO.renderSelectedPeriodicReport(base);
+
+  const citHtml = h.nodes.periodicReportCitationsWrap.innerHTML;
+  const workHtml = h.nodes.periodicReportWorkWrap.innerHTML;
+  assert.match(citHtml, /多平台第三方信源分布/);
+  assert.match(citHtml, /官号与内容社区/);
+  assert.match(citHtml, /mp\.weixin\.qq\.com/);
+  assert.doesNotMatch(citHtml, /\sstyle=/i);
+
+  assert.match(workHtml, /官号与垂媒发稿回链追踪（命中 2 \/ 3 篇）/);
+  assert.match(workHtml, /公众号深度白皮书/);
+  assert.match(workHtml, /品牌事实口径防漂移治理/);
+  assert.match(workHtml, /生效事实卡 8 条/);
+  assert.match(workHtml, /疑似冲突 1 项/);
+  assert.doesNotMatch(workHtml, /\sstyle=/i);
+});

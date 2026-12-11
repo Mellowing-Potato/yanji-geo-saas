@@ -278,6 +278,134 @@ final class ClientPeriodicReportExporter
             ]));
         }
 
+        // 6. 多平台第三方信源分布明细（只读冻结快照）
+        $platformDist = is_array($payload['platform_distribution'] ?? null) ? $payload['platform_distribution'] : [];
+        foreach ($platformDist['categories'] ?? [] as $cat) {
+            $topHostsStr = implode('、', array_map(
+                static fn (array $h): string => (string) ($h['host'] ?? ''),
+                (array) ($cat['top_hosts'] ?? []),
+            ));
+            fputcsv($handle, array_map([self::class, 'csvSafeCell'], [
+                $report->id,
+                $report->title,
+                $periodStart,
+                $periodEnd,
+                $versionId ?? '',
+                $configVersion ?? '',
+                $entityVersion,
+                'platform_distribution',
+                '',
+                '',
+                '',
+                '',
+                '',
+                $cat['category_label'] ?? ($cat['category_key'] ?? ''),
+                ! empty($cat['is_third_party']) ? 'third_party' : 'owned_or_competitor',
+                (string) ($cat['host_count'] ?? 0).' hosts',
+                '',
+                '',
+                '',
+                $this->formatRateText($cat['share_of_host_hits'] ?? null, '—'),
+                (string) ($cat['retrieval_hit_sum'] ?? 0),
+                $cat['category_key'] ?? '',
+                $topHostsStr,
+                '',
+                '检索命中 '.((int) ($cat['retrieval_hit_sum'] ?? 0)).' · 正文引用 '.((int) ($cat['answer_citation_hit_sum'] ?? 0)),
+                '',
+                $payload['generated_at'] ?? '',
+            ]), ',', '"', '');
+        }
+
+        // 7. 官号与垂媒发稿回链追踪明细（仅冻结的公开 http(s) URL）
+        $backlinks = is_array($payload['publication_backlinks'] ?? null) ? $payload['publication_backlinks'] : [];
+        foreach ($backlinks['items'] ?? [] as $bl) {
+            $safeBlUrl = ClientPeriodicReportService::sanitizeHttpUrl($bl['url'] ?? null) ?? '';
+            $enginesText = implode('、', (array) ($bl['cited_engines'] ?? []));
+            $noteParts = [
+                '正文引用 '.((int) ($bl['answer_citation_run_count'] ?? 0)).' 次',
+                '检索命中 '.((int) ($bl['retrieval_run_count'] ?? 0)).' 次',
+            ];
+            if ($enginesText !== '') {
+                $noteParts[] = '命中引擎：'.$enginesText;
+            }
+            if (isset($bl['days_to_first_citation']) && $bl['days_to_first_citation'] !== null) {
+                $noteParts[] = '发稿后 '.$bl['days_to_first_citation'].' 天首次命中';
+            }
+            fputcsv($handle, array_map([self::class, 'csvSafeCell'], [
+                $report->id,
+                $report->title,
+                $periodStart,
+                $periodEnd,
+                $versionId ?? '',
+                $configVersion ?? '',
+                $entityVersion,
+                'publication_backlink',
+                '',
+                '',
+                '',
+                '',
+                '',
+                $bl['article_title'] ?? '',
+                $bl['attribution_status'] ?? '',
+                $bl['platform_category_label'] ?? '',
+                '',
+                '',
+                '',
+                $bl['attribution_status_label'] ?? '',
+                (string) ($bl['total_matched_run_count'] ?? 0),
+                $bl['platform_label'] ?? '',
+                $bl['host'] ?? '',
+                $safeBlUrl,
+                implode('；', $noteParts),
+                '',
+                $bl['published_at'] ?? '',
+            ]), ',', '"', '');
+        }
+
+        // 8. 品牌事实口径防漂移治理摘要行（严格无私有知识库文档 ID）
+        $factGov = is_array($payload['fact_governance'] ?? null) ? $payload['fact_governance'] : null;
+        if ($factGov !== null) {
+            $audit = is_array($factGov['latest_audit'] ?? null) ? $factGov['latest_audit'] : null;
+            $factNote = sprintf(
+                '生效事实卡 %d · 草稿 %d · 待核验 %d · 最近核查疑似冲突 %d · 已确认幻觉 %d · 已解决 %d',
+                (int) ($factGov['active_ground_truth_count'] ?? 0),
+                (int) ($factGov['draft_count'] ?? 0),
+                (int) ($factGov['needs_revalidation_count'] ?? 0),
+                (int) ($audit['suspected_conflict_count'] ?? 0),
+                (int) ($audit['confirmed_hallucination_count'] ?? 0),
+                (int) ($audit['resolved_count'] ?? 0),
+            );
+            fputcsv($handle, array_map([self::class, 'csvSafeCell'], [
+                $report->id,
+                $report->title,
+                $periodStart,
+                $periodEnd,
+                $versionId ?? '',
+                $configVersion ?? '',
+                $entityVersion,
+                'fact_governance',
+                '',
+                '',
+                '',
+                '',
+                '',
+                '品牌事实卡与幻觉防漂移治理',
+                $audit ? 'audited' : 'not_audited',
+                'geo05',
+                '',
+                '',
+                '',
+                '',
+                (string) ($audit['checked_runs_count'] ?? 0),
+                '',
+                '',
+                '',
+                $factNote,
+                '',
+                $audit['audited_at'] ?? ($payload['generated_at'] ?? ''),
+            ]), ',', '"', '');
+        }
+
         rewind($handle);
         $csv = (string) stream_get_contents($handle);
         fclose($handle);
@@ -408,10 +536,14 @@ final class ClientPeriodicReportExporter
         $html[] = $this->renderComparisonSection($comparison);
         $html[] = '</section>';
 
-        // 四、检索参考 vs 正文引用双榜
+        // 四、检索参考 vs 正文引用双榜（含多平台第三方信源分布图）
         $html[] = '<section class="card">';
-        $html[] = '<h2>四、高频信源双榜（检索参考 vs 已对齐正文引用）</h2>';
+        $html[] = '<h2>四、多平台信源分布与高频信源双榜（检索参考 vs 已对齐正文引用）</h2>';
         $html[] = '<p class="hint">「检索参考」为上游联网搜索返回的候选网页；「正文引用」仅统计回答正文显式附带可对齐 URL 或上游结构化锚点的链接，孤立 [1] 数字角标绝不臆造映射。</p>';
+        $platformDist = is_array($payload['platform_distribution'] ?? null) ? $payload['platform_distribution'] : null;
+        if ($platformDist !== null && ! empty($platformDist['categories'])) {
+            $html[] = $this->renderPlatformDistributionSection($platformDist);
+        }
         $html[] = $this->renderDualCitationBoards($monitoring['citation_leaderboards'] ?? []);
         $html[] = '</section>';
 
@@ -426,6 +558,21 @@ final class ClientPeriodicReportExporter
         $html[] = '<h2>六、本期已完成工作（严格区分真实已公开链接与草稿）</h2>';
         $html[] = $this->renderCompletedWorkSection($work);
         $html[] = '</section>';
+
+        // 附加治理节：发稿回链追踪与品牌事实口径防漂移（兼容历史旧快照）
+        $pubBacklinks = is_array($payload['publication_backlinks'] ?? null) ? $payload['publication_backlinks'] : null;
+        $factGov = is_array($payload['fact_governance'] ?? null) ? $payload['fact_governance'] : null;
+        if ($pubBacklinks !== null || $factGov !== null) {
+            $html[] = '<section class="card">';
+            $html[] = '<h2>发稿回链追踪与品牌事实防漂移治理</h2>';
+            if ($pubBacklinks !== null) {
+                $html[] = $this->renderPublicationBacklinksSection($pubBacklinks);
+            }
+            if ($factGov !== null) {
+                $html[] = $this->renderFactGovernanceSection($factGov);
+            }
+            $html[] = '</section>';
+        }
 
         // 七、人工行动总结、局限补充与下期计划
         $html[] = '<section class="card">';
@@ -574,6 +721,123 @@ final class ClientPeriodicReportExporter
             $out[] = '</tr>';
         }
         $out[] = '</tbody></table></div>';
+
+        return implode("\n", $out);
+    }
+
+    /**
+     * @param  array<string, mixed>  $dist
+     */
+    private function renderPlatformDistributionSection(array $dist): string
+    {
+        $categories = is_array($dist['categories'] ?? null) ? $dist['categories'] : [];
+        if ($categories === []) {
+            return '';
+        }
+
+        $totalHosts = (int) ($dist['total_source_hosts'] ?? 0);
+        $tpHosts = (int) ($dist['total_third_party_hosts'] ?? 0);
+        $tpShare = $this->formatRateText($dist['third_party_host_share'] ?? null, '—');
+
+        $out = ['<h3>4.0 多平台第三方信源分布（共 '.$totalHosts.' 个域名 · 第三方占 '.$tpShare.' ['.$tpHosts.'/'.$totalHosts.']）</h3>'];
+        $out[] = '<table><thead><tr><th>平台类别</th><th>归属</th><th>域名数</th><th>检索参考命中</th><th>正文引用命中</th><th>信源命中占比</th><th>代表站点</th></tr></thead><tbody>';
+        foreach ($categories as $cat) {
+            $topHosts = array_map(static function (array $h): string {
+                $lbl = (string) ($h['platform_label'] ?? '');
+                $host = (string) ($h['host'] ?? '');
+                if ($lbl !== '' && ! in_array($lbl, ['独立第三方站点', '品牌官网', '竞品官网'], true)) {
+                    return $lbl.'（'.$host.'）';
+                }
+
+                return $host;
+            }, (array) ($cat['top_hosts'] ?? []));
+
+            $out[] = '<tr>'
+                .'<td><strong>'.$this->esc($cat['category_label'] ?? '—').'</strong></td>'
+                .'<td>'.(! empty($cat['is_third_party']) ? '<span class="badge">第三方平台</span>' : '<span class="badge badge-ok">品牌/竞品自有</span>').'</td>'
+                .'<td>'.$this->esc((int) ($cat['host_count'] ?? 0)).'</td>'
+                .'<td>'.$this->esc((int) ($cat['retrieval_hit_sum'] ?? 0)).'</td>'
+                .'<td>'.$this->esc((int) ($cat['answer_citation_hit_sum'] ?? 0)).'</td>'
+                .'<td>'.$this->formatRateHtml($cat['share_of_host_hits'] ?? null, '—').'</td>'
+                .'<td>'.$this->esc(implode('、', $topHosts) ?: '—').'</td>'
+                .'</tr>';
+        }
+        $out[] = '</tbody></table>';
+
+        return implode("\n", $out);
+    }
+
+    /**
+     * @param  array<string, mixed>  $backlinks
+     */
+    private function renderPublicationBacklinksSection(array $backlinks): string
+    {
+        $summary = is_array($backlinks['summary'] ?? null) ? $backlinks['summary'] : [];
+        $items = is_array($backlinks['items'] ?? null) ? $backlinks['items'] : [];
+        $byCat = is_array($backlinks['by_platform_category'] ?? null) ? $backlinks['by_platform_category'] : [];
+
+        $out = ['<h3>官号与垂媒发稿回链追踪（精确 URL 匹配 · 仅计已公开发布链接）</h3>'];
+        $out[] = '<div class="kpi-grid">';
+        $out[] = $this->kpiCard('已发公开链接', (string) ((int) ($summary['published_url_count'] ?? 0)).' 篇', '已排除草稿/未完成 '.((int) ($summary['excluded_draft_count'] ?? 0)).' 条');
+        $out[] = $this->kpiCard('精确命中 AI 引用', (string) ((int) ($summary['exact_cited_count'] ?? 0)).' 篇', '命中率 '.$this->formatRateText($summary['exact_citation_rate'] ?? null, '—').'（正文直引 '.((int) ($summary['exact_answer_cited_count'] ?? 0)).' 篇）');
+        $out[] = $this->kpiCard('仅同域名出现', (string) ((int) ($summary['domain_only_seen_count'] ?? 0)).' 篇', '本篇链接暂未命中，绝不冒充已引用');
+        $out[] = $this->kpiCard('已扫描监测回答', (string) ((int) ($summary['visibility_runs_scanned'] ?? 0)).' 条', '本项目已完成监测样本');
+        $out[] = '</div>';
+
+        if ($byCat !== []) {
+            $pills = array_map(
+                fn (array $c): string => '<span class="badge">'.$this->esc($c['category_label'] ?? '').'：已发 '.$this->esc((int) ($c['published_count'] ?? 0)).' · 命中 '.$this->esc((int) ($c['exact_cited_count'] ?? 0)).'</span>',
+                $byCat,
+            );
+            $out[] = '<p class="hint">按平台类别分布：'.implode(' ', $pills).'</p>';
+        }
+
+        if ($items === []) {
+            $out[] = '<p class="empty-box">当前项目尚无可追踪的已公开发布链接。</p>';
+
+            return implode("\n", $out);
+        }
+
+        $out[] = '<table><thead><tr><th>文章标题与公开链接</th><th>平台类别</th><th>回链状态</th><th>正文引用 / 检索命中</th><th>命中引擎与首次命中耗时</th></tr></thead><tbody>';
+        foreach (array_slice($items, 0, 20) as $item) {
+            $engines = implode('、', (array) ($item['cited_engines'] ?? []));
+            $speed = isset($item['days_to_first_citation']) && $item['days_to_first_citation'] !== null
+                ? '发稿后 '.$item['days_to_first_citation'].' 天'
+                : '—';
+            $badgeClass = in_array($item['attribution_status'] ?? '', ['exact_answer_cited', 'exact_retrieval_cited'], true)
+                ? 'badge-ok'
+                : (($item['attribution_status'] ?? '') === 'domain_only_seen' ? 'badge-warn' : '');
+            $out[] = '<tr>'
+                .'<td><strong>'.$this->esc($item['article_title'] ?: '未命名文章').'</strong><div class="hint">'.$this->renderSafeLink($item['url'] ?? null).'</div></td>'
+                .'<td>'.$this->esc(($item['platform_category_label'] ?? '').(($item['platform_label'] ?? '') !== '' ? ' · '.$item['platform_label'] : '')).'</td>'
+                .'<td><span class="badge '.$badgeClass.'">'.$this->esc($item['attribution_status_label'] ?? '—').'</span></td>'
+                .'<td>'.$this->esc((int) ($item['answer_citation_run_count'] ?? 0)).' / '.$this->esc((int) ($item['retrieval_run_count'] ?? 0)).'</td>'
+                .'<td>'.$this->esc($engines !== '' ? $engines.' · '.$speed : '—').'</td>'
+                .'</tr>';
+        }
+        $out[] = '</tbody></table>';
+
+        return implode("\n", $out);
+    }
+
+    /**
+     * @param  array<string, mixed>  $factGov
+     */
+    private function renderFactGovernanceSection(array $factGov): string
+    {
+        $audit = is_array($factGov['latest_audit'] ?? null) ? $factGov['latest_audit'] : null;
+
+        $out = ['<h3>品牌事实口径防漂移治理（仅计公开治理汇总，不含私有文档标识）</h3>'];
+        $out[] = '<div class="kpi-grid">';
+        $out[] = $this->kpiCard('生效品牌事实卡', (string) ((int) ($factGov['active_ground_truth_count'] ?? 0)).' 条', '第三方证据 '.((int) ($factGov['third_party_evidence_count'] ?? 0)).' · 品牌自报 '.((int) ($factGov['self_reported_evidence_count'] ?? 0)));
+        $out[] = $this->kpiCard('待审 / 待重验事实卡', (string) ((int) ($factGov['draft_count'] ?? 0) + (int) ($factGov['needs_revalidation_count'] ?? 0)).' 条', '草稿 '.((int) ($factGov['draft_count'] ?? 0)).' · 待重新核验 '.((int) ($factGov['needs_revalidation_count'] ?? 0)).' · 已过期 '.((int) ($factGov['expired_count'] ?? 0)));
+        if ($audit !== null) {
+            $out[] = $this->kpiCard('最近核查疑似冲突', (string) ((int) ($audit['suspected_conflict_count'] ?? 0)).' 项', '核查回答 '.((int) ($audit['checked_runs_count'] ?? 0)).' 条 · 一致 '.((int) ($audit['consistent_count'] ?? 0)).' 项');
+            $out[] = $this->kpiCard('人工复核闭环', '已解决 '.((int) ($audit['resolved_count'] ?? 0)).' 项', '已确认幻觉 '.((int) ($audit['confirmed_hallucination_count'] ?? 0)).' · 待人工确认 '.((int) ($audit['pending_review_count'] ?? 0)));
+        } else {
+            $out[] = $this->kpiCard('最近幻觉核查', '尚未执行', '审批事实卡并完成监测后可零模型费一键核查');
+        }
+        $out[] = '</div>';
 
         return implode("\n", $out);
     }

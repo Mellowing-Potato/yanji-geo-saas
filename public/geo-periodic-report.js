@@ -627,6 +627,31 @@
       const boards = monitoring.citation_leaderboards || {};
       const retHosts = (boards.retrieval_hosts || []).slice(0, 6);
       const citHosts = (boards.answer_citation_hosts || []).slice(0, 6);
+      const distCats = Array.isArray(payload.platform_distribution?.categories)
+        ? payload.platform_distribution.categories
+        : [];
+
+      const distBoxHtml = distCats.length === 0
+        ? ""
+        : `<div class="pr-subbox">
+          <h4>多平台第三方信源分布（共 ${esc(fmtNum(payload.platform_distribution?.total_source_hosts || 0))} 个域名）</h4>
+          <div class="md-tablewrap">
+            <table class="md-table">
+              <thead><tr><th>平台类别</th><th>域名数</th><th>检索命中</th><th>正文引用</th><th>占比</th><th>代表站点</th></tr></thead>
+              <tbody>${distCats.map((cat) => {
+                const topText = (cat.top_hosts || []).map((h) => h.host).filter(Boolean).join("、") || "—";
+                return `<tr>
+                  <td><strong>${esc(cat.category_label || cat.category_key)}</strong></td>
+                  <td>${esc(fmtNum(cat.host_count || 0))}</td>
+                  <td>${esc(fmtNum(cat.retrieval_hit_sum || 0))}</td>
+                  <td>${esc(fmtNum(cat.answer_citation_hit_sum || 0))}</td>
+                  <td>${esc(fmtRate(cat.share_of_host_hits, "—"))}</td>
+                  <td>${esc(topText)}</td>
+                </tr>`;
+              }).join("")}</tbody>
+            </table>
+          </div>
+        </div>`;
 
       const retList = retHosts.length === 0
         ? `<p class="pr-hint">暂无联网检索参考域名记录。</p>`
@@ -636,7 +661,7 @@
         ? `<p class="pr-hint">暂无已对齐显式正文引用域名（孤立 [1] 角标不冒充正文引用）。</p>`
         : `<ul class="pr-list">${citHosts.map((h) => `<li><code>${esc(h.host)}</code> · ${esc(h.owner_name || "第三方")} · 引用 ${esc(fmtNum(h.answer_citation_run_count))} 次（${esc(fmtRate(h.answer_citation_rate, "无样本"))}）</li>`).join("")}</ul>`;
 
-      citWrap.innerHTML = `<div class="pr-subbox"><h4>检索参考高频域名（Retrieval Sources）</h4>${retList}</div>
+      citWrap.innerHTML = `${distBoxHtml}<div class="pr-subbox"><h4>检索参考高频域名（Retrieval Sources）</h4>${retList}</div>
         <div class="pr-subbox"><h4>正文引用高频域名（Answer Citations）</h4>${citList}</div>`;
     }
 
@@ -652,10 +677,39 @@
         ? `<p class="pr-hint">本周期无待公开草稿分发单（本地未公开文章：${esc(fmtNum(work.articles?.draft_or_pending_count || 0))} 篇）。</p>`
         : `<ul class="pr-list">${draftItems.slice(0, 10).map((item) => `<li><strong>${esc(item.article_title || "")}</strong>（${esc(item.channel_or_platform || "")} · <span class="md-code">${esc(item.status || "draft")}</span>）：${esc(item.reason_label || "草稿/未公开，不计入已发布")}</li>`).join("")}</ul>`;
 
+      const backlinks = payload.publication_backlinks || null;
+      const factGov = payload.fact_governance || null;
+      let governanceHtml = "";
+      if (backlinks || factGov) {
+        const blSum = backlinks?.summary || {};
+        const blItems = Array.isArray(backlinks?.items) ? backlinks.items : [];
+        const blCitedList = blItems.filter((it) => it.total_matched_run_count > 0).slice(0, 6);
+        const blBox = backlinks
+          ? `<div class="pr-subbox">
+              <h4>官号与垂媒发稿回链追踪（命中 ${esc(fmtNum(blSum.exact_cited_count || 0))} / ${esc(fmtNum(blSum.published_url_count || 0))} 篇）</h4>
+              <p class="pr-hint">正文直引 ${esc(fmtNum(blSum.exact_answer_cited_count || 0))} 篇 · 仅同域名未命中 ${esc(fmtNum(blSum.domain_only_seen_count || 0))} 篇 · 扫描回答 ${esc(fmtNum(blSum.visibility_runs_scanned || 0))} 条</p>
+              ${blCitedList.length
+                ? `<ul class="pr-list">${blCitedList.map((it) => `<li><strong>${esc(it.article_title || "")}</strong>（${esc(it.platform_label || it.platform_category_label || "")} · ${esc(it.attribution_status_label || "")}）：${renderSafeLink(it.url)}</li>`).join("")}</ul>`
+                : `<p class="pr-hint">当前冻结快照暂无精确命中的发稿回链。</p>`}
+            </div>`
+          : "";
+        const audit = factGov?.latest_audit || null;
+        const fgBox = factGov
+          ? `<div class="pr-subbox">
+              <h4>品牌事实口径防漂移治理</h4>
+              <p class="pr-hint">生效事实卡 ${esc(fmtNum(factGov.active_ground_truth_count || 0))} 条 · 草稿 ${esc(fmtNum(factGov.draft_count || 0))} 条 · 待重新核验 ${esc(fmtNum(factGov.needs_revalidation_count || 0))} 条</p>
+              <p class="pr-hint">${audit
+                ? `最近核查 ${esc(fmtNum(audit.checked_runs_count || 0))} 条回答 · 疑似冲突 ${esc(fmtNum(audit.suspected_conflict_count || 0))} 项 · 已确认幻觉 ${esc(fmtNum(audit.confirmed_hallucination_count || 0))} 项 · 已解决 ${esc(fmtNum(audit.resolved_count || 0))} 项`
+                : "当前项目尚未执行品牌事实卡幻觉核查。"}</p>
+            </div>`
+          : "";
+        governanceHtml = `<div class="pr-split-grid">${blBox}${fgBox}</div>`;
+      }
+
       workWrap.innerHTML = `<div class="pr-split-grid">
         <div class="pr-subbox"><h4>真实已公开链接（${esc(fmtNum(pubs.verified_public_count || 0))}）</h4>${verifiedHtml}</div>
         <div class="pr-subbox"><h4>草稿 / 未公开单列（${esc(fmtNum(pubs.draft_or_unpublished_count || 0))}）</h4>${draftHtml}</div>
-      </div>`;
+      </div>${governanceHtml}`;
     }
 
     if (notesWrap) {
