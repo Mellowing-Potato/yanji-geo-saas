@@ -1,14 +1,14 @@
 # 安装言及
 
-> **v0.3.1 已正式发布**：免 Docker 便携版与双架构 Docker 镜像均已更新至 `v0.3.1`（[发行流 #48345938547](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/48345938547) 全部 12 项任务通过，覆盖双架构测试/审计、四平台便携构建、双架构 Docker 镜像、17 项资产发布及 macOS/Windows 四项标准公开安装入口验收）。公开入口自动化仅覆盖默认目录/端口、标准命令、工作台 Cookie 与受保护 API，不扩大为完整 GUI、OpenAI 真实付费 API 或全平台桌面手工验收。Docker 继续使用管理员账号登录；便携本机单人模式保留已有账号和数据。
+> **v0.4.0 已正式发布**：免 Docker 便携版与双架构 Docker 镜像均已更新至 `v0.4.0`（[发行流 #48805360892](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/48805360892) 11/12 项任务通过，覆盖双架构测试/审计、四平台便携构建与冷装验收、双架构 Docker 镜像、17 项资产发布，以及 Windows 全新/中断与 macOS 中断三项标准公开安装入口验收；`macOS (fresh)` 公开入口因 GitHub `macos-15` 公共池排队超时未启动而取消，单独标明待重跑）。公开入口自动化仅覆盖默认目录/端口、标准命令、工作台 Cookie 与受保护 API，不扩大为完整 GUI、真实付费 API 或全平台桌面手工验收。Docker 继续使用管理员账号登录；便携本机单人模式保留已有账号和数据。
 
 适用于人和编程助手。只操作你准备安装的本机 Docker；不要自行连接服务器。模型 Key 在网页「设置」中填写，不写进 `.env`、命令或安装记录。
 
 Docker 自部署由使用者在自己的设备或服务器上管理，维护者不提供托管或收费服务；登录账号用于保护使用者自己的实例。
 
-`v0.3.1` 已正式发布。免邮箱密码的本机单人流程用于便携版；本页 Docker 安装继续使用本地管理员账号登录。
+`v0.4.0` 已正式发布。免邮箱密码的本机单人流程用于便携版；本页 Docker 安装继续使用本地管理员账号登录。
 
-免 Docker 的本机便携版支持 macOS Apple Silicon、Windows x64 与 Linux x86_64 / ARM64，随包内置 Python 与开源字体，见 [PORTABLE.md](PORTABLE.md) 和 [GitHub Release v0.3.1](https://github.com/Mellowing-Potato/yanji-geo-saas/releases/tag/v0.3.1)；本页 Docker 安装、备份恢复与开发流程继续适用。
+免 Docker 的本机便携版支持 macOS Apple Silicon、Windows x64 与 Linux x86_64 / ARM64，随包内置 Python 与开源字体，见 [PORTABLE.md](PORTABLE.md) 和 [GitHub Release v0.4.0](https://github.com/Mellowing-Potato/yanji-geo-saas/releases/tag/v0.4.0)；本页 Docker 安装、备份恢复与开发流程继续适用。
 
 ## 1. 准备
 
