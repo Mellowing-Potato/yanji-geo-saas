@@ -947,7 +947,7 @@ class AiVisibilityQuestionSetCohortTest extends TestCase
 
     public function test_supports_100_question_set_csv_xlsx_import_preview_template_and_formula_safe_export(): void
     {
-        $this->actingAsUser($this->userA);
+        Sanctum::actingAs($this->adminA, ['*']);
 
         // 1. 下载模板（UTF-8 BOM + 私有头）
         $tpl = $this->forTenant($this->tenantA)
@@ -977,7 +977,7 @@ class AiVisibilityQuestionSetCohortTest extends TestCase
         $this->assertSame('research', $items[0]['intent_tier']);
         $this->assertSame('branded', $items[1]['brand_type']);
         $this->assertSame('purchase', $items[1]['intent_tier']);
-        $this->assertSame(0, AiVisibilityQuestionSet::query()->count(), '导入预览不得直接写入问集表');
+        $this->assertDatabaseCount('ai_visibility_question_sets', 0);
 
         // 3. 100 题问集允许人工确认后保存，并支持 CSV 导出（含公式前缀转义）
         $hundred = [];
@@ -1012,8 +1012,15 @@ class AiVisibilityQuestionSetCohortTest extends TestCase
             ->get('/api/v1/visibility/question-sets/'.$setId.'/export?project_id='.$this->projectA2->id)
             ->assertNotFound();
 
-        $this->actingAsUser($this->userB);
-        $this->forTenant($this->tenantB)
+        $tenantB = Tenant::query()->create([
+            'name' => '导出隔离工作区 B',
+            'subdomain' => 'cohort-export-tenant-b',
+            'plan' => 'basic',
+            'status' => 'active',
+        ]);
+        $adminB = User::factory()->create(['tenant_id' => $tenantB->id, 'role' => 'admin']);
+        Sanctum::actingAs($adminB, ['*']);
+        $this->forTenant($tenantB)
             ->get('/api/v1/visibility/question-sets/'.$setId.'/export')
             ->assertNotFound();
     }
