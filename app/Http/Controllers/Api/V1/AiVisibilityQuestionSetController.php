@@ -10,7 +10,7 @@ use App\Models\Project;
 use App\Services\Geo\AiVisibility\AiVisibilityConfigurationResolver;
 use App\Services\Geo\AiVisibility\AiVisibilityQuestionSetService;
 use App\Services\Geo\AiVisibility\AiVisibilityQuestionSetTableCodec;
-use App\Support\ExportFilename;
+use App\Services\Reports\ExportFilename;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
