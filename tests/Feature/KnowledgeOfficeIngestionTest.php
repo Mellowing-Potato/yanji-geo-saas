@@ -41,6 +41,7 @@ class KnowledgeOfficeIngestionTest extends TestCase
             }
         }
         $this->tempFiles = [];
+        \App\Support\TenantContext::forget();
         parent::tearDown();
     }
 

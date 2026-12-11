@@ -288,6 +288,31 @@ class BrandFactCardDraftGenerationTest extends TestCase
             {
                 return $this->generate($prompt, $system, $options);
             }
+
+            public function availableProviders(Tenant $tenant): array
+            {
+                return [];
+            }
+
+            public function pickBestModel(Tenant $tenant, ?string $preferred = null): array
+            {
+                return [];
+            }
+
+            public function getTenantApiKey(Tenant $tenant, string $provider): ?string
+            {
+                return null;
+            }
+
+            public function embed(string $text, string $model = 'embedding', array $options = []): array
+            {
+                return ['embedding' => [], 'tokens' => 0];
+            }
+
+            public function embedBatch(array $texts, string $model = 'embedding', array $options = []): array
+            {
+                return ['embeddings' => [], 'tokens' => 0, 'error' => null];
+            }
         };
 
         $this->app->instance(AiProvider::class, $fake);
