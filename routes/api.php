@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\V1\AiVisibilityConnectionController;
 use App\Http\Controllers\Api\V1\AiVisibilityController;
 use App\Http\Controllers\Api\V1\AiVisibilityEntityConfigController;
 use App\Http\Controllers\Api\V1\AiVisibilityQuestionSetController;
+use App\Http\Controllers\Api\V1\AiVisibilitySourceRuleController;
 use App\Http\Controllers\Api\V1\VisibilityRunClaimController;
 use App\Http\Controllers\Api\V1\AnalyticsController;
 use App\Http\Controllers\Api\V1\ApiTokenController;
@@ -530,6 +531,14 @@ Route::prefix('v1')
         Route::get('visibility/entity-config', [AiVisibilityEntityConfigController::class, 'show'])
             ->middleware('can:project:view', 'scope:projects:read');
         Route::match(['put', 'patch'], 'visibility/entity-config', [AiVisibilityEntityConfigController::class, 'update'])
+            ->middleware('can:project:create', 'scope:projects:write');
+        Route::get('visibility/source-rules', [AiVisibilitySourceRuleController::class, 'index'])
+            ->middleware('can:project:view', 'scope:projects:read');
+        Route::post('visibility/source-rules', [AiVisibilitySourceRuleController::class, 'upsert'])
+            ->middleware('can:project:create', 'scope:projects:write');
+        Route::match(['put', 'patch'], 'visibility/source-rules', [AiVisibilitySourceRuleController::class, 'replace'])
+            ->middleware('can:project:create', 'scope:projects:write');
+        Route::delete('visibility/source-rules', [AiVisibilitySourceRuleController::class, 'destroy'])
             ->middleware('can:project:create', 'scope:projects:write');
         Route::get('visibility/sov-summary', [AiVisibilityController::class, 'sovSummary'])
             ->middleware('can:project:view', 'scope:projects:read');

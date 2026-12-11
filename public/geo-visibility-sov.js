@@ -80,6 +80,33 @@
     });
   }
 
+  function apiPost(path, payload) {
+    var b = bridge();
+    if (!b || typeof b.apiReq !== 'function') return Promise.reject(new Error('可见性桥接尚未就绪'));
+    return b.apiReq(path, {
+      method: 'POST',
+      body: JSON.stringify(payload || {})
+    });
+  }
+
+  function apiDelete(path, payload) {
+    var b = bridge();
+    if (!b || typeof b.apiReq !== 'function') return Promise.reject(new Error('可见性桥接尚未就绪'));
+    return b.apiReq(path, {
+      method: 'DELETE',
+      body: JSON.stringify(payload || {})
+    });
+  }
+
+  var DEFAULT_SOURCE_CATEGORIES = [
+    { category_key: 'vertical_industry_media', category_label: '垂媒与行业评测' },
+    { category_key: 'official_account_social', category_label: '官号与内容社区' },
+    { category_key: 'encyclopedia_reference', category_label: '百科、词条与权威机构' },
+    { category_key: 'news_portal', category_label: '综合新闻门户' },
+    { category_key: 'ecommerce_marketplace', category_label: '电商与交易平台' },
+    { category_key: 'other_third_party', category_label: '其他第三方站点' }
+  ];
+
   var state = {
     projectId: null,
     entityConfig: null,
@@ -94,6 +121,9 @@
     activeStratum: 'unbranded',
     sourceLeaderboardView: 'hosts',
     sourceCategoryFilter: 'all',
+    sourceRuleSaveInFlight: false,
+    sourceRuleMsg: '',
+    sourceRuleMsgKind: '',
     activeEvidence: null
   };
 
@@ -756,6 +786,88 @@
         '</button>';
       }).join('');
 
+      var sourceRulesPayload = state.sovData && state.sovData.source_rules ? state.sovData.source_rules : null;
+      var categoryOptions = (sourceRulesPayload && Array.isArray(sourceRulesPayload.categories) && sourceRulesPayload.categories.length)
+        ? sourceRulesPayload.categories
+        : DEFAULT_SOURCE_CATEGORIES;
+      var savedRules = (sourceRulesPayload && Array.isArray(sourceRulesPayload.rules))
+        ? sourceRulesPayload.rules
+        : [];
+      var unclassifiedHosts = (dist && Array.isArray(dist.unclassified_top_hosts))
+        ? dist.unclassified_top_hosts
+        : [];
+
+      var buildCategorySelectOptions = function (selectedKey) {
+        return categoryOptions.map(function (c) {
+          var sel = c.category_key === selectedKey ? ' selected' : '';
+          return '<option value="' + esc(c.category_key) + '"' + sel + '>' + esc(c.category_label) + '</option>';
+        }).join('');
+      };
+
+      var unclassifiedHtml = '';
+      if (unclassifiedHosts.length) {
+        var uRows = unclassifiedHosts.map(function (item) {
+          return '<div class="gv-item-row" data-unclassified-row="' + esc(item.host) + '">' +
+            '<div class="gv-cohort-head">' +
+              '<div><strong>' + esc(item.host) + '</strong> <span class="muted">检索 ' + fmtInt(item.retrieval_run_count || 0) + ' · 正文引用 ' + fmtInt(item.answer_citation_run_count || 0) + '</span></div>' +
+              '<button type="button" class="btn ghost" data-save-quick-rule="' + esc(item.host) + '"' + (state.sourceRuleSaveInFlight ? ' disabled' : '') + '>收编归类</button>' +
+            '</div>' +
+            '<div class="gv-form-grid">' +
+              '<label class="fld"><span class="fld-label">归入第三方信源类别</span>' +
+                '<select data-quick-rule-cat="' + esc(item.host) + '"' + (state.sourceRuleSaveInFlight ? ' disabled' : '') + '>' + buildCategorySelectOptions('vertical_industry_media') + '</select>' +
+              '</label>' +
+              '<label class="fld"><span class="fld-label">平台简称（可选）</span>' +
+                '<input type="text" maxlength="40" data-quick-rule-label="' + esc(item.host) + '" placeholder="例如：某行业垂媒"' + (state.sourceRuleSaveInFlight ? ' disabled' : '') + '>' +
+              '</label>' +
+            '</div>' +
+          '</div>';
+        }).join('');
+        unclassifiedHtml = '<div id="sovUnclassifiedDomainsBox" class="gv-sov-stack">' +
+          '<div class="gv-subhead-bar">' +
+            '<strong>未归类高频第三方域名（一键收编至本项目信源规则）</strong>' +
+            '<span class="muted">收编后将同步生效于本页分布图与客户周期战报</span>' +
+          '</div>' +
+          uRows +
+        '</div>';
+      }
+
+      var rulesListHtml = savedRules.length
+        ? '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>域名</th><th>归类类别</th><th>平台简称</th><th>操作</th></tr></thead><tbody>' +
+            savedRules.map(function (r) {
+              return '<tr>' +
+                '<td><span class="gv-mono">' + esc(r.domain) + '</span></td>' +
+                '<td><span class="pill">' + esc(r.category_label || r.category_key) + '</span></td>' +
+                '<td>' + esc(r.platform_label || r.domain) + '</td>' +
+                '<td><button type="button" class="btn ghost" data-delete-source-rule="' + esc(r.domain) + '"' + (state.sourceRuleSaveInFlight ? ' disabled' : '') + '>移除</button></td>' +
+              '</tr>';
+            }).join('') +
+          '</tbody></table></div>'
+        : '<div class="fld-help">当前项目尚未添加自定义域名规则；可直接收编上方未归类高频域名，或在下方手动登记行业垂媒/社区域名。</div>';
+
+      var ruleMsgHtml = state.sourceRuleMsg
+        ? '<div id="sovSourceRuleMsg" class="form-msg ' + esc(state.sourceRuleMsgKind || '') + '">' + esc(state.sourceRuleMsg) + '</div>'
+        : '<div id="sovSourceRuleMsg" class="form-msg"></div>';
+
+      var customRulesHtml = '<details class="gv-audit-details" id="sovCustomSourceRulesBox"' + (savedRules.length || state.sourceRuleMsg ? ' open' : '') + '>' +
+        '<summary><span>本项目自定义信源归类规则（已配置 ' + fmtInt(savedRules.length) + ' 条 · 覆盖内置默认规则）</span></summary>' +
+        '<div class="gv-sov-stack">' +
+          rulesListHtml +
+          '<div class="gv-form-grid">' +
+            '<label class="fld"><span class="fld-label">域名（不含路径）</span>' +
+              '<input type="text" id="customRuleDomain" maxlength="190" placeholder="例如：industry-media.example.com"' + (state.sourceRuleSaveInFlight ? ' disabled' : '') + '>' +
+            '</label>' +
+            '<label class="fld"><span class="fld-label">归入第三方信源类别</span>' +
+              '<select id="customRuleCategory"' + (state.sourceRuleSaveInFlight ? ' disabled' : '') + '>' + buildCategorySelectOptions('vertical_industry_media') + '</select>' +
+            '</label>' +
+            '<label class="fld"><span class="fld-label">平台简称（可选）</span>' +
+              '<input type="text" id="customRuleLabel" maxlength="40" placeholder="例如：某垂直行业网"' + (state.sourceRuleSaveInFlight ? ' disabled' : '') + '>' +
+            '</label>' +
+          '</div>' +
+          '<div><button type="button" class="btn ghost" id="addCustomSourceRuleBtn"' + (state.sourceRuleSaveInFlight ? ' disabled' : '') + '>保存自定义域名规则</button></div>' +
+          ruleMsgHtml +
+        '</div>' +
+      '</details>';
+
       distHtml = '<div class="gv-subcard" id="sovPlatformDistributionBox">' +
         '<div class="gv-subhead-bar">' +
           '<h3>' + esc(stratumLabel) + ' · 多平台第三方信源分布图（点击平台类别可筛选下方明细）</h3>' +
@@ -764,8 +876,10 @@
             (tpShareText ? '<span class="pill">第三方域名占比 ' + esc(tpShareText) + '（' + fmtInt(dist.total_third_party_hosts || 0) + '/' + fmtInt(dist.total_source_hosts || 0) + '）</span>' : '') +
           '</div>' +
         '</div>' +
-        '<p class="fld-help">按已保存联网样本的真实域名确定性归类（覆盖中文、新马与全球主流平台；未命中规则的独立站点归为「其他第三方站点」，不编造权威分）。同回答内多条同类别域名仅计 1 次回答覆盖。</p>' +
+        '<p class="fld-help">按已保存联网样本的真实域名确定性归类（覆盖中国全行业主流平台与项目级自定义规则，架构开放支持多地区扩展；未命中规则的独立站点归为「其他第三方站点」，不编造权威分）。同回答内多条同类别域名仅计 1 次回答覆盖。</p>' +
         '<div class="gv-dist-list">' + distRowsHtml + '</div>' +
+        unclassifiedHtml +
+        customRulesHtml +
       '</div>';
     }
 
@@ -1017,6 +1131,90 @@
     });
   }
 
+  function submitSourceRuleUpsert(domain, categoryKey, platformLabel) {
+    var pid = currentProjectId();
+    if (!pid || state.sourceRuleSaveInFlight) return;
+    var cleanDomain = String(domain || '').trim();
+    var cleanCat = String(categoryKey || '').trim() || 'vertical_industry_media';
+    var cleanLabel = String(platformLabel || '').trim();
+    if (!cleanDomain) {
+      state.sourceRuleMsg = '请填写待归类的域名（例如 industry.example.com）。';
+      state.sourceRuleMsgKind = 'err';
+      renderSovPanel();
+      return;
+    }
+
+    var ownerSnap = currentOwner();
+    state.sourceRuleSaveInFlight = true;
+    state.sourceRuleMsg = '正在保存自定义信源归类规则…';
+    state.sourceRuleMsgKind = '';
+    renderSovPanel();
+
+    apiPost('/api/v1/visibility/source-rules', {
+      project_id: pid,
+      domain: cleanDomain,
+      category_key: cleanCat,
+      platform_label: cleanLabel
+    }).then(function (resp) {
+      if (Number(currentProjectId()) !== Number(pid) || !sameOwner(ownerSnap, currentOwner())) return;
+      state.sourceRuleSaveInFlight = false;
+      state.sourceRuleMsg = (resp && resp.message) || ('已将 ' + cleanDomain + ' 收编至本项目信源规则。');
+      state.sourceRuleMsgKind = 'ok';
+      if (state.sovData && resp && resp.data) {
+        state.sovData.source_rules = resp.data;
+      }
+      loadSovSummary(pid);
+    }).catch(function (err) {
+      if (err && err.identityChanged) return;
+      if (Number(currentProjectId()) !== Number(pid) || !sameOwner(ownerSnap, currentOwner())) return;
+      state.sourceRuleSaveInFlight = false;
+      var detailMsg = err && err.message || '保存失败';
+      if (err && err.body && err.body.errors) {
+        var firstKey = Object.keys(err.body.errors)[0];
+        if (firstKey && err.body.errors[firstKey] && err.body.errors[firstKey][0]) {
+          detailMsg = err.body.errors[firstKey][0];
+        }
+      }
+      state.sourceRuleMsg = '保存自定义信源规则失败：' + detailMsg;
+      state.sourceRuleMsgKind = 'err';
+      renderSovPanel();
+    });
+  }
+
+  function submitSourceRuleDelete(domain) {
+    var pid = currentProjectId();
+    if (!pid || state.sourceRuleSaveInFlight) return;
+    var cleanDomain = String(domain || '').trim();
+    if (!cleanDomain) return;
+
+    var ownerSnap = currentOwner();
+    state.sourceRuleSaveInFlight = true;
+    state.sourceRuleMsg = '正在移除自定义信源规则…';
+    state.sourceRuleMsgKind = '';
+    renderSovPanel();
+
+    apiDelete('/api/v1/visibility/source-rules', {
+      project_id: pid,
+      domain: cleanDomain
+    }).then(function (resp) {
+      if (Number(currentProjectId()) !== Number(pid) || !sameOwner(ownerSnap, currentOwner())) return;
+      state.sourceRuleSaveInFlight = false;
+      state.sourceRuleMsg = (resp && resp.message) || ('已移除 ' + cleanDomain + ' 的自定义规则。');
+      state.sourceRuleMsgKind = 'ok';
+      if (state.sovData && resp && resp.data) {
+        state.sovData.source_rules = resp.data;
+      }
+      loadSovSummary(pid);
+    }).catch(function (err) {
+      if (err && err.identityChanged) return;
+      if (Number(currentProjectId()) !== Number(pid) || !sameOwner(ownerSnap, currentOwner())) return;
+      state.sourceRuleSaveInFlight = false;
+      state.sourceRuleMsg = '移除自定义信源规则失败：' + (err && err.message || '请求失败');
+      state.sourceRuleMsgKind = 'err';
+      renderSovPanel();
+    });
+  }
+
   function bindSovEvents() {
     var scopeSelect = $('#sovScopeSelect');
     if (scopeSelect) scopeSelect.addEventListener('change', function () {
@@ -1070,6 +1268,41 @@
         state.sourceCategoryFilter = (state.sourceCategoryFilter === nextCat && nextCat !== 'all') ? 'all' : nextCat;
         state.activeEvidence = null;
         renderSovPanel();
+        return;
+      }
+
+      var saveQuickBtn = target.closest('[data-save-quick-rule]');
+      if (saveQuickBtn) {
+        var quickHost = saveQuickBtn.getAttribute('data-save-quick-rule') || '';
+        var rowEl = typeof saveQuickBtn.closest === 'function' ? saveQuickBtn.closest('[data-unclassified-row]') : null;
+        var catSel = (rowEl && typeof rowEl.querySelector === 'function' ? rowEl.querySelector('[data-quick-rule-cat]') : null)
+          || $('[data-quick-rule-cat="' + quickHost.replace(/"/g, '\\"') + '"]', host);
+        var labelInp = (rowEl && typeof rowEl.querySelector === 'function' ? rowEl.querySelector('[data-quick-rule-label]') : null)
+          || $('[data-quick-rule-label="' + quickHost.replace(/"/g, '\\"') + '"]', host);
+        submitSourceRuleUpsert(
+          quickHost,
+          catSel ? catSel.value : 'vertical_industry_media',
+          labelInp ? labelInp.value : ''
+        );
+        return;
+      }
+
+      var addManualRuleBtn = target.closest('#addCustomSourceRuleBtn');
+      if (addManualRuleBtn) {
+        var domInp = $('#customRuleDomain', host) || $('#customRuleDomain');
+        var catInp = $('#customRuleCategory', host) || $('#customRuleCategory');
+        var lblInp = $('#customRuleLabel', host) || $('#customRuleLabel');
+        submitSourceRuleUpsert(
+          domInp ? domInp.value : '',
+          catInp ? catInp.value : 'vertical_industry_media',
+          lblInp ? lblInp.value : ''
+        );
+        return;
+      }
+
+      var delRuleBtn = target.closest('[data-delete-source-rule]');
+      if (delRuleBtn) {
+        submitSourceRuleDelete(delRuleBtn.getAttribute('data-delete-source-rule') || '');
         return;
       }
 
@@ -1163,6 +1396,9 @@
     state.draftCompetitors = [];
     state.sovData = null;
     state.sourceCategoryFilter = 'all';
+    state.sourceRuleSaveInFlight = false;
+    state.sourceRuleMsg = '';
+    state.sourceRuleMsgKind = '';
     state.cohortCatalog = [];
     state.selectedScopeValue = '';
     state.activeStratum = 'unbranded';

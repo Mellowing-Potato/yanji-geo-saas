@@ -912,7 +912,14 @@ await flush();
 check('内存移除迟到响应守卫时旧项目 SOV 数据确实污染当前视图（证明防串项目断言非空转）',
   controlNodes.get('#sovCitationHost').innerHTML.includes('移除守卫后泄漏的旧项目SOV卡片'));
 
-// 测试多平台第三方信源分布图渲染（零内联 style）及点击平台类别筛选明细表
+// 测试多平台第三方信源分布图渲染（零内联 style）、未归类一键收编、自定义规则管理及点击平台类别筛选明细表
+const distApiReqs = [];
+let distCustomRules = [
+  { domain: 'saved-media.example.cn', category_key: 'vertical_industry_media', category_label: '垂媒与行业评测', platform_label: '已存垂媒' },
+];
+let distUnclassified = [
+  { host: 'niche-cn.example.cn', platform_label: '独立第三方站点', retrieval_run_count: 2, answer_citation_run_count: 1, unique_url_count: 2 },
+];
 const distNodes = new Map(elementIds.map((id) => ['#' + id, makeElement(id)]));
 distNodes.get('#projectId').value = '11';
 const distBrowser = {
@@ -929,6 +936,15 @@ const distBrowser = {
           return Promise.resolve({
             data: {
               project_id: 11,
+              source_rules: {
+                project_id: 11,
+                rules: distCustomRules,
+                categories: [
+                  { category_key: 'vertical_industry_media', category_label: '垂媒与行业评测' },
+                  { category_key: 'official_account_social', category_label: '官号与内容社区' },
+                ],
+                max_rules: 100,
+              },
               cohorts: [{
                 cohort_key: 'dist:11',
                 question_set_name: '多平台分布测试集',
@@ -947,6 +963,8 @@ const distBrowser = {
                         total_source_hosts: 2,
                         total_third_party_hosts: 2,
                         third_party_host_share: 1.0,
+                        custom_rules_count: distCustomRules.length,
+                        unclassified_top_hosts: distUnclassified,
                         categories: [
                           {
                             category_key: 'official_account_social',
@@ -990,7 +1008,25 @@ const distBrowser = {
         }
         return Promise.resolve({ data: {} });
       },
-      apiReq: () => Promise.resolve({}),
+      apiReq: (path, opts) => {
+        const body = opts && opts.body ? JSON.parse(opts.body) : {};
+        distApiReqs.push({ method: (opts && opts.method) || 'GET', path, body });
+        if (path === '/api/v1/visibility/source-rules' && opts && opts.method === 'POST') {
+          distCustomRules = distCustomRules.concat([{
+            domain: body.domain,
+            category_key: body.category_key,
+            category_label: '垂媒与行业评测',
+            platform_label: body.platform_label || body.domain,
+          }]);
+          distUnclassified = distUnclassified.filter((u) => u.host !== body.domain);
+          return Promise.resolve({ message: '已保存项目自定义信源归类规则。', data: { rules: distCustomRules } });
+        }
+        if (path === '/api/v1/visibility/source-rules' && opts && opts.method === 'DELETE') {
+          distCustomRules = distCustomRules.filter((r) => r.domain !== body.domain);
+          return Promise.resolve({ message: '已移除该自定义信源规则。', data: { rules: distCustomRules } });
+        }
+        return Promise.resolve({});
+      },
       currentProjectId: () => 11,
       visibilityOwner: () => ({ userId: 101, tenantId: 11 }),
       esc: (s) => String(s ?? ''),
@@ -1002,12 +1038,71 @@ runInNewContext(sovSource, distBrowser);
 distBrowser.window.GEO_VISIBILITY_SOV.onProjectChange(11);
 await flush();
 const distHtml = distNodes.get('#sovCitationHost').innerHTML;
-check('多平台信源分布图渲染 #sovPlatformDistributionBox 且包含语义 progress 条与零内联 style',
+check('多平台信源分布图渲染 #sovPlatformDistributionBox、未归类收编区与项目规则区且零内联 style',
   distHtml.includes('id="sovPlatformDistributionBox"')
+  && distHtml.includes('id="sovUnclassifiedDomainsBox"')
+  && distHtml.includes('niche-cn.example.cn')
+  && distHtml.includes('id="sovCustomSourceRulesBox"')
+  && distHtml.includes('saved-media.example.cn')
   && distHtml.includes('class="gv-dist-meter"')
   && !/\sstyle=/i.test(distHtml)
   && distHtml.includes('官号与内容社区')
   && distHtml.includes('PropertyGuru SG'));
+
+// 点击未归类域名一键收编发送 POST /api/v1/visibility/source-rules 并刷新移除未归类项
+distNodes.get('#sovCitationHost').trigger('click', {
+  target: {
+    closest(sel) {
+      if (sel === '[data-save-quick-rule]') {
+        return {
+          getAttribute: (k) => (k === 'data-save-quick-rule' ? 'niche-cn.example.cn' : null),
+          closest(rowSel) {
+            if (rowSel === '[data-unclassified-row]') {
+              return {
+                querySelector(q) {
+                  if (q === '[data-quick-rule-cat]') return { value: 'vertical_industry_media' };
+                  if (q === '[data-quick-rule-label]') return { value: '华东工业网' };
+                  return null;
+                },
+              };
+            }
+            return null;
+          },
+        };
+      }
+      return null;
+    },
+  },
+});
+await flush();
+const postRuleReq = distApiReqs.find((r) => r.method === 'POST' && r.path === '/api/v1/visibility/source-rules');
+check('点击未归类域名一键收编发送 POST /api/v1/visibility/source-rules 并刷新分布图',
+  Boolean(postRuleReq)
+  && postRuleReq.body.project_id === 11
+  && postRuleReq.body.domain === 'niche-cn.example.cn'
+  && postRuleReq.body.category_key === 'vertical_industry_media'
+  && postRuleReq.body.platform_label === '华东工业网'
+  && distNodes.get('#sovCitationHost').innerHTML.includes('华东工业网')
+  && !distNodes.get('#sovCitationHost').innerHTML.includes('id="sovUnclassifiedDomainsBox"'));
+
+// 点击移除规则发送 DELETE /api/v1/visibility/source-rules 并更新已配置列表
+distNodes.get('#sovCitationHost').trigger('click', {
+  target: {
+    closest(sel) {
+      if (sel === '[data-delete-source-rule]') {
+        return { getAttribute: (k) => (k === 'data-delete-source-rule' ? 'saved-media.example.cn' : null) };
+      }
+      return null;
+    },
+  },
+});
+await flush();
+const delRuleReq = distApiReqs.find((r) => r.method === 'DELETE' && r.path === '/api/v1/visibility/source-rules');
+check('点击移除规则发送 DELETE /api/v1/visibility/source-rules 并更新已配置列表',
+  Boolean(delRuleReq)
+  && delRuleReq.body.project_id === 11
+  && delRuleReq.body.domain === 'saved-media.example.cn'
+  && !distNodes.get('#sovCitationHost').innerHTML.includes('saved-media.example.cn'));
 
 // 点击「垂媒与行业评测」类别后，下方表格仅保留 propertyguru.com.sg，且原证据索引保持为 1
 distNodes.get('#sovCitationHost').trigger('click', {
