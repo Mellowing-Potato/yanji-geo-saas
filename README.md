@@ -19,6 +19,7 @@
 - **多客户项目管理与严格工作区隔离**：每个账号拥有独立工作区，可在工作区内管理多个品牌或客户项目；平台管理员无法查看其他用户工作区数据，私有报告默认具备静态 404 防护。
 - **内置 11 项 GEO 技能与多格式报告渲染**：接入锁定版本的 [yao-geo-skills](https://github.com/yaojingang/yao-geo-skills)，覆盖意图挖掘、全景诊断、路线图、内容生成与标题优化，开箱支持 Markdown / HTML / DOCX 渲染（含字体子集化及部分技能的 ReportLab PDF 导出）。
 - **多引擎 AI 搜索可见性监测与客户周期交付（`v0.2.0`）**：在火山方舟（豆包）联网搜索监测基础上，新增固定问集与同口径可比采样、竞品声量（SOV）与双列信源挖掘、阿里云百炼与 OpenAI 官方 Responses `web_search` 适配器（同问题并排对比，无跨引擎综合总分）、轻量客户官网只读 GEO 技术体检与不可变客户周期战报 HTML/CSV/JSON 导出（新能力已通过离线合同夹具、双库自动化 CI 与四平台打包验收；真实付费 API 与桌面浏览器手工走查待验收）。
+- **高频 GEO 运营工作台闭环（`v0.4.0` 准备中，已合入 `main` PR #64–#73，尚未正式发布）**：新增 `PPTX`/`XLSX`/`CSV` 资料入库与 100 题问集表格导入导出、品牌事实卡 AI 草稿抽取、多平台第三方信源分布图与项目自定义域名归类规则（`GEO-02B`）、发稿回链四态漏斗/批量公开链接录入与同问集「发稿前 vs 发稿后」对照（`GEO-08B`）、官网体检权重开关与官网×生效品牌事实卡零模型费一致性核查（`GEO-04 × GEO-05`）、技能运营分层与三大高频微动作零静默扣费预填（`GEO-10`），以及预算受控的周/双周定时巡检、未知结果熔断与仅异动站内/安全 Webhook 告警（`GEO-09`）。上述能力当前仅通过离线/双库自动化 CI，尚未发布 `v0.4.0` 安装包，真实桌面与付费 API 现场验收待执行。
 
 ### 六阶段 GEO 项目工作流与随包渲染技能
 
@@ -217,6 +218,8 @@ bash scripts/install.sh
 ---
 
 ## 已验证与待验证
+
+- **目标版本 v0.4.0 准备中（主干 `main` PR #64–#73，尚未打标发布）：** 覆盖 `PPTX`/`XLSX`/`CSV` 入库、100 题问集导入导出、品牌事实卡 AI 草稿抽取、第三方信源图与项目自定义规则（`GEO-02B`）、发稿回链四态漏斗/批量登记与发稿前后同问集对照（`GEO-08B`）、官网体检权重开关与官网×事实卡一致性核查（`GEO-04 × GEO-05`）、技能分层与三大高频微动作预填（`GEO-10`）及预算受控定时巡检与异动告警（`GEO-09`）。每个 PR 合并前均已通过双架构 `Tests`（SQLite 2,033 项 + PostgreSQL 553 项 + 完整 `npm run test:js`）、双架构 Linux 11 技能便携验证、Windows x64 原生便携构建验收与 `PR Body Check`。**尚未发布 / 待验收：** 正式 `v0.4.0` 标签与发行包尚未发布（下方下载入口仍指向已发布的 `v0.3.1`）；真实桌面浏览器多行业客户走查、真实付费外部多引擎/大模型调用、真实飞书/钉钉/企业微信 Webhook 投递与公网客户外链实抓均未跑。
 
 - **当前 v0.3.1 正式发布（2026-12-10）：** 构建源为 `b9ad225fb121a440156802146433a3c98744e662`，统一 `SHA256SUMS` 摘要为 `ae0c2462c060cabf72c285cb1546430d9b36848bcfdd2da7fb3eeac6f87281c5`。[发行流 #48345938547](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/48345938547) 的 12 项任务全部通过，覆盖双架构完整测试/审计（SQLite + PostgreSQL + `npm run test:js`）、四平台原生组包验收、双架构 Docker 镜像、17 项正式资产上传，以及 macOS/Windows 各两项公开标准安装入口验收（[Mac 全新](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/48345938547/job/148476408854)、[Mac 中断接续](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/48345938547/job/148476408728)、[Windows 全新](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/48345938547/job/148476408720)、[Windows 中断接续](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/48345938547/job/148476408767)），并已独立下载核对线上发布的 `SHA256SUMS`（14 项条目）、纯 7-bit ASCII `get-yanji.ps1`（5,752 字节）、`get-yanji.sh`（1,316 字节）、`install-local.sh`、`install-local.ps1` 摘要及 `v0.3.0` 历史资产保留状态；macOS Apple Silicon 本机隔离预览已配合本机 Magpie、火山方舟豆包与阿里云百炼 `qwen3.7-plus` 实测 `qwen-image-3.0-pro` 生图与阅读抽屉缩略图、仅填百炼 Key 自动适配、豆包 + 百炼 3 题（6/6）真实联网并排对比与摘要 Markdown 清洗、两轮豆包同口径复测闭环与含上期基线的离线战报。**尚未跑 / 待验收：** Windows/Linux 实机桌面手工点击、特定智能体产品现场交付、OpenAI 真实付费联网调用与全模块 `yanji-geo-` 导出按钮逐一手工复验。
 

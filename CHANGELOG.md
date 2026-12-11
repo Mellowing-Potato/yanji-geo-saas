@@ -1,5 +1,21 @@
 # 版本变化
 
+## v0.4.0（2026-12-11，准备中 / 待发布）— 高频 GEO 运营工作台闭环：信源自定义规则、发稿回链漏斗与前后对照、官网×事实卡校验、技能分层微动作与受控定时巡检
+
+> **版本状态：目标版本准备中（尚未打标发布）。** 当前正式免 Docker 便携安装包、双架构 Docker 镜像与在线一键入口仍指向已发布的 [v0.3.1](https://github.com/Mellowing-Potato/yanji-geo-saas/releases/tag/v0.3.1)（`portable/release-pin.json` 与 `SHA256SUMS` 保持 `v0.3.1` 不变）；版本标签与正式发行由维护者本人推送。
+
+- **交付质量、依赖安全与高频资料入库升级（PR #64 `4aba679`、PR #65 `4ace346`、PR #66 `9fc3c1e`）**：完成 `v0.3.1` 后 P0/P1 交付质量修复与 UI/UX 细化，同步升级 Composer 锁文件修复 Carbon 安全通告；知识库新增 `PPTX` / `XLSX` / `CSV` 客户资料直接解析入库；固定问集上限扩展至 100 题并支持 CSV/XLSX 导入导出（含公式注入防护）；新增基于项目知识库材料抽取待审品牌事实卡草稿（仅草稿，须人工审批与补全证据后才生效）。
+- **多平台第三方信源分布图、中国全行业信源规则与项目自定义规则底座（GEO-02B · PR #67 `d3e739b`、PR #69 `9363d3c`）**：建立 8 类第三方信源分布图与「自营 / 第三方 / 竞品」分层，深化中国全行业默认信源词库；新增项目级自定义域名归类覆盖（`ProjectSourceRuleService` 与 `/api/v1/visibility/source-rules`）及「未归类高频域名 Top 8」一键收编，底层规则结构保持多国家、多行业开放可扩展，并同步冻结至客户周期战报。
+- **官号/垂媒发稿回链追踪、四态漏斗、批量公开链接录入与发稿前后同问集对照（GEO-08B · PR #67 `d3e739b`、PR #70 `e75befa`、PR #71 `2a9a548`）**：支持发稿公开链接与 AI 检索参考 / 正文引用归因、批量快捷粘贴公开 URL 登记与平台自动识别、四态收录漏斗（`正文已引用` / `检索已参考` / `已发布待收录` / `抓取受限待复核`，严格排除草稿）；新增基于公开链接登记时间的同一固定问集版本「发稿前最近一期 vs 发稿后最新一期」引用对照（缺少任一侧基线时诚实标 `comparable=false`，附非因果相关性声明）。
+- **客户周期复盘战报 C 位升级、多引擎共识/分歧与独立走势（GEO-06 / GEO-01 · PR #68 `2529d1b`）**：不可变客户周期战报冻结导出第三方信源地图、发稿回链归因与品牌事实防漂移摘要；多引擎并排对比新增单引擎提及率、共识/分歧（`partial_engine_divergence`）筛选及同问集独立走势（`composite_score` 恒为 `null`，严禁跨引擎加权总分）。
+- **官网 GEO 体检项目级权重开关与官网×品牌事实卡一致性核查（GEO-04 × GEO-05 · PR #70 `e75befa`、PR #71 `2a9a548`）**：项目主页新增官网体检适用度权重开关（`core` 核心必做 / `reference` 按需参考）；官网只读体检在抓取页面正文与 `JSON-LD` 时，以零额外模型费用自动对照本项目生效品牌事实卡（`ProjectBrandFactCard::isActiveGroundTruth()`），检出禁用误述、数值漂移或过期事实并同步写入 Markdown 导出 3.4 节。
+- **技能运营分层与三大高频运营微动作零静默扣费预填（GEO-10 · PR #72 `2f672aa`）**：在技能注册表与工作台将技能清晰分为「高频运营动作（周/日级）」与「战略诊断大报告（月/季级）」（支持 `GET /api/v1/skills?tier=`）；新增只读预填接口 `GET /api/v1/projects/{projectId}/micro-actions/candidates`，一键生成「分歧题补位草稿」「零费用事实冲突勘误包（FAQ + 官网勘误段 + `FAQPage` JSON-LD）」与「平台信源适配改写」表单预填，严格保持 `auto_execute=false`、零静默扣费与人工确认闸门。
+- **预算受控的定时周期巡检与仅异动告警（GEO-09 · PR #73 `9f845b1`）**：新增 `project_monitoring_schedules` 与 `project_monitoring_alerts` 表、`geo:monitoring-tick` 调度命令及项目主页巡检面板（默认关闭）；支持周/双周定时策略，多引擎采样入队前双重锁定项目单次硬上限与工作区当日硬上限（超限 0 入队），检测到未解决未知监测尝试（`reconciliation_required`）达到阈值立即自动熔断暂停（绝不自动重发）；零模型费复核公开链接漂移；仅在出现同口径提及率显著波动、分歧题、品牌事实冲突或外链异常时生成站内告警，可选飞书/钉钉/企业微信/通用 HTTPS Webhook（加密存储脱敏回显，严格经 `SafeOutboundHttpClient::withEnforcement()` 发送）。
+
+**本轮已跑自动化检查：** PR #64–#73 合并前均逐一通过 GitHub Actions 6/6 检查：双架构 `Tests`（Linux amd64 / arm64 SQLite 2,033 项与 PostgreSQL 553 项 PHPUnit + 全量 `npm run test:js`）、双架构 Linux 11 技能便携渲染验收、原生 Windows x64 便携构建与冷装恢复验收及 `PR Body Check`；同步通过隐私扫描与 C1–C3 静态守门、`scripts/frontend-piece-sizes.mjs --check` 及 `composer audit --locked`（0 已知漏洞）。
+
+**未跑 / 待验收：** `v0.4.0` 正式发行流水线与四平台便携打包（待维护者打标触发）；真实中国多行业客户项目在桌面浏览器中的端到端手工走查；真实付费外部模型与多引擎联网 API 在线调用；真实飞书 / 钉钉 / 企业微信线上机器人 Webhook 接收验收；真实公网客户官网与外链抓取验收；以及历史待验收的 Linux amd64 Docker 完整手工业务流程、Windows 本机桌面浏览器与未验收外部发布渠道。
+
 ## v0.3.1（2026-12-10，已发布）— 多引擎自动适配默认模型、百炼主力模型升级、文章抽屉配图缩略图、Markdown 渲染与统一导出前缀
 
 已通过 [GitHub Release v0.3.1](https://github.com/Mellowing-Potato/yanji-geo-saas/releases/tag/v0.3.1) 正式发布，对应构建源 `b9ad225fb121a440156802146433a3c98744e662`，统一 `SHA256SUMS` 摘要为 `ae0c2462c060cabf72c285cb1546430d9b36848bcfdd2da7fb3eeac6f87281c5`；`v0.3.0`、`v0.2.0`、`v0.1.3`、`v0.1.2`、`v0.1.1` 与 `v0.1.0` 的历史标签与资产保持不变。
