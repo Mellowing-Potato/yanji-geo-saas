@@ -317,6 +317,7 @@
       const metaParts = [...new Set([
         categoryLabel(skill.category || skill.category_label || "技能"),
         stageLabel(skill.stage_index),
+        skill.cadence_label || "",
       ].filter(Boolean))];
       // 后端标了不可用就置灰、点不动，并把原因写在卡片上。
       // 不从列表里删掉：客户该知道有这个能力、只是暂时不能用，凭空少几个反而像产品缩水。
@@ -329,6 +330,7 @@
       card.setAttribute("aria-current", state.selectedSkill?.id === skill.id ? "true" : "false");
       card.setAttribute("aria-disabled", available ? "false" : "true");
       card.dataset.disabled = available ? "false" : "true";
+      card.dataset.operationTier = skill.operation_tier || "";
       card.innerHTML = `
         <span class="skill-card-top">
           <strong>${escapeHtml(skillLabel)}</strong>
@@ -361,6 +363,7 @@
     } else {
       skills = skills.filter((skill) => skill.id !== "yao-geo-panorama-audit");
     }
+    if (state.skillTier && state.skillTier !== "all") skills = skills.filter((skill) => skill.operation_tier === state.skillTier);
     const stage = effectiveSkillStage();
     if (stage === "all") return skills;
     return skills.filter((skill) => String(skill.stage_index) === stage);

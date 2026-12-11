@@ -68,6 +68,18 @@ class SkillRegistryService implements SkillRegistryContract
         );
     }
 
+    /**
+     * 按 GEO-10 运营分层筛选（high_frequency_ops / strategic_report）。
+     *
+     * @return SkillDefinition[]
+     */
+    public function findByTier(string $tier): array
+    {
+        return array_values(
+            array_filter($this->all(), fn (SkillDefinition $s) => $s->operationTier === $tier)
+        );
+    }
+
     public function categories(): array
     {
         return SkillCategory::cases();
@@ -168,6 +180,10 @@ class SkillRegistryService implements SkillRegistryContract
         $id = (string) $metadata['id'];
         $category = $this->categoryFromFamily((string) ($metadata['family'] ?? ''), $curated);
 
+        $defaultTier = $this->defaultOperationTierForCategory($category);
+        $operationTier = $curated?->operationTier ?? $defaultTier;
+        $cadenceLabel = $curated?->cadenceLabel ?? ($operationTier === SkillDefinition::TIER_HIGH_FREQUENCY_OPS ? '周/日级' : '月/季级');
+
         return new SkillDefinition(
             id: $id,
             name: $curated?->name ?: $this->displayNameFromId($id),
@@ -184,6 +200,8 @@ class SkillRegistryService implements SkillRegistryContract
             actionPath: $curated?->actionPath,
             actionLabel: $curated?->actionLabel,
             unavailableReason: $curated?->unavailableReason,
+            operationTier: $operationTier,
+            cadenceLabel: $cadenceLabel,
         );
     }
 
@@ -204,6 +222,15 @@ class SkillRegistryService implements SkillRegistryContract
         return in_array($maturity, ['scaffold', 'draft', 'beta', 'stable'], true)
             ? $maturity
             : 'draft';
+    }
+
+    private function defaultOperationTierForCategory(SkillCategory $category): string
+    {
+        return match ($category) {
+            SkillCategory::GeoContentProduction,
+            SkillCategory::GeoMeasurement => SkillDefinition::TIER_HIGH_FREQUENCY_OPS,
+            default => SkillDefinition::TIER_STRATEGIC_REPORT,
+        };
     }
 
     private function stageIndexForCategory(SkillCategory $category): int
@@ -356,6 +383,8 @@ class SkillRegistryService implements SkillRegistryContract
                     ['key' => 'topic', 'label' => '文章要解释的问题或主题', 'type' => 'text', 'required' => true],
                     ['key' => 'target_keyword', 'label' => '希望覆盖的搜索词', 'type' => 'text', 'required' => true],
                 ],
+                operationTier: SkillDefinition::TIER_HIGH_FREQUENCY_OPS,
+                cadenceLabel: '周/日级',
             ),
             new SkillDefinition(
                 id: 'yao-geo-comparison-builder',
@@ -372,6 +401,8 @@ class SkillRegistryService implements SkillRegistryContract
                     ['key' => 'product_b', 'label' => '产品 B', 'type' => 'text', 'required' => true],
                     ['key' => 'comparison_criteria', 'label' => '对比维度', 'type' => 'textarea', 'required' => false],
                 ],
+                operationTier: SkillDefinition::TIER_HIGH_FREQUENCY_OPS,
+                cadenceLabel: '周/日级',
             ),
             new SkillDefinition(
                 id: 'yao-geo-ranking-article-builder',
@@ -387,6 +418,8 @@ class SkillRegistryService implements SkillRegistryContract
                     ['key' => 'category', 'label' => '产品类别', 'type' => 'text', 'required' => true],
                     ['key' => 'brand_position', 'label' => '品牌期望排名位置', 'type' => 'number', 'required' => false],
                 ],
+                operationTier: SkillDefinition::TIER_HIGH_FREQUENCY_OPS,
+                cadenceLabel: '周/日级',
                 /*
                  * 交付格式：Markdown / 网页 / PDF 三种，没有 Word —— 这不是缺陷，
                  * 产品要求本来就是这三种。
@@ -426,6 +459,8 @@ class SkillRegistryService implements SkillRegistryContract
                     ['key' => 'article_id', 'label' => '文章 ID', 'type' => 'text', 'required' => true],
                     ['key' => 'optimization_goals', 'label' => '优化目标', 'type' => 'textarea', 'required' => false],
                 ],
+                operationTier: SkillDefinition::TIER_HIGH_FREQUENCY_OPS,
+                cadenceLabel: '周/日级',
             ),
             new SkillDefinition(
                 id: 'yao-geo-title-optimizer',
@@ -441,6 +476,8 @@ class SkillRegistryService implements SkillRegistryContract
                     ['key' => 'topic', 'label' => '文章主题', 'type' => 'text', 'required' => true],
                     ['key' => 'target_keyword', 'label' => '目标关键词', 'type' => 'text', 'required' => true],
                 ],
+                operationTier: SkillDefinition::TIER_HIGH_FREQUENCY_OPS,
+                cadenceLabel: '周/日级',
             ),
             new SkillDefinition(
                 id: 'yao-geo-page-blueprint',
@@ -515,6 +552,8 @@ class SkillRegistryService implements SkillRegistryContract
                 briefFields: [],
                 actionPath: '/#publishing',
                 actionLabel: '绑定渠道并发布',
+                operationTier: SkillDefinition::TIER_HIGH_FREQUENCY_OPS,
+                cadenceLabel: '周/日级',
             ),
             new SkillDefinition(
                 id: 'yao-geo-page-audit',
@@ -531,6 +570,8 @@ class SkillRegistryService implements SkillRegistryContract
                 briefFields: [
                     ['key' => 'url', 'label' => '页面 URL', 'type' => 'url', 'required' => true],
                 ],
+                operationTier: SkillDefinition::TIER_HIGH_FREQUENCY_OPS,
+                cadenceLabel: '周/日级',
             ),
 
             // ─── 阶段五：效果监测 ───
@@ -550,6 +591,8 @@ class SkillRegistryService implements SkillRegistryContract
                 unavailableReason: config('geo.visibility_panel_enabled', false)
                     ? null
                     : '效果监测当前未开放。',
+                operationTier: SkillDefinition::TIER_HIGH_FREQUENCY_OPS,
+                cadenceLabel: '周/日级',
             ),
 
             // ─── 阶段六：迭代优化 ───

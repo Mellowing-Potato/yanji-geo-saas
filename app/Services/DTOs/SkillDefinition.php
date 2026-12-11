@@ -11,6 +11,15 @@ use App\Services\Enums\SkillCategory;
  */
 final readonly class SkillDefinition
 {
+    public const TIER_HIGH_FREQUENCY_OPS = 'high_frequency_ops';
+
+    public const TIER_STRATEGIC_REPORT = 'strategic_report';
+
+    public const OPERATION_TIERS = [
+        self::TIER_HIGH_FREQUENCY_OPS,
+        self::TIER_STRATEGIC_REPORT,
+    ];
+
     public function __construct(
         /** Skill ID，如 'yao-geo-intent-miner' */
         public string $id,
@@ -65,7 +74,23 @@ final readonly class SkillDefinition
          * 按成熟度过滤会把整个产品清空。可用与否和成熟度是两回事。
          */
         public ?string $unavailableReason = null,
+
+        /**
+         * GEO-10 运营分层：高频运营动作（周/日级）vs 战略诊断大报告（月/季级）。
+         */
+        public string $operationTier = self::TIER_STRATEGIC_REPORT,
+
+        /** 建议使用节奏标签（如：周/日级、月/季级）。 */
+        public string $cadenceLabel = '月/季级',
     ) {}
+
+    public function operationTierLabel(): string
+    {
+        return match ($this->operationTier) {
+            self::TIER_HIGH_FREQUENCY_OPS => '高频运营动作（周/日级）',
+            default => '战略诊断大报告（月/季级）',
+        };
+    }
 
     /** 客户现在能不能点它。 */
     public function isAvailable(): bool
