@@ -17,6 +17,7 @@ use App\Models\ProjectPeriodicReport;
 use App\Models\ProjectSiteAudit;
 use App\Models\SkillExecution;
 use App\Services\Geo\AiVisibility\AiVisibilityEntityConfigService;
+use App\Services\Geo\AiVisibility\ProjectSourceRuleService;
 use App\Services\Geo\AiVisibility\ThirdPartySourceClassifier;
 use App\Services\Geo\PublicationCheck\PublicationCitationTrackerService;
 use App\Support\ArticleAssetClassifier;
@@ -55,6 +56,7 @@ final class ClientPeriodicReportService
         private readonly AiVisibilityEntityConfigService $entityConfigService,
         private readonly ?PublicationCitationTrackerService $backlinkTracker = null,
         private readonly ThirdPartySourceClassifier $sourceClassifier = new ThirdPartySourceClassifier,
+        private readonly ProjectSourceRuleService $sourceRuleService = new ProjectSourceRuleService,
     ) {}
 
     /**
@@ -303,6 +305,7 @@ final class ClientPeriodicReportService
 
         $platformDistribution = $this->buildPlatformDistributionSnapshot(
             $monitoringSnapshot['citation_leaderboards'] ?? [],
+            $this->sourceRuleService->rulesForClassifier($project),
         );
         $publicationBacklinks = $this->buildPublicationBacklinksSnapshot($project);
         $factGovernance = $this->buildFactGovernanceSnapshot($project, $generatedAt);
@@ -1911,9 +1914,10 @@ final class ClientPeriodicReportService
      * 基于本期已冻结的检索/正文信源宿主机榜汇总多平台第三方信源分布（零额外查询、零模型调用）。
      *
      * @param  array<string, mixed>  $citationLeaderboards
+     * @param  list<array{domain: string, category_key: string, platform_label: string}>  $customSourceRules
      * @return array<string, mixed>
      */
-    private function buildPlatformDistributionSnapshot(array $citationLeaderboards): array
+    private function buildPlatformDistributionSnapshot(array $citationLeaderboards, array $customSourceRules = []): array
     {
         $hostIndex = [];
         foreach ((array) ($citationLeaderboards['retrieval_hosts'] ?? []) as $row) {
@@ -1962,7 +1966,7 @@ final class ClientPeriodicReportService
         $totalHits = 0;
 
         foreach ($hostIndex as $row) {
-            $classified = $this->sourceClassifier->classify($row['host'], $row['ownership']);
+            $classified = $this->sourceClassifier->classify($row['host'], $row['ownership'], null, $customSourceRules);
             $catKey = $classified['category_key'];
             $weight = max(1, $row['retrieval_run_count'] + $row['answer_citation_run_count']);
             $totalHits += $weight;

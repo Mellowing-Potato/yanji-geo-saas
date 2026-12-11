@@ -8,6 +8,7 @@ use App\Models\AiVisibilityRun;
 use App\Models\AiVisibilitySource;
 use App\Models\Project;
 use App\Services\Geo\AiVisibility\AiVisibilityEntityConfigService;
+use App\Services\Geo\AiVisibility\ProjectSourceRuleService;
 use App\Services\Geo\AiVisibility\ThirdPartySourceClassifier;
 use App\Support\TenantContext;
 use Illuminate\Database\Eloquent\Builder;
@@ -36,6 +37,7 @@ final class AiVisibilitySovCitationService
     public function __construct(
         private readonly AiVisibilityEntityConfigService $entityConfigService,
         private readonly ThirdPartySourceClassifier $sourceClassifier = new ThirdPartySourceClassifier,
+        private readonly ProjectSourceRuleService $sourceRuleService = new ProjectSourceRuleService,
     ) {}
 
     /**
@@ -54,6 +56,8 @@ final class AiVisibilitySovCitationService
         }
 
         $entityConfig = $this->entityConfigService->resolve($project);
+        $sourceRulesPayload = $this->sourceRuleService->list($project);
+        $customSourceRules = $this->sourceRuleService->rulesForClassifier($project);
         $entities = $this->buildEntityDescriptors($entityConfig);
 
         $baseQuery = AiVisibilityRun::query()
@@ -110,6 +114,7 @@ final class AiVisibilitySovCitationService
                 'project_id' => $project->id,
                 'project_name' => $project->name,
                 'entity_config' => $entityConfig,
+                'source_rules' => $sourceRulesPayload,
                 'scope_disclaimer' => '样本回答声量（SOV），仅统计本项目已采集联网回答中的提及占比，非市场份额。',
                 'filtered_batch_id' => $cleanBatchId !== '' ? $cleanBatchId : null,
                 'unversioned_runs_count' => $unversionedCount,
@@ -199,8 +204,8 @@ final class AiVisibilitySovCitationService
                 ? ($latestRun->question_set_version_id.':'.$latestRun->config_version)
                 : ('batch:'.$latestRun->batch_id);
 
-            $cohortCitationMining = $this->buildSourceLeaderboards($evaluatedRuns, $entities);
-            $opportunities = $this->buildOpportunities($unbrandedEvaluated, $evaluatedRuns, $entities, $entityConfig);
+            $cohortCitationMining = $this->buildSourceLeaderboards($evaluatedRuns, $entities, $customSourceRules);
+            $opportunities = $this->buildOpportunities($unbrandedEvaluated, $evaluatedRuns, $entities, $entityConfig, $customSourceRules);
 
             $slicePayload = [
                 'cohort_key' => $cohortKey,
@@ -225,8 +230,8 @@ final class AiVisibilitySovCitationService
                 'batches' => $batches,
                 'denominator' => $this->buildDenominatorSummary($evaluatedRuns),
                 'strata' => [
-                    'unbranded' => $this->buildStratumReport('unbranded', $unbrandedEvaluated, $entities, $entityConfig),
-                    'branded' => $this->buildStratumReport('branded', $brandedEvaluated, $entities, $entityConfig),
+                    'unbranded' => $this->buildStratumReport('unbranded', $unbrandedEvaluated, $entities, $entityConfig, $customSourceRules),
+                    'branded' => $this->buildStratumReport('branded', $brandedEvaluated, $entities, $entityConfig, $customSourceRules),
                 ],
                 'citation_mining' => $cohortCitationMining,
                 'opportunities' => $opportunities,
@@ -241,6 +246,7 @@ final class AiVisibilitySovCitationService
                     $unclassifiedEvaluated,
                     $entities,
                     $entityConfig,
+                    $customSourceRules,
                 );
             }
 
@@ -251,6 +257,7 @@ final class AiVisibilitySovCitationService
             'project_id' => $project->id,
             'project_name' => $project->name,
             'entity_config' => $entityConfig,
+            'source_rules' => $sourceRulesPayload,
             'scope_disclaimer' => '样本回答声量（SOV），仅统计本项目已采集联网回答中的提及占比，非市场份额。',
             'filtered_batch_id' => $cleanBatchId !== '' ? $cleanBatchId : null,
             'unversioned_runs_count' => $unversionedCount,
@@ -477,6 +484,7 @@ final class AiVisibilitySovCitationService
         Collection $stratumRuns,
         array $entities,
         array $entityConfig,
+        array $customSourceRules = [],
     ): array {
         $denominator = $this->buildDenominatorSummary($stratumRuns);
         $qualifiedRuns = $stratumRuns->where('qualified', true)->values();
@@ -632,7 +640,7 @@ final class AiVisibilitySovCitationService
                 'brand_retrieval_runs_count' => $brandDomainsConfirmed ? ($brandRow['retrieval_domain_runs_count'] ?? 0) : null,
                 'brand_retrieval_rate' => $brandDomainsConfirmed ? ($brandRow['retrieval_domain_rate'] ?? null) : null,
             ],
-            'sources' => $this->buildSourceLeaderboards($stratumRuns, $entities),
+            'sources' => $this->buildSourceLeaderboards($stratumRuns, $entities, $customSourceRules),
         ];
     }
 
@@ -642,9 +650,10 @@ final class AiVisibilitySovCitationService
      *
      * @param  Collection<int, array<string, mixed>>  $evaluatedRuns
      * @param  list<array<string, mixed>>  $entities
-     * @return array{qualified_runs_count: int, verifiable_runs_count: int, hosts: list<array<string, mixed>>, urls: list<array<string, mixed>>}
+     * @param  list<array{domain: string, category_key: string, platform_label: string}>  $customSourceRules
+     * @return array<string, mixed>
      */
-    private function buildSourceLeaderboards(Collection $evaluatedRuns, array $entities): array
+    private function buildSourceLeaderboards(Collection $evaluatedRuns, array $entities, array $customSourceRules = []): array
     {
         $qualifiedRuns = $evaluatedRuns->where('qualified', true)->values();
         $qualifiedCount = $qualifiedRuns->count();
@@ -753,7 +762,12 @@ final class AiVisibilitySovCitationService
 
                 if (! isset($hostBuckets[$host])) {
                     $ownership = $this->classifyHostOwnership($host, $entities);
-                    $classified = $this->sourceClassifier->classify($host, $ownership['ownership'], $meta['site_name'] ?? null);
+                    $classified = $this->sourceClassifier->classify(
+                        $host,
+                        $ownership['ownership'],
+                        $meta['site_name'] ?? null,
+                        $customSourceRules,
+                    );
                     $hostBuckets[$host] = [
                         'host' => $host,
                         'ownership' => $ownership['ownership'],
@@ -762,6 +776,7 @@ final class AiVisibilitySovCitationService
                         'platform_category' => $classified['category_key'],
                         'platform_category_label' => $classified['category_label'],
                         'platform_label' => $classified['platform_label'],
+                        'classification_source' => $classified['classification_source'],
                         'is_third_party' => $classified['is_third_party'],
                         'retrieval_run_count' => 0,
                         'answer_citation_run_count' => 0,
@@ -862,6 +877,7 @@ final class AiVisibilitySovCitationService
                 'platform_category' => $row['platform_category'],
                 'platform_category_label' => $row['platform_category_label'],
                 'platform_label' => $row['platform_label'],
+                'classification_source' => $row['classification_source'] ?? 'builtin_rule',
                 'retrieval_run_count' => $row['retrieval_run_count'],
                 'retrieval_rate' => $qualifiedCount > 0 ? round($row['retrieval_run_count'] / $qualifiedCount, 4) : null,
                 'answer_citation_run_count' => $row['answer_citation_run_count'],
@@ -991,11 +1007,33 @@ final class AiVisibilitySovCitationService
             return ThirdPartySourceClassifier::categoryOrder($a['category_key']) <=> ThirdPartySourceClassifier::categoryOrder($b['category_key']);
         });
 
+        $unclassifiedTopHosts = array_values(array_map(
+            static fn (array $h): array => [
+                'host' => $h['host'],
+                'platform_label' => $h['platform_label'],
+                'retrieval_run_count' => $h['retrieval_run_count'],
+                'answer_citation_run_count' => $h['answer_citation_run_count'],
+                'unique_url_count' => $h['unique_url_count'],
+            ],
+            array_slice(
+                array_values(array_filter(
+                    $hosts,
+                    static fn (array $h): bool => $h['ownership'] === 'third_party'
+                        && $h['platform_category'] === ThirdPartySourceClassifier::CAT_OTHER_THIRD_PARTY
+                        && ($h['classification_source'] ?? 'fallback') === 'fallback',
+                )),
+                0,
+                8,
+            ),
+        ));
+
         $totalSourceHosts = count($hosts);
         $platformDistribution = [
             'total_source_hosts' => $totalSourceHosts,
             'total_third_party_hosts' => $totalThirdPartyHosts,
             'third_party_host_share' => $totalSourceHosts > 0 ? round($totalThirdPartyHosts / $totalSourceHosts, 4) : null,
+            'custom_rules_count' => count($customSourceRules),
+            'unclassified_top_hosts' => $unclassifiedTopHosts,
             'categories' => $categories,
         ];
 
@@ -1023,6 +1061,7 @@ final class AiVisibilitySovCitationService
         Collection $allCohortEvaluated,
         array $entities,
         array $entityConfig,
+        array $customSourceRules = [],
     ): array {
         $brandEntity = collect($entities)->firstWhere('key', 'brand');
         $brandConfigured = $brandEntity !== null && $brandEntity['terms'] !== [];
@@ -1199,7 +1238,7 @@ final class AiVisibilitySovCitationService
             $topUrls = array_values($row['urls_map']);
             usort($topUrls, static fn (array $a, array $b): int => ($b['gap_answer_citation_runs'] + $b['gap_retrieval_runs']) <=> ($a['gap_answer_citation_runs'] + $a['gap_retrieval_runs']));
 
-            $classified = $this->sourceClassifier->classify($host, 'third_party');
+            $classified = $this->sourceClassifier->classify($host, 'third_party', null, $customSourceRules);
             $items[] = [
                 'host' => $host,
                 'platform_category' => $classified['category_key'],
