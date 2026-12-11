@@ -299,8 +299,11 @@ class ThirdPartySourceRulesTest extends TestCase
                 'unbranded_count' => 1,
                 'content_hash' => hash('sha256', 'geo02b-test-set'),
             ]);
+            $set->update(['current_version_id' => $version->id]);
             $item = AiVisibilityQuestionSetItem::query()->create([
                 'tenant_id' => $tenant->id,
+                'project_id' => $project->id,
+                'question_set_id' => $set->id,
                 'question_set_version_id' => $version->id,
                 'sort_order' => 0,
                 'item_key' => 'q_unbranded_1',
