@@ -1491,7 +1491,7 @@ final class AiVisibilitySovCitationService
         $url = trim($candidate);
 
         for ($i = 0; $i < 6; $i++) {
-            $next = preg_replace('/[。，、；：！？》】”’.,;:!?\]}>]+$/u', '', $url) ?? $url;
+            $next = preg_replace('/[。，、；：！？》】”’.,;:!?\]}>*_~`]+$/u', '', $url) ?? $url;
             while (str_ends_with($next, ')') && substr_count($next, ')') > substr_count($next, '(')) {
                 $next = substr($next, 0, -1);
             }

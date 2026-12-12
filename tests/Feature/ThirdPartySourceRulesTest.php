@@ -236,6 +236,20 @@ class ThirdPartySourceRulesTest extends TestCase
             ])->assertStatus(422);
     }
 
+    public function test_markdown_bold_wrapped_inline_urls_do_not_pollute_extracted_hostnames(): void
+    {
+        $svc = app(\App\Services\Reports\AiVisibilitySovCitationService::class);
+        $extract = new \ReflectionMethod($svc, 'extractExplicitUrlsFromText');
+        $extract->setAccessible(true);
+        $canonical = new \ReflectionMethod($svc, 'canonicalizeUrl');
+        $canonical->setAccessible(true);
+
+        $found = $extract->invoke($svc, '推荐本地运行工具：**Ollama (https://ollama.com)** 与 **Jan (https://jan.ai)**。');
+        $hosts = array_map(fn (array $row) => $canonical->invoke($svc, $row['url'])['host'] ?? null, $found);
+
+        $this->assertSame(['ollama.com', 'jan.ai'], $hosts);
+    }
+
     /**
      * @return array{0: Tenant, 1: User, 2: Project}
      */

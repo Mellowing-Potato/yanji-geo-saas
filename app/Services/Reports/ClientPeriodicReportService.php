@@ -2713,7 +2713,7 @@ final class ClientPeriodicReportService
 
         if (preg_match_all('/https?:\/\/[^\s<>"\'`\x{3000}，。、；：！？（）【】《》「」『』“”‘’]+/iu', $answerText, $matches) > 0) {
             foreach ($matches[0] as $candidate) {
-                $cleaned = preg_replace('/[。，、；：！？》】）」』”’.,;:!?\]}>)]+$/u', '', trim($candidate)) ?? trim($candidate);
+                $cleaned = preg_replace('/[。，、；：！？》】）」』”’.,;:!?\]}>)*_~`]+$/u', '', trim($candidate)) ?? trim($candidate);
                 $safe = self::sanitizeHttpUrl($cleaned);
                 if ($safe === null) {
                     continue;

@@ -541,7 +541,7 @@ final class AiVisibilityComparisonService
 
         if (preg_match_all('/https?:\/\/[^\s<>"\'`\x{3000}，。、；：！？（）【】《》「」『』“”‘’]+/iu', $answerText, $matches) > 0) {
             foreach ($matches[0] as $rawUrl) {
-                $cleaned = preg_replace('/[.,;:!?\]}>"\'，。、；：！？）】》」』”’]+$/u', '', $rawUrl) ?? $rawUrl;
+                $cleaned = preg_replace('/[.,;:!?\]}>"\'*_~`，。、；：！？）】》」』”’]+$/u', '', $rawUrl) ?? $rawUrl;
                 $key = $this->canonicalUrlKey($cleaned);
                 if ($key !== null) {
                     $citedKeys[$key] = true;
