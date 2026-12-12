@@ -828,6 +828,37 @@
     }
   }
 
+  function hasNativeBlobDownload() {
+    const urlApi = typeof URL !== "undefined" ? URL : null;
+    return Boolean(
+      urlApi
+      && typeof urlApi.createObjectURL === "function"
+      && typeof document?.createElement === "function"
+      && typeof document?.body?.appendChild === "function"
+    );
+  }
+
+  function triggerNativeBlobDownload(filename, blob) {
+    if (!hasNativeBlobDownload()) return false;
+    const objectUrl = URL.createObjectURL(blob);
+    if (!objectUrl) {
+      throw new Error("创建浏览器 Blob 下载地址失败，导出未完成。");
+    }
+    try {
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove?.();
+    } finally {
+      if (typeof URL.revokeObjectURL === "function") {
+        URL.revokeObjectURL(objectUrl);
+      }
+    }
+    return true;
+  }
+
   async function downloadAuditExport(format, filenameFallback) {
     if (exportBusy) return false;
     const projectId = Number(state.selectedProject?.id || 0);
@@ -840,6 +871,16 @@
     const statusTarget = format === "llms"
       ? byId("siteAuditLlmsMessage")
       : (format === "jsonld" ? byId("siteAuditCopyJsonLdStatus") : byId("siteAuditMessage"));
+
+    if (
+      typeof fetch === "function"
+      && typeof GEO.downloadBlob !== "function"
+      && typeof GEO.downloadText !== "function"
+      && !hasNativeBlobDownload()
+    ) {
+      showStatus(statusTarget, "当前浏览器环境不支持文件下载接口，导出未完成。", "danger");
+      return false;
+    }
 
     exportBusy = true;
     syncSiteAuditControls();
@@ -864,14 +905,20 @@
         const disposition = response.headers?.get?.("Content-Disposition") || "";
         const match = disposition.match(/filename="([^"]+)"/i);
         const filename = match?.[1] || filenameFallback;
-        const blob = await response.blob();
+        const blob = typeof response.blob === "function" ? await response.blob() : null;
         if (scope !== currentScope() || Number(selectedAudit?.id) !== auditId) {
           return false;
+        }
+        if (!blob || typeof blob !== "object") {
+          throw new Error("未获取到有效的导出文件内容，导出未完成。");
         }
         if (typeof GEO.downloadBlob === "function") {
           GEO.downloadBlob(filename, blob);
         } else if (typeof GEO.downloadText === "function") {
           GEO.downloadText(filename, await blob.text());
+        } else if (!triggerNativeBlobDownload(filename, blob)) {
+          showStatus(statusTarget, "当前浏览器环境不支持文件下载接口，导出未完成。", "danger");
+          return false;
         }
         showStatus(statusTarget, `已导出 ${filename}。`, "success");
         return true;
