@@ -61,7 +61,6 @@ function createHarness(apiFetchImpl, { scriptOverride = null } = {}) {
 
   const GEO = {
     state,
-    byId: (id) => elements.get(id) || null,
     escapeHtml: (v) =>
       String(v ?? "")
         .replace(/&/g, "&amp;")
@@ -69,15 +68,20 @@ function createHarness(apiFetchImpl, { scriptOverride = null } = {}) {
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;")
         .replace(/'/g, "&#39;"),
-    apiFetch: apiFetchImpl,
+    api: apiFetchImpl,
     renderProjectHome() {},
+    __viewLoaders: Object.create(null),
+    registerViewLoader(view, loader) {
+      (this.__viewLoaders[view] ||= []).push(loader);
+    },
     loadProjectRemediation(project) {
       remediationReloadCalls.push(project?.id ?? null);
     },
   };
 
   const sandbox = {
-    window: { GEO_WORKBENCH: GEO },
+    window: { GEO },
+    document: { getElementById: (id) => elements.get(id) || null },
     URL,
     Date,
     Promise,
