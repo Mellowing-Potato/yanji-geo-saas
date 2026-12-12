@@ -154,4 +154,36 @@ class SkillDeliveryAssemblerTest extends TestCase
         $this->assertStringContainsString('第二段。', $content);
         $this->assertStringContainsString('第三段。', $content);
     }
+
+    public function test_core_answer_check_supports_markdown_fallback_without_weakening_structured_contract(): void
+    {
+        $assembler = app(SkillDeliveryAssembler::class);
+        $opening95 = str_repeat('字', 95);
+
+        // 1. 纯 Markdown 兜底模式（structured 为空）提取标题后首段并执行同一 80–120 字校验
+        $mdWithOpening = "# 示例标题\n\n{$opening95}\n\n## 一、详细说明\n\n更多内容。";
+        $fallbackOk = $assembler->coreAnswerCheck([], $mdWithOpening);
+        $this->assertTrue($fallbackOk['passed']);
+        $this->assertSame(95, $fallbackOk['chars']);
+
+        // 2. 显式「## 核心回答」小节优先被提取
+        $mdWithHeading = "# 示例标题\n\n导语很短。\n\n## 核心回答\n\n**{$opening95}**\n\n## 二、展开";
+        $headingOk = $assembler->coreAnswerCheck([], $mdWithHeading);
+        $this->assertTrue($headingOk['passed']);
+        $this->assertSame(95, $headingOk['chars']);
+
+        // 3. 兜底模式下字数不足 80 或超过 120 依然必须判不通过（不放宽闸门）
+        $tooShort = $assembler->coreAnswerCheck([], "# 标题\n\n".str_repeat('短', 40)."\n\n## 节");
+        $this->assertFalse($tooShort['passed']);
+        $this->assertSame(40, $tooShort['chars']);
+
+        $tooLong = $assembler->coreAnswerCheck([], "# 标题\n\n".str_repeat('长', 150)."\n\n## 节");
+        $this->assertFalse($tooLong['passed']);
+        $this->assertSame(150, $tooLong['chars']);
+
+        // 4. 结构化渲染模式（structured 非空但缺少 core_answer）绝不回落到 Markdown 放行
+        $structuredMissing = $assembler->coreAnswerCheck(['title' => '示例标题'], $mdWithOpening);
+        $this->assertFalse($structuredMissing['passed']);
+        $this->assertSame(0, $structuredMissing['chars']);
+    }
 }
