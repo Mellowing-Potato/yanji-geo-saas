@@ -1373,13 +1373,30 @@
 
   async function apiWithSessionRetry(path, options, isRetry) {
     const originalOwner = state.session ? `${state.session.tenant?.id}:${state.session.user?.id}` : null;
+    const isPlainJsonBody = options.body !== undefined
+      && options.body !== null
+      && typeof options.body === "object"
+      && !(typeof FormData !== "undefined" && options.body instanceof FormData)
+      && !(typeof Blob !== "undefined" && options.body instanceof Blob)
+      && !(typeof URLSearchParams !== "undefined" && options.body instanceof URLSearchParams)
+      && !(typeof ArrayBuffer !== "undefined" && (options.body instanceof ArrayBuffer || ArrayBuffer.isView(options.body)))
+      && !(typeof ReadableStream !== "undefined" && options.body instanceof ReadableStream);
+    const requestOptions = isPlainJsonBody
+      ? { ...options, body: JSON.stringify(options.body) }
+      : options;
+    const extraHeaders = { ...(requestOptions.headers || {}) };
+    const hasContentType = Object.keys(extraHeaders).some((k) => k.toLowerCase() === "content-type");
+    const firstBodyChar = typeof requestOptions.body === "string" ? requestOptions.body.trimStart().charCodeAt(0) : 0;
+    if (!hasContentType && (isPlainJsonBody || firstBodyChar === 123 || firstBodyChar === 91)) {
+      extraHeaders["Content-Type"] = "application/json";
+    }
     const response = await fetch(path, {
       credentials: "include",
       cache: "no-store",
       // Only reads are bounded here. Paid executions/uploads retain their existing lifecycle.
-      signal: String(options.method || "GET").toUpperCase() === "GET" ? AbortSignal.timeout(20000) : undefined,
-      ...options,
-      headers: authHeaders(options.headers || {}),
+      signal: String(requestOptions.method || "GET").toUpperCase() === "GET" ? AbortSignal.timeout(20000) : undefined,
+      ...requestOptions,
+      headers: authHeaders(extraHeaders),
     });
     // 2026-08-11：这里原来是 `await response.json().catch(() => ({}))` ——
     // 解析不了就静默当成空对象。于是「HTTP 200 但响应体不是 JSON」会一路走进
