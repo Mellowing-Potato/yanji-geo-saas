@@ -54,4 +54,10 @@ const matTabsRule = workspaceUiRules.find(r => r.selectors.includes('.materials-
 check(matTabsRule && matTabsRule.declarations.some(d => d.property === 'overflow-y' && d.value === 'hidden'), 'materials tab bar locks overflow-y: hidden');
 const clTabsRule = workspaceUiRules.find(r => r.selectors.includes('.content-library-panel .md-tabs'));
 check(clTabsRule && clTabsRule.declarations.some(d => d.property === 'flex-wrap' && d.value === 'wrap'), 'article status tab bar wraps cleanly instead of clipping trailing tabs');
+const entryCssRules = parseCssRules(read('public/geo-entry.css'));
+const bareFullWidthInputRule = entryCssRules.find(r =>
+    r.selectors.includes('input')
+    && r.declarations.some(d => (d.property === 'width' && d.value === '100%') || (d.property === 'min-height' && d.value === '40px'))
+);
+check(!bareFullWidthInputRule, 'global input full-width/40px rule must exclude checkbox and radio inputs');
 console.log(`UI components: ${checks} checks passed`);
