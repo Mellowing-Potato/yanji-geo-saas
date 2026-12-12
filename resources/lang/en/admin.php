@@ -65,6 +65,13 @@ return [
             'reddit' => 'Reddit',
             'x' => 'X',
             'linkedin' => 'LinkedIn',
+            'toutiao' => '今日头条',
+            'baijiahao' => '百家号',
+            'sohu' => '搜狐号',
+            'netease' => '网易号',
+            'csdn' => 'CSDN',
+            'juejin' => '稀土掘金',
+            'tencent_cloud' => '腾讯云开发者社区',
             'custom' => '自定义',
         ],
 

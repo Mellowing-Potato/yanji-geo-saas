@@ -36,6 +36,20 @@ class ManualPublicationAccount extends Model
 
     public const PLATFORM_LINKEDIN = 'linkedin';
 
+    public const PLATFORM_TOUTIAO = 'toutiao';
+
+    public const PLATFORM_BAIJIAHAO = 'baijiahao';
+
+    public const PLATFORM_SOHU = 'sohu';
+
+    public const PLATFORM_NETEASE = 'netease';
+
+    public const PLATFORM_CSDN = 'csdn';
+
+    public const PLATFORM_JUEJIN = 'juejin';
+
+    public const PLATFORM_TENCENT_CLOUD = 'tencent_cloud';
+
     public const PLATFORM_CUSTOM = 'custom';
 
     public const PLATFORMS = [
@@ -43,7 +57,11 @@ class ManualPublicationAccount extends Model
         self::PLATFORM_WEIBO, self::PLATFORM_WECHAT,
         self::PLATFORM_DOUYIN, self::PLATFORM_BILIBILI,
         self::PLATFORM_REDDIT, self::PLATFORM_X,
-        self::PLATFORM_LINKEDIN, self::PLATFORM_CUSTOM,
+        self::PLATFORM_LINKEDIN, self::PLATFORM_TOUTIAO,
+        self::PLATFORM_BAIJIAHAO, self::PLATFORM_SOHU,
+        self::PLATFORM_NETEASE, self::PLATFORM_CSDN,
+        self::PLATFORM_JUEJIN, self::PLATFORM_TENCENT_CLOUD,
+        self::PLATFORM_CUSTOM,
     ];
 
     protected $attributes = [

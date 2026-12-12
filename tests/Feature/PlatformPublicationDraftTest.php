@@ -233,10 +233,42 @@ class PlatformPublicationDraftTest extends TestCase
         ])->assertOk()->assertJsonPath('data.status', 'completed');
     }
 
+    public function test_domestic_platform_completion_requires_a_public_article_url(): void
+    {
+        foreach ([
+            ['toutiao', 'https://mp.toutiao.com/profile_v4/graphic/publish', 'https://www.toutiao.com/article/7412345678901234567/'],
+            ['baijiahao', 'https://baijiahao.baidu.com/builder/rc/edit?type=news', 'https://baijiahao.baidu.com/s?id=1801234567890123456'],
+            ['sohu', 'https://mp.sohu.com/mpfe/v4/contentManagement/news/addarticle', 'https://www.sohu.com/a/812345678_121123456'],
+            ['netease', 'https://mp.163.com/#/article-publish', 'https://www.163.com/dy/article/JABCDEF00512B07B.html'],
+            ['csdn', 'https://mp.csdn.net/mp_blog/creation/editor', 'https://blog.csdn.net/example_user/article/details/141234567'],
+            ['juejin', 'https://juejin.cn/editor/drafts/7412345678901234567', 'https://juejin.cn/post/7412345678901234567'],
+            ['tencent_cloud', 'https://cloud.tencent.com/developer/article/write', 'https://cloud.tencent.com/developer/article/2412345'],
+        ] as [$platform, $editorUrl, $publicUrl]) {
+            [$tenant, , , , $publication] = $this->fixture('domestic-'.str_replace('_', '-', $platform), $platform);
+            $this->api($tenant)->postJson('/api/v1/manual-publications/'.$publication->id.'/transition', [
+                'target_status' => 'completed', 'completion_url' => $editorUrl, 'revision' => 3,
+            ])->assertUnprocessable();
+            $this->assertSame('in_progress', $publication->fresh()->status, $platform);
+            $this->assertNull($publication->fresh()->completion_url, $platform);
+
+            $this->api($tenant)->postJson('/api/v1/manual-publications/'.$publication->id.'/transition', [
+                'target_status' => 'completed', 'completion_url' => $publicUrl, 'revision' => 3,
+            ])->assertOk()->assertJsonPath('data.status', 'completed')
+                ->assertJsonPath('data.completion_url', $publicUrl);
+        }
+    }
+
+    public function test_domestic_platforms_are_recorded_manually_and_never_offered_platform_drafts(): void
+    {
+        [$tenant, , , , $publication] = $this->fixture('domestic-no-draft', 'toutiao');
+        $this->prepare($tenant, $publication)->assertUnprocessable();
+    }
+
     public function test_new_publications_bind_the_version_read_from_the_article_across_builtin_platforms(): void
     {
-        foreach (['wechat', 'zhihu', 'xiaohongshu', 'weibo', 'douyin', 'bilibili', 'reddit', 'x', 'linkedin'] as $platform) {
-            [$tenant, $user, $article, $account] = $this->fixture('article-source-'.$platform, $platform);
+        foreach (['wechat', 'zhihu', 'xiaohongshu', 'weibo', 'douyin', 'bilibili', 'reddit', 'x', 'linkedin',
+            'toutiao', 'baijiahao', 'sohu', 'netease', 'csdn', 'juejin', 'tencent_cloud'] as $platform) {
+            [$tenant, $user, $article, $account] = $this->fixture('article-source-'.str_replace('_', '-', $platform), $platform);
             $source = $this->api($tenant)->getJson('/api/v1/articles/'.$article->id)->assertOk()->json();
             $this->api($tenant)->postJson('/api/v1/manual-publications', [
                 'type' => 'post', 'article_id' => $source['id'], 'article_version' => $source['version'],

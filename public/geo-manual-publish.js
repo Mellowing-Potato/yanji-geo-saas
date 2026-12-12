@@ -187,7 +187,9 @@
   var PLATFORMS = [
     ['zhihu', '知乎'], ['xiaohongshu', '小红书'], ['weibo', '微博'], ['wechat', '微信'],
     ['douyin', '抖音'], ['bilibili', 'B站'], ['reddit', 'Reddit'], ['x', 'X'],
-    ['linkedin', 'LinkedIn'], ['custom', '自定义']
+    ['linkedin', 'LinkedIn'], ['toutiao', '今日头条'], ['baijiahao', '百家号'],
+    ['sohu', '搜狐号'], ['netease', '网易号'], ['csdn', 'CSDN'], ['juejin', '稀土掘金'],
+    ['tencent_cloud', '腾讯云开发者社区'], ['custom', '自定义']
   ];
   function platformLabel(p) {
     for (var i = 0; i < PLATFORMS.length; i++) { if (PLATFORMS[i][0] === p) return PLATFORMS[i][1]; }
