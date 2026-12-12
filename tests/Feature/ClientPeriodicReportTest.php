@@ -1771,6 +1771,18 @@ class ClientPeriodicReportTest extends TestCase
         $this->assertStringNotContainsString('secret-draft-99', $csv);
     }
 
+    public function test_sanitize_http_url_preserves_valid_utf8_for_cjk_paths_and_fullwidth_parentheses_on_php85(): void
+    {
+        $cjk = \App\Services\Reports\ClientPeriodicReportService::sanitizeHttpUrl('https://zh.example.com/wiki/银杏');
+        $this->assertSame('https://zh.example.com/wiki/%E9%93%B6%E6%9D%8F', $cjk);
+        $this->assertTrue(mb_check_encoding((string) $cjk, 'UTF-8'));
+
+        $trailingParen = \App\Services\Reports\ClientPeriodicReportService::sanitizeHttpUrl('https://brand.example.com/guide）');
+        $this->assertNotNull($trailingParen);
+        $this->assertTrue(mb_check_encoding((string) $trailingParen, 'UTF-8'));
+        $this->assertNotFalse(json_encode(['url' => $trailingParen]));
+    }
+
     private function forTenant(Tenant $tenant): self
     {
         return $this

@@ -539,9 +539,9 @@ final class AiVisibilityComparisonService
     ): array {
         $citedKeys = [];
 
-        if (preg_match_all('/https?:\/\/[^\s<>"\'`\x{3000}]+/iu', $answerText, $matches) > 0) {
+        if (preg_match_all('/https?:\/\/[^\s<>"\'`\x{3000}，。、；：！？（）【】《》「」『』“”‘’]+/iu', $answerText, $matches) > 0) {
             foreach ($matches[0] as $rawUrl) {
-                $cleaned = rtrim($rawUrl, ".,;:!?)]}>\"'，。；：！？）】》」』");
+                $cleaned = preg_replace('/[.,;:!?\]}>"\'，。、；：！？）】》」』”’]+$/u', '', $rawUrl) ?? $rawUrl;
                 $key = $this->canonicalUrlKey($cleaned);
                 if ($key !== null) {
                     $citedKeys[$key] = true;
@@ -790,10 +790,15 @@ final class AiVisibilityComparisonService
     private function canonicalUrlKey(string $rawUrl): ?string
     {
         $url = trim($rawUrl);
-        if ($url === '') {
+        if ($url === '' || ! mb_check_encoding($url, 'UTF-8')) {
             return null;
         }
-        $parts = parse_url($url);
+        $asciiSafe = preg_replace_callback(
+            '/[\x80-\xFF]/',
+            static fn (array $m): string => sprintf('%%%02X', ord($m[0])),
+            $url,
+        ) ?? $url;
+        $parts = parse_url($asciiSafe);
         if (! is_array($parts) || ! isset($parts['host'])) {
             return null;
         }
