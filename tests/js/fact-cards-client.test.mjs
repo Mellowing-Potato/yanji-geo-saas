@@ -139,6 +139,14 @@ function createHarness(options = {}) {
       renderProjectHome(project) {
         state.selectedProject = project;
       },
+      __viewLoaders: Object.create(null),
+      registerViewLoader(view, loader) {
+        (this.__viewLoaders[view] ||= []).push(loader);
+      },
+      runViewLoaders(view, tasks = []) {
+        (this.__viewLoaders[view] || []).forEach((loader) => tasks.push(loader()));
+        return tasks;
+      },
     },
   };
 
@@ -559,4 +567,36 @@ test('AI fact card draft extraction filters ready docs, enforces in-flight mutex
   assert.equal(await p3, true);
   assert.match(elements.get('factCardAiMessage').textContent, /抽取 2 条/);
   assert.equal(elements.get('factCardsStatusFilter').value, 'draft');
+});
+
+test('returning to #projects view reloads ready knowledge documents for AI fact-card draft extraction', async () => {
+  let docs = [];
+  const { elements, GEO } = createHarness({
+    selectedProject: { id: 11, name: '项目11', brand_name: '品牌11' },
+    api: async (path) => {
+      if (path.endsWith('/fact-cards')) {
+        return {
+          project: { id: 11, name: '项目11', brand_name: '品牌11' },
+          summary: { active_ground_truth_count: 0, needs_revalidation_count: 0, expired_count: 0, third_party_evidence_count: 0, self_reported_evidence_count: 0, public_exportable_count: 0 },
+          knowledge_documents: docs,
+          data: [],
+        };
+      }
+      if (path.endsWith('/fact-audits')) return { data: [] };
+      return { data: [] };
+    },
+  });
+
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(elements.get('factCardAiGenerateButton').disabled, true);
+  assert.match(elements.get('factCardAiDocSelect').innerHTML, /暂无已就绪知识库文档/);
+
+  // 模拟用户在企业知识库上传新文档并解析完成，再通过侧栏切回 #projects 视图。
+  docs = [{ id: 12, title: '产品版本日志.xlsx', status: 'ready', chunk_count: 2 }];
+  assert.ok((GEO.__viewLoaders.projects || []).length >= 1, 'geo-fact-cards.js 必须注册 projects 视图加载器');
+  await Promise.all(GEO.runViewLoaders('projects'));
+
+  assert.equal(elements.get('factCardAiGenerateButton').disabled, false);
+  assert.match(elements.get('factCardAiDocSelect').innerHTML, /#12 · 产品版本日志\.xlsx/);
+  assert.equal(elements.get('factCardAiDocSelect').value, '12');
 });

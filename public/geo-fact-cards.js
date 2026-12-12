@@ -1021,6 +1021,14 @@
     };
   }
 
+  if (typeof GEO.registerViewLoader === "function") {
+    GEO.registerViewLoader("projects", () => {
+      bindFactCardControls();
+      if (!state.selectedProject?.id) return null;
+      return loadProjectFactCards(state.selectedProject);
+    });
+  }
+
   bindFactCardControls();
   if (state.selectedProject?.id) {
     void loadProjectFactCards(state.selectedProject);
