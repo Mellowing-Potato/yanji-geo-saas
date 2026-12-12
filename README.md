@@ -19,7 +19,7 @@
 - **多客户项目管理与严格工作区隔离**：每个账号拥有独立工作区，可在工作区内管理多个品牌或客户项目；平台管理员无法查看其他用户工作区数据，私有报告默认具备静态 404 防护。
 - **内置 11 项 GEO 技能与多格式报告渲染**：接入锁定版本的 [yao-geo-skills](https://github.com/yaojingang/yao-geo-skills)，覆盖意图挖掘、全景诊断、路线图、内容生成与标题优化，开箱支持 Markdown / HTML / DOCX 渲染（含字体子集化及部分技能的 ReportLab PDF 导出）。
 - **多引擎 AI 搜索可见性监测与客户周期交付（`v0.2.0`）**：在火山方舟（豆包）联网搜索监测基础上，新增固定问集与同口径可比采样、竞品声量（SOV）与双列信源挖掘、阿里云百炼与 OpenAI 官方 Responses `web_search` 适配器（同问题并排对比，无跨引擎综合总分）、轻量客户官网只读 GEO 技术体检与不可变客户周期战报 HTML/CSV/JSON 导出（新能力已通过离线合同夹具、双库自动化 CI 与四平台打包验收；真实付费 API 与桌面浏览器手工走查待验收）。
-- **高频 GEO 运营工作台闭环（`v0.4.0` 已发布）**：新增 `PPTX`/`XLSX`/`CSV` 资料入库与 100 题问集表格导入导出、品牌事实卡 AI 草稿抽取、多平台第三方信源分布图与项目自定义域名归类规则（`GEO-02B`）、发稿回链四态漏斗/批量公开链接录入与同问集「发稿前 vs 发稿后」对照（`GEO-08B`）、官网体检权重开关与官网×生效品牌事实卡零模型费一致性核查（`GEO-04 × GEO-05`）、技能运营分层与三大高频微动作零静默扣费预填（`GEO-10`），以及预算受控的周/双周定时巡检、未知结果熔断与仅异动站内/安全 Webhook 告警（`GEO-09`）。上述能力已通过双库自动化 CI 与 `v0.4.0` 四平台便携打包；真实桌面走查、付费外部 API 与线上 Webhook 验收待执行。
+- **高频 GEO 运营工作台闭环（`v0.4.0` 已发布；`v0.4.1` 补丁准备中）**：新增 `PPTX`/`XLSX`/`CSV` 资料入库与 100 题问集表格导入导出、品牌事实卡 AI 草稿抽取、多平台第三方信源分布图与项目自定义域名归类规则（`GEO-02B`）、发稿回链四态漏斗/批量公开链接录入与同问集「发稿前 vs 发稿后」对照（`GEO-08B`）、官网体检权重开关与官网×生效品牌事实卡零模型费一致性核查（`GEO-04 × GEO-05`）、技能运营分层与三大高频微动作零静默扣费预填（`GEO-10`），以及预算受控的周/双周定时巡检、未知结果熔断与仅异动站内/安全 Webhook 告警（`GEO-09`）。主干 `main` 已合并 PR #76（9 项 `v0.4.0` 实机 QA 阻断修复，准备发布 `v0.4.1`，当前正式下载入口仍指向 `v0.4.0`）。
 
 ### 六阶段 GEO 项目工作流与随包渲染技能
 
@@ -218,6 +218,8 @@ bash scripts/install.sh
 ---
 
 ## 已验证与待验证
+
+- **目标版本 v0.4.1 准备中（主干 `main` PR #76 `1ab6ef5`，尚未打标发布）：** 汇合 `v0.4.0` 端到端桌面实机 QA 发现并修复的 9 项真实缺陷（事实卡文档下拉框刷新、`apiWithSessionRetry` 纯对象 JSON 序列化、复选框样式、事实卡导出鉴权头、官网体检四项导出参数顺序、GEO-08/08B 命名空间绑定、PHP 8.5 `parse_url()` 中文 UTF-8 周期战报 500、Markdown 加粗链接主机名清洗及解释型文章纯 Markdown 兜底核心回答校验）。PR #76 已通过 GitHub Actions 6/6 检查（双架构 SQLite + PostgreSQL 全量 PHPUnit、`npm run test:js`、双架构 Linux 11 技能便携验证、Windows x64 原生便携构建验收及 `PR Body Check`）；macOS Apple Silicon 本机独立桌面浏览器（`1440×900`）已完成 9 步端到端 GEO 闭环实测与 9 处修复前后复验（含真实公网官网体检、16 问豆包 + 百炼 32 次联网采样、确定性幻觉核查、解释型文章 + AI 配图阅读抽屉、3 条公开链接回链漏斗及离线单文件 HTML 战报零 CSP/零报错/零溢出）。**尚未发布 / 待验收：** 正式 `v0.4.1` 标签与四平台发行包尚未发布（下方下载入口仍指向已发布的 `v0.4.0`）；OpenAI 真实付费联网调用、真实飞书/钉钉/企业微信 Webhook 投递、跨天定时自动巡检，以及历史待验收的 Linux amd64 Docker 完整手工业务流程与 Windows 本机桌面浏览器手工点击均未跑。
 
 - **当前 v0.4.0 正式发布（2026-12-11）：** 构建源为 `9115d395bd82a8c37a4681fc7824dbe1c67d78de`，统一 `SHA256SUMS` 摘要为 `a849c014c223151ca2d009f27e8488e2b03a21e7ca36dfe999a1a150584e3950`。[发行流 #48805360892](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/48805360892) 共 12 项任务中 **11 项通过**，覆盖双架构完整测试/审计（SQLite 2,033 项 + PostgreSQL 553 项 + 全量 `npm run test:js`）、四平台原生组包与冷装验收（含 `macos-arm64`）、双架构 Docker 镜像、17 项正式资产上传，以及三项公开标准安装入口验收（[Mac 中断接续](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/48805360892/job/150112010344)、[Windows 全新](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/48805360892/job/150112010325)、[Windows 中断接续](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/48805360892/job/150112010579)），并已独立下载核对线上发布的 `SHA256SUMS`（14 项条目）、纯 7-bit ASCII `get-yanji.ps1`（5,752 字节）、`get-yanji.sh`（1,316 字节）、`install-local.sh`、`install-local.ps1` 摘要及 `v0.3.1` 历史 17 项资产保留状态。**尚未跑 / 待验收：** 发行流中的 `Mac 全新` 公开入口任务（[#150112005845](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/48805360892/job/150112005845)）因 GitHub `macos-15` 公共池排队 15 分钟未分配宿主机而超时取消（未执行步骤），待补跑；真实桌面浏览器多行业客户走查、真实付费外部多引擎/大模型调用、真实飞书/钉钉/企业微信 Webhook 投递与公网客户外链实抓均未跑。
 
