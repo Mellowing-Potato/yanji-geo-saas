@@ -135,7 +135,12 @@ function createHarness(options = {}) {
         apiCalls.push({ path, opts });
         return apiImpl(path, opts);
       },
-      buildHeaders: () => ({ 'X-Tenant': state.tenant.subdomain }),
+      authHeaders: (extra = {}) => ({
+        Accept: 'application/json',
+        Authorization: 'Bearer tok_test_fact_cards',
+        'X-Tenant': state.tenant.subdomain,
+        ...extra,
+      }),
       renderProjectHome(project) {
         state.selectedProject = project;
       },
@@ -599,4 +604,30 @@ test('returning to #projects view reloads ready knowledge documents for AI fact-
   assert.equal(elements.get('factCardAiGenerateButton').disabled, false);
   assert.match(elements.get('factCardAiDocSelect').innerHTML, /#12 · 产品版本日志\.xlsx/);
   assert.equal(elements.get('factCardAiDocSelect').value, '12');
+});
+
+test('exportPublicFactCards authenticates via GEO.authHeaders (Authorization + X-Tenant) instead of nonexistent GEO.buildHeaders', async () => {
+  const seenFetches = [];
+  const { elements, anchors, GEO } = createHarness({
+    selectedProject: { id: 11, name: '项目11', brand_name: '品牌11' },
+    fetch: async (url, init) => {
+      seenFetches.push({ url, init });
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => 'attachment; filename="yanji-geo-brand-fact-cards-project-11.json"' },
+        blob: async () => ({ size: 256 }),
+      };
+    },
+  });
+
+  await new Promise((r) => setTimeout(r, 15));
+  const ok = await GEO.exportPublicFactCards('json');
+  assert.equal(ok, true);
+  assert.equal(seenFetches.length, 1);
+  assert.equal(seenFetches[0].url, '/api/v1/projects/11/fact-cards/export/json');
+  assert.equal(seenFetches[0].init.headers.Authorization, 'Bearer tok_test_fact_cards');
+  assert.equal(seenFetches[0].init.headers['X-Tenant'], 'alpha');
+  assert.equal(anchors[0].download, 'yanji-geo-brand-fact-cards-project-11.json');
+  assert.match(elements.get('factCardsExportMessage').textContent, /已导出公开事实卡/);
 });

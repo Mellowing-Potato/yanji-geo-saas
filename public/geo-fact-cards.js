@@ -927,7 +927,9 @@
       if (typeof fetch !== "function") {
         throw new Error("当前环境缺少 fetch 下载能力。");
       }
-      const headers = typeof GEO.buildHeaders === "function" ? GEO.buildHeaders(false) : {};
+      const headers = typeof GEO.authHeaders === "function"
+        ? GEO.authHeaders({ Accept: "*/*" })
+        : {};
       const response = await fetch(`/api/v1/projects/${projectId}/fact-cards/export/${format}`, {
         method: "GET",
         credentials: "same-origin",
