@@ -464,11 +464,20 @@ final class ClientPeriodicReportService
         }
 
         $trimmed = trim($raw);
-        if ($trimmed === '' || preg_match('/[\x00-\x1F\x7F\s]/', $trimmed) === 1) {
+        if ($trimmed === '' || preg_match('/[\x00-\x1F\x7F\s]/', $trimmed) === 1 || ! mb_check_encoding($trimmed, 'UTF-8')) {
             return null;
         }
 
-        $parts = parse_url($trimmed);
+        // PHP 8.5+ parse_url() replaces C1 bytes (0x80-0x9F) inside raw UTF-8 paths with '_',
+        // corrupting valid multibyte UTF-8 characters (e.g. CJK URLs or trailing '）').
+        // Percent-encode non-ASCII UTF-8 bytes before parse_url() so host/path stay RFC-safe valid UTF-8.
+        $asciiSafe = preg_replace_callback(
+            '/[\x80-\xFF]/',
+            static fn (array $m): string => sprintf('%%%02X', ord($m[0])),
+            $trimmed,
+        ) ?? $trimmed;
+
+        $parts = parse_url($asciiSafe);
         if (! is_array($parts) || ! isset($parts['scheme'], $parts['host'])) {
             return null;
         }
@@ -2702,9 +2711,9 @@ final class ClientPeriodicReportService
     ): array {
         $citations = [];
 
-        if (preg_match_all('/https?:\/\/[^\s<>"\'`\x{3000}]+/iu', $answerText, $matches) > 0) {
+        if (preg_match_all('/https?:\/\/[^\s<>"\'`\x{3000}，。、；：！？（）【】《》「」『』“”‘’]+/iu', $answerText, $matches) > 0) {
             foreach ($matches[0] as $candidate) {
-                $cleaned = preg_replace('/[。，、；：！？》】”’.,;:!?\]}>)]+$/u', '', trim($candidate)) ?? trim($candidate);
+                $cleaned = preg_replace('/[。，、；：！？》】）」』”’.,;:!?\]}>)*_~`]+$/u', '', trim($candidate)) ?? trim($candidate);
                 $safe = self::sanitizeHttpUrl($cleaned);
                 if ($safe === null) {
                     continue;

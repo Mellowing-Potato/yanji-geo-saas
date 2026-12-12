@@ -869,21 +869,21 @@
           return false;
         }
         if (typeof GEO.downloadBlob === "function") {
-          GEO.downloadBlob(blob, filename);
+          GEO.downloadBlob(filename, blob);
         } else if (typeof GEO.downloadText === "function") {
-          GEO.downloadText(await blob.text(), filename, blob.type || "text/plain;charset=utf-8");
+          GEO.downloadText(filename, await blob.text());
         }
         showStatus(statusTarget, `已导出 ${filename}。`, "success");
         return true;
       }
 
       if (format === "jsonld" && selectedAudit?.json_ld_diagnosis?.recommended_script_html && typeof GEO.downloadText === "function") {
-        GEO.downloadText(`${selectedAudit.json_ld_diagnosis.recommended_script_html}\n`, filenameFallback, "application/ld+json;charset=utf-8");
+        GEO.downloadText(filenameFallback, `${selectedAudit.json_ld_diagnosis.recommended_script_html}\n`);
         showStatus(statusTarget, `已导出 ${filenameFallback}。`, "success");
         return true;
       }
       if (format === "llms" && selectedAudit?.llms_txt_draft?.markdown && typeof GEO.downloadText === "function") {
-        GEO.downloadText(selectedAudit.llms_txt_draft.markdown, "llms.txt", "text/markdown;charset=utf-8");
+        GEO.downloadText("llms.txt", selectedAudit.llms_txt_draft.markdown);
         showStatus(statusTarget, "已导出 llms.txt。", "success");
         return true;
       }

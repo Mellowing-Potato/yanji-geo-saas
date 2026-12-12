@@ -1471,7 +1471,7 @@ final class AiVisibilitySovCitationService
         }
 
         $found = [];
-        if (preg_match_all('/https?:\/\/[^\s<>"\'`\x{3000}]+/iu', $text, $matches) > 0) {
+        if (preg_match_all('/https?:\/\/[^\s<>"\'`\x{3000}，。、；：！？（）【】《》「」『』“”‘’]+/iu', $text, $matches) > 0) {
             foreach ($matches[0] as $rawCandidate) {
                 $cleaned = $this->cleanExtractedUrl($rawCandidate);
                 if ($cleaned !== null) {
@@ -1491,7 +1491,7 @@ final class AiVisibilitySovCitationService
         $url = trim($candidate);
 
         for ($i = 0; $i < 6; $i++) {
-            $next = preg_replace('/[。，、；：！？》】”’.,;:!?\]}>]+$/u', '', $url) ?? $url;
+            $next = preg_replace('/[。，、；：！？》】”’.,;:!?\]}>*_~`]+$/u', '', $url) ?? $url;
             while (str_ends_with($next, ')') && substr_count($next, ')') > substr_count($next, '(')) {
                 $next = substr($next, 0, -1);
             }
@@ -1515,11 +1515,17 @@ final class AiVisibilitySovCitationService
     private function canonicalizeUrl(string $rawUrl): ?array
     {
         $trimmed = trim($rawUrl);
-        if ($trimmed === '') {
+        if ($trimmed === '' || ! mb_check_encoding($trimmed, 'UTF-8')) {
             return null;
         }
 
-        $parts = parse_url($trimmed);
+        $asciiSafe = preg_replace_callback(
+            '/[\x80-\xFF]/',
+            static fn (array $m): string => sprintf('%%%02X', ord($m[0])),
+            $trimmed,
+        ) ?? $trimmed;
+
+        $parts = parse_url($asciiSafe);
         if (! is_array($parts) || ! isset($parts['host'])) {
             return null;
         }

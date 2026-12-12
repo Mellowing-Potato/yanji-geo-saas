@@ -216,6 +216,7 @@
 .fc-more-details { margin-top: 0; }
 .fc-more-body { display: grid; gap: var(--md-space-3); padding-top: var(--md-space-3); }
 .fc-checkbox-row { display: flex; align-items: flex-start; gap: var(--md-space-2); font-size: var(--md-fs-compact); color: var(--md-text-secondary); cursor: pointer; }
+.fc-checkbox-row input[type="checkbox"], .sa-checkbox-row input[type="checkbox"] { width: var(--md-space-4); height: var(--md-space-4); min-height: 0; margin: var(--md-space-1) 0 0; padding: 0; flex: 0 0 auto; }
 .fc-filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--md-space-3); padding-top: var(--md-space-2); border-top: 1px solid var(--md-border-subtle); }
 .fc-filter-select { max-width: 260px; }
 .fc-cards-list, .fc-conflicts-list, .fc-audit-result { display: grid; gap: var(--md-space-3); }

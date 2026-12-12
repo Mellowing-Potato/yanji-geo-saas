@@ -552,19 +552,23 @@ class SkillSingleCallRunner
                 }
             }
 
-            if ($brief->skillId === 'yao-geo-explainer-builder'
-                && ! $this->deliveryAssembler->coreAnswerCheck($intermediateData['structured'] ?? [])['passed']) {
-                $check = $this->deliveryAssembler->coreAnswerCheck($intermediateData['structured'] ?? []);
-                $outputPaths['result_text'] ??= $llmResult->content;
-                return new SkillExecutionResult(
-                    executionId: 0, skillId: $brief->skillId, success: false,
-                    outputPaths: $outputPaths, intermediateData: $intermediateData,
-                    qualityReport: ['passed' => false, 'blocking' => true, 'checks' => [$check], 'issues' => [$check['name']]],
-                    durationSeconds: round(microtime(true) - $startTime, 2),
-                    llmCallCount: $shouldFallback ? 2 : 1, tokenUsage: $totalTokenUsage,
-                    errorMessage: '核心回答须为去除空白后 80–120 字，本次交付不完整。',
-                    lastLlmResult: $llmResult,
+            if ($brief->skillId === 'yao-geo-explainer-builder') {
+                $coreCheck = $this->deliveryAssembler->coreAnswerCheck(
+                    $intermediateData['structured'] ?? [],
+                    $hasRenderPipeline ? null : $markdownContent,
                 );
+                if (! $coreCheck['passed']) {
+                    $outputPaths['result_text'] ??= $llmResult->content;
+                    return new SkillExecutionResult(
+                        executionId: 0, skillId: $brief->skillId, success: false,
+                        outputPaths: $outputPaths, intermediateData: $intermediateData,
+                        qualityReport: ['passed' => false, 'blocking' => true, 'checks' => [$coreCheck], 'issues' => [$coreCheck['name']]],
+                        durationSeconds: round(microtime(true) - $startTime, 2),
+                        llmCallCount: $shouldFallback ? 2 : 1, tokenUsage: $totalTokenUsage,
+                        errorMessage: '核心回答须为去除空白后 80–120 字，本次交付不完整。',
+                        lastLlmResult: $llmResult,
+                    );
+                }
             }
 
             if ($this->artifactWriter->isContentSkill($skill->category)) {

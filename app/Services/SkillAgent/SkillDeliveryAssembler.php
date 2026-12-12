@@ -372,9 +372,12 @@ class SkillDeliveryAssembler
         return array_values(array_unique($issues));
     }
 
-    public function coreAnswerCheck(array $structured): array
+    public function coreAnswerCheck(array $structured, ?string $markdownFallback = null): array
     {
         $answer = $structured['core_answer'] ?? null;
+        if ((! is_string($answer) || trim($answer) === '') && $structured === [] && is_string($markdownFallback) && trim($markdownFallback) !== '') {
+            $answer = $this->extractMarkdownCoreAnswer($markdownFallback);
+        }
         $chars = is_string($answer) ? mb_strlen(preg_replace('/\s+/u', '', $answer) ?? '') : 0;
         $min = RenderSchemaRegistry::EXPLAINER_CORE_ANSWER_MIN_CHARS;
         $max = RenderSchemaRegistry::EXPLAINER_CORE_ANSWER_MAX_CHARS;
@@ -386,6 +389,43 @@ class SkillDeliveryAssembler
             'minimum' => $min,
             'maximum' => $max,
         ];
+    }
+
+    private function extractMarkdownCoreAnswer(string $markdown): string
+    {
+        $normalized = str_replace(["\r\n", "\r"], "\n", trim($markdown));
+        if ($normalized === '') {
+            return '';
+        }
+
+        // 1. Prefer an explicit "核心回答 / 一句话回答 / 直接结论" section if present.
+        if (preg_match('/^#{2,3}\s*(?:核心回答|一句话回答|直接结论)\s*\n+([^\n#][\s\S]*?)(?:\n\s*\n|\n#|\z)/um', $normalized, $m) === 1) {
+            return $this->stripInlineMarkdown($m[1]);
+        }
+
+        // 2. Otherwise inspect the first non-heading prose paragraph after an optional H1 title.
+        $blocks = preg_split('/\n\s*\n+/u', $normalized) ?: [];
+        foreach ($blocks as $block) {
+            $trimmed = trim($block);
+            if ($trimmed === '' || str_starts_with($trimmed, '#') || str_starts_with($trimmed, '---') || str_starts_with($trimmed, '```')) {
+                continue;
+            }
+            if (preg_match('/^>\s*/u', $trimmed) === 1) {
+                $trimmed = preg_replace('/^>\s*/um', '', $trimmed) ?? $trimmed;
+            }
+
+            return $this->stripInlineMarkdown($trimmed);
+        }
+
+        return '';
+    }
+
+    private function stripInlineMarkdown(string $text): string
+    {
+        $clean = preg_replace('/\[([^\]]+)\]\([^)]+\)/u', '$1', $text) ?? $text;
+        $clean = preg_replace('/[*_`~]+/u', '', $clean) ?? $clean;
+
+        return trim($clean);
     }
 
     public function publishableLengthCheck(string $content): array

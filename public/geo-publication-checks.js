@@ -1,9 +1,12 @@
 /* GEO-08: Post-publication crawlability & brand fact drift check inside project home. */
 (function () {
-  const GEO = window.GEO_WORKBENCH;
+  const GEO = window.GEO;
   if (!GEO || !GEO.state) return;
 
-  const { state, byId, escapeHtml, apiFetch } = GEO;
+  const { state, escapeHtml } = GEO;
+  const apiFetch = typeof GEO.api === "function" ? GEO.api : null;
+  if (!apiFetch) return;
+  const byId = (id) => (typeof document !== "undefined" ? document.getElementById(id) : null);
 
   let activeScope = "";
   let activeProjectId = 0;
@@ -48,8 +51,8 @@
   }
 
   function currentScope(projectOverride) {
-    const tenantId = state.tenant?.id ?? state.tenant?.subdomain ?? "";
-    const userId = state.user?.id ?? state.user?.email ?? "";
+    const tenantId = state.session?.tenant?.id ?? state.session?.tenant?.subdomain ?? state.tenant?.id ?? state.tenant?.subdomain ?? "";
+    const userId = state.session?.user?.id ?? state.session?.user?.email ?? state.user?.id ?? state.user?.email ?? "";
     const projectId = Number(projectOverride?.id ?? state.selectedProject?.id ?? 0);
     return `${tenantId}|${userId}|${projectId}`;
   }
@@ -642,6 +645,13 @@
       loadProjectPublicationChecks(state.selectedProject);
       return result;
     };
+  }
+
+  if (typeof GEO.registerViewLoader === "function") {
+    GEO.registerViewLoader("projects", () => {
+      if (!state.selectedProject?.id) return null;
+      return loadProjectPublicationChecks(state.selectedProject);
+    });
   }
 
   GEO.loadProjectPublicationChecks = loadProjectPublicationChecks;

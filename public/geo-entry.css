@@ -943,7 +943,7 @@ label {
   gap: var(--md-space-2);
 }
 
-input,
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
 select,
 textarea {
   background: var(--md-surface);

@@ -213,5 +213,29 @@ function harness() {
   assert.deepEqual(timeouts, [20000]);
   assert.equal(optionsSeen[1].signal, undefined);
   assert.equal(optionsSeen[1].headers['Idempotency-Key'], 'same-key');
+
+  // Plain JS object bodies (e.g. geo-fact-cards.js / geo-remediation.js) must be JSON-serialized
+  // with Content-Type: application/json; JSON string bodies without Content-Type get the header too;
+  // FormData uploads stay untouched without forcing Content-Type.
+  await c.api('/api/v1/projects/1/fact-cards/generate-drafts', {
+    method: 'POST',
+    body: { document_id: 9, max_cards: 8 },
+  });
+  assert.equal(optionsSeen[2].body, '{"document_id":9,"max_cards":8}');
+  assert.equal(optionsSeen[2].headers['Content-Type'], 'application/json');
+
+  await c.api('/api/v1/projects/1/site-audits/preference', {
+    method: 'PATCH',
+    body: JSON.stringify({ site_audit_priority: 'reference' }),
+  });
+  assert.equal(optionsSeen[3].body, '{"site_audit_priority":"reference"}');
+  assert.equal(optionsSeen[3].headers['Content-Type'], 'application/json');
+
+  const fd = new FormData();
+  fd.append('file', 'hello');
+  c.FormData = FormData;
+  await c.api('/api/v1/upload', { method: 'POST', body: fd });
+  assert.equal(optionsSeen[4].body, fd);
+  assert.equal(optionsSeen[4].headers['Content-Type'], undefined);
 }
 console.log('Workspace startup: auth gate, nonblocking restore, lazy views, retry, stale response and read timeout checks passed.');

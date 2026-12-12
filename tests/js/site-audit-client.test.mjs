@@ -227,8 +227,16 @@ function createHarness({ clipboardImpl = undefined, fetchImpl = undefined } = {}
     state,
     tenantSubdomain: () => state.session?.tenant?.subdomain || '',
     authHeaders: () => ({ Authorization: 'Bearer test-token', 'X-Tenant': state.session?.tenant?.subdomain || '' }),
-    downloadBlob: (blob, filename) => { downloads.push({ blob, filename }); },
-    downloadText: (text, filename) => { downloads.push({ text, filename }); },
+    downloadBlob: (filename, blob) => {
+      assert.equal(typeof filename, 'string', 'GEO.downloadBlob first argument must be filename string');
+      assert.ok(blob && typeof blob === 'object', 'GEO.downloadBlob second argument must be Blob object');
+      downloads.push({ filename, blob });
+    },
+    downloadText: (filename, text) => {
+      assert.equal(typeof filename, 'string', 'GEO.downloadText first argument must be filename string');
+      assert.equal(typeof text, 'string', 'GEO.downloadText second argument must be text string');
+      downloads.push({ filename, text });
+    },
     renderProjectHome: () => { baseHomeCalls++; },
     api: async (path, options = {}) => {
       apiCalls.push({ path, options });
