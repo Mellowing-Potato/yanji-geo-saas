@@ -156,7 +156,14 @@ function sampleAudit(overrides = {}) {
   };
 }
 
-function createHarness({ clipboardImpl = undefined, fetchImpl = undefined } = {}) {
+function createHarness({
+  clipboardImpl = undefined,
+  fetchImpl = undefined,
+  includeDownloadHelpers = true,
+  downloadBlobImpl = undefined,
+  urlApi = undefined,
+  documentExtras = {},
+} = {}) {
   const ids = [
     'projectSiteAuditSection',
     'siteAuditPrioritySelect',
@@ -227,16 +234,20 @@ function createHarness({ clipboardImpl = undefined, fetchImpl = undefined } = {}
     state,
     tenantSubdomain: () => state.session?.tenant?.subdomain || '',
     authHeaders: () => ({ Authorization: 'Bearer test-token', 'X-Tenant': state.session?.tenant?.subdomain || '' }),
-    downloadBlob: (filename, blob) => {
-      assert.equal(typeof filename, 'string', 'GEO.downloadBlob first argument must be filename string');
-      assert.ok(blob && typeof blob === 'object', 'GEO.downloadBlob second argument must be Blob object');
-      downloads.push({ filename, blob });
-    },
-    downloadText: (filename, text) => {
-      assert.equal(typeof filename, 'string', 'GEO.downloadText first argument must be filename string');
-      assert.equal(typeof text, 'string', 'GEO.downloadText second argument must be text string');
-      downloads.push({ filename, text });
-    },
+    ...(includeDownloadHelpers
+      ? {
+          downloadBlob: downloadBlobImpl || ((filename, blob) => {
+            assert.equal(typeof filename, 'string', 'GEO.downloadBlob first argument must be filename string');
+            assert.ok(blob && typeof blob === 'object', 'GEO.downloadBlob second argument must be Blob object');
+            downloads.push({ filename, blob });
+          }),
+          downloadText: (filename, text) => {
+            assert.equal(typeof filename, 'string', 'GEO.downloadText first argument must be filename string');
+            assert.equal(typeof text, 'string', 'GEO.downloadText second argument must be text string');
+            downloads.push({ filename, text });
+          },
+        }
+      : {}),
     renderProjectHome: () => { baseHomeCalls++; },
     api: async (path, options = {}) => {
       apiCalls.push({ path, options });
@@ -258,7 +269,9 @@ function createHarness({ clipboardImpl = undefined, fetchImpl = undefined } = {}
     window: { GEO },
     document: {
       getElementById: (id) => nodes[id] || null,
+      ...documentExtras,
     },
+    ...(urlApi !== undefined ? { URL: urlApi } : {}),
     navigator: clipboardImpl === null ? {} : { clipboard: clipboardImpl },
     fetch: fetchImpl,
   };
@@ -629,4 +642,131 @@ test('renders GEO-04 x GEO-05 brand fact consistency conflicts inside JSON-LD mo
   assert.match(html, /1 项口径冲突/);
   assert.match(html, /终身免费/);
   assert.doesNotMatch(html, /\sstyle=/i);
+});
+
+test('R12: site audit export fails honestly when download helpers and URL.createObjectURL are unavailable, falls back to native ObjectURL when available, and guards clipboard rejection', async () => {
+  // 1. Both GEO.downloadBlob/downloadText and native URL.createObjectURL are missing -> must return false, never claim "已导出"
+  let fetchCalls = 0;
+  const hMissing = createHarness({
+    includeDownloadHelpers: false,
+    urlApi: {},
+    fetchImpl: async () => {
+      fetchCalls++;
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => 'attachment; filename="yanji-geo-site-audit-701.md"' },
+        blob: async () => ({ text: async () => '# report' }),
+      };
+    },
+  });
+  const latest = sampleAudit({ id: 701, project_id: 42 });
+  hMissing.setResponder(() => Promise.resolve({ data: [latest], latest }));
+  hMissing.state.selectedProject = { id: 42, name: '下载边界项目', brand_url: 'https://brand.example.com' };
+  await hMissing.GEO.loadProjectSiteAudits(hMissing.state.selectedProject);
+
+  const missingResult = await hMissing.GEO.downloadSiteAuditExport('markdown', 'yanji-geo-site-audit-701.md');
+  assert.equal(missingResult, false, 'Missing download interfaces must return false instead of false success');
+  assert.equal(fetchCalls, 0, 'Should fail before issuing an unnecessary download fetch when no browser download interface exists');
+  assert.equal(hMissing.nodes.siteAuditMessage.dataset.variant, 'danger');
+  assert.doesNotMatch(hMissing.nodes.siteAuditMessage.textContent, /已导出/);
+  assert.match(hMissing.nodes.siteAuditMessage.textContent, /不支持文件下载/);
+
+  // 2. Download helper disappears mid-flight during fetch -> still must return false and never claim "已导出"
+  const hMidFlight = createHarness({
+    includeDownloadHelpers: true,
+    urlApi: {},
+    fetchImpl: async () => {
+      delete hMidFlight.GEO.downloadBlob;
+      delete hMidFlight.GEO.downloadText;
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => 'attachment; filename="yanji-geo-site-audit-701.md"' },
+        blob: async () => ({ text: async () => '# report' }),
+      };
+    },
+  });
+  hMidFlight.setResponder(() => Promise.resolve({ data: [latest], latest }));
+  hMidFlight.state.selectedProject = { id: 42, name: '下载边界项目', brand_url: 'https://brand.example.com' };
+  await hMidFlight.GEO.loadProjectSiteAudits(hMidFlight.state.selectedProject);
+
+  const midFlightResult = await hMidFlight.GEO.downloadSiteAuditExport('markdown', 'yanji-geo-site-audit-701.md');
+  assert.equal(midFlightResult, false, 'Mid-flight disappearance of download helpers must still return false');
+  assert.equal(hMidFlight.nodes.siteAuditMessage.dataset.variant, 'danger');
+  assert.doesNotMatch(hMidFlight.nodes.siteAuditMessage.textContent, /已导出/);
+
+  // 3. GEO.downloadBlob/downloadText absent, but native URL.createObjectURL + anchor DOM exist -> downloads and revokes ObjectURL
+  const createdLinks = [];
+  const revokedUrls = [];
+  const hNative = createHarness({
+    includeDownloadHelpers: false,
+    urlApi: {
+      createObjectURL: () => 'blob:yanji-site-audit-701',
+      revokeObjectURL: (u) => { revokedUrls.push(u); },
+    },
+    documentExtras: {
+      createElement: (tag) => {
+        const el = { tag, href: '', download: '', clicked: false, removed: false, click() { this.clicked = true; }, remove() { this.removed = true; } };
+        createdLinks.push(el);
+        return el;
+      },
+      body: { appendChild() {} },
+    },
+    fetchImpl: async () => ({
+      ok: true,
+      status: 200,
+      headers: { get: () => 'attachment; filename="yanji-geo-site-audit-701.md"' },
+      blob: async () => ({ size: 128, text: async () => '# report' }),
+    }),
+  });
+  hNative.setResponder(() => Promise.resolve({ data: [latest], latest }));
+  hNative.state.selectedProject = { id: 42, name: '原生回退项目', brand_url: 'https://brand.example.com' };
+  await hNative.GEO.loadProjectSiteAudits(hNative.state.selectedProject);
+
+  const nativeResult = await hNative.GEO.downloadSiteAuditExport('markdown', 'fallback.md');
+  assert.equal(nativeResult, true);
+  assert.equal(createdLinks.length, 1);
+  assert.equal(createdLinks[0].download, 'yanji-geo-site-audit-701.md');
+  assert.equal(createdLinks[0].href, 'blob:yanji-site-audit-701');
+  assert.equal(createdLinks[0].clicked, true);
+  assert.deepEqual(revokedUrls, ['blob:yanji-site-audit-701']);
+  assert.equal(hNative.nodes.siteAuditMessage.dataset.variant, 'success');
+  assert.match(hNative.nodes.siteAuditMessage.textContent, /已导出 yanji-geo-site-audit-701\.md/);
+
+  // 4. GEO.downloadBlob throws -> explicit danger error, never claims "已导出"
+  const hThrow = createHarness({
+    downloadBlobImpl: () => { throw new Error('Simulated download failure'); },
+    fetchImpl: async () => ({
+      ok: true,
+      status: 200,
+      headers: { get: () => 'attachment; filename="yanji-geo-site-audit-701.md"' },
+      blob: async () => ({ size: 128 }),
+    }),
+  });
+  hThrow.setResponder(() => Promise.resolve({ data: [latest], latest }));
+  hThrow.state.selectedProject = { id: 42, name: '异常导出项目', brand_url: 'https://brand.example.com' };
+  await hThrow.GEO.loadProjectSiteAudits(hThrow.state.selectedProject);
+
+  const throwResult = await hThrow.GEO.downloadSiteAuditExport('markdown', 'fallback.md');
+  assert.equal(throwResult, false);
+  assert.equal(hThrow.nodes.siteAuditMessage.dataset.variant, 'danger');
+  assert.doesNotMatch(hThrow.nodes.siteAuditMessage.textContent, /已导出/);
+  assert.match(hThrow.nodes.siteAuditMessage.textContent, /Simulated download failure/);
+
+  // 5. navigator.clipboard.writeText rejects -> warning manual copy guidance, never claims "已复制"
+  const hClipboardReject = createHarness({
+    clipboardImpl: {
+      writeText: async () => { throw new Error('NotAllowedError'); },
+    },
+  });
+  hClipboardReject.setResponder(() => Promise.resolve({ data: [latest], latest }));
+  hClipboardReject.state.selectedProject = { id: 42, name: '剪贴板拒绝项目', brand_url: 'https://brand.example.com' };
+  await hClipboardReject.GEO.loadProjectSiteAudits(hClipboardReject.state.selectedProject);
+
+  hClipboardReject.nodes.siteAuditCopyJsonLdButton.dispatch('click');
+  await new Promise((r) => setImmediate(r));
+  assert.equal(hClipboardReject.nodes.siteAuditCopyJsonLdStatus.dataset.variant, 'warning');
+  assert.doesNotMatch(hClipboardReject.nodes.siteAuditCopyJsonLdStatus.textContent, /已复制/);
+  assert.match(hClipboardReject.nodes.siteAuditCopyJsonLdStatus.textContent, /被拒绝.*手动复制/);
 });
