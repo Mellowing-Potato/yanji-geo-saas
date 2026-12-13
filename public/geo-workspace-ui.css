@@ -607,6 +607,20 @@ body.geo-app .geo-account-panel[data-workspace-view="personal-settings"] h3 { fo
 .topbar-workspace-id[hidden] { display: none; }
 .topbar-brand { display: flex; align-items: center; gap: var(--md-space-3); flex-shrink: 0; padding-inline: var(--md-space-3); }
 .topbar-logo { display: block; width: 128px; height: auto; }
+.topbar-logo.yanji-logo--custom { width: auto; max-width: 148px; height: 36px; object-fit: contain; }
+.topbar-brand-edit { display: inline-flex; align-items: center; padding: var(--md-space-1) var(--md-space-2); border: 1px solid var(--md-border); border-radius: var(--md-radius-sm); background: var(--md-surface); color: var(--md-text-secondary); font: var(--md-weight-medium) var(--md-fs-xs)/var(--md-leading-ui) var(--md-font-sans); cursor: pointer; white-space: nowrap; }
+.topbar-brand-edit:hover { background: var(--md-surface-soft); color: var(--md-primary); border-color: var(--md-primary); }
+.topbar-brand-edit[hidden] { display: none; }
+.brand-settings-card { margin-top: var(--md-space-6); padding-top: var(--md-space-6); border-top: 1px solid var(--md-border); display: grid; gap: var(--md-space-4); }
+.brand-settings-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--md-space-4); flex-wrap: wrap; }
+.brand-settings-head h3 { margin: 0 0 var(--md-space-1); font: var(--md-type-section); color: var(--md-text-heading); }
+.brand-preview-box { display: flex; align-items: center; gap: var(--md-space-4); padding: var(--md-space-4); border: 1px solid var(--md-border); border-radius: var(--md-radius-md); background: var(--md-surface-soft); flex-wrap: wrap; }
+.brand-preview-img { display: block; max-width: 180px; max-height: 48px; width: auto; height: auto; object-fit: contain; }
+.brand-preview-meta { display: grid; gap: var(--md-space-1); min-width: 0; }
+.brand-preview-meta strong { font-size: var(--md-fs-base); color: var(--md-text-strong); }
+#brandScopeField { display: grid; gap: var(--md-space-3); }
+#brandScopeField[hidden] { display: none; }
+.brand-settings-actions { display: flex; align-items: center; gap: var(--md-space-3); flex-wrap: wrap; margin-top: var(--md-space-3); }
 .topbar-symbol { display: none; height: 30px; width: auto; }
 .workspace-menu-toggle { display: none; align-items: center; justify-content: center; min-height: 44px; padding: 0 var(--md-space-3); border: 1px solid var(--md-border); border-radius: var(--md-radius-sm); background: var(--md-surface); color: var(--md-text-secondary); font: var(--md-weight-medium) var(--md-fs-base)/var(--md-leading-ui) var(--md-font-sans); cursor: pointer; }
 .workspace-menu-toggle:hover { background: var(--md-surface-soft); }

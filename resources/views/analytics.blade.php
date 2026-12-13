@@ -11,15 +11,16 @@
     ];
     $cssVersion = file_exists(public_path('geo-analytics.css')) ? \App\Support\PublicAssetVersion::for('geo-analytics.css') : time();
     $jsVersion  = file_exists(public_path('geo-analytics.js'))  ? \App\Support\PublicAssetVersion::for('geo-analytics.js')  : time();
+    $instanceBrandName = app(\App\Services\Branding\BrandingService::class)->instanceBranding()['effective_brand_name'];
 @endphp
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" data-brand-name="{{ $instanceBrandName }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light">
     <meta name="robots" content="noindex,nofollow">
-    <title>AI 爬虫访问 · 言及</title>
+    <title>AI 爬虫访问 · {{ $instanceBrandName }}</title>
     <link rel="icon" href="/brand/yanji/v1/favicon.svg" type="image/svg+xml">
     <script nonce="{{ $cspNonce }}">
         window.GEO_ANALYTICS_CONFIG = @json($geoAnalyticsConfig);

@@ -19,6 +19,14 @@ class Tenant extends Model
         'knowledge_purge_epoch',
         'active_embedding_generation',
         'next_embedding_generation',
+        'brand_name',
+        'brand_logo_path',
+        'brand_logo_mime',
+        'brand_logo_version',
+    ];
+
+    protected $hidden = [
+        'brand_logo_path',
     ];
 
     protected function casts(): array

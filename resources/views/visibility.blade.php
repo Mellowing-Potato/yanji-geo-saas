@@ -18,15 +18,16 @@
     $jsVersion  = file_exists(public_path('geo-visibility.js'))  ? \App\Support\PublicAssetVersion::for('geo-visibility.js')  : time();
     $sovJsVersion = file_exists(public_path('geo-visibility-sov.js')) ? \App\Support\PublicAssetVersion::for('geo-visibility-sov.js') : time();
     $enginesJsVersion = file_exists(public_path('geo-visibility-engines.js')) ? \App\Support\PublicAssetVersion::for('geo-visibility-engines.js') : time();
+    $instanceBrandName = app(\App\Services\Branding\BrandingService::class)->instanceBranding()['effective_brand_name'];
 @endphp
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" data-brand-name="{{ $instanceBrandName }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light">
     <meta name="robots" content="noindex,nofollow">
-    <title>智能回答可见性 · 言及</title>
+    <title>智能回答可见性 · {{ $instanceBrandName }}</title>
     <link rel="icon" href="/brand/yanji/v1/favicon.svg" type="image/svg+xml">
     <script nonce="{{ $cspNonce }}">
         window.GEO_VISIBILITY_CONFIG = @json($geoVisibilityConfig);
@@ -50,7 +51,7 @@
         <div class="ob-icon" id="guardGlyph" hidden>!</div>
         <h2 id="guardTitle">连接中…</h2>
         <p id="guardText">正在校验可见性面板访问权限</p>
-        <a class="btn" id="guardLink" href="#" hidden>登录言及</a>
+        <a class="btn" id="guardLink" href="#" hidden>登录{{ $instanceBrandName }}</a>
     </div>
 </div>
 

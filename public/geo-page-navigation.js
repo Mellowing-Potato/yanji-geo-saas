@@ -465,6 +465,53 @@
       if (current) current.href = '/' + suffix + '#projects';
       var publisher = ['admin', 'platform_admin', 'editor'].includes(user.role);
       sidebar.querySelectorAll('[data-role="publisher"]').forEach(function (link) { link.hidden = !publisher; });
+      var brandEditBtn = document.getElementById('topbarBrandEditButton');
+      if (brandEditBtn) {
+        var canBrand = ['admin', 'platform_admin'].includes(user.role);
+        brandEditBtn.hidden = !canBrand;
+        if (!brandEditBtn.dataset.brandBound) {
+          brandEditBtn.dataset.brandBound = '1';
+          brandEditBtn.addEventListener('click', function () {
+            window.location.assign('/' + suffix + '#personal-settings');
+          });
+        }
+      }
+      var token = payload.token || payload.access_token || '';
+      if (token && typeof fetch === 'function') {
+        fetch('/api/v1/branding', {
+          credentials: 'include',
+          cache: 'no-store',
+          headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' },
+        }).then(function (res) { return res.ok ? res.json() : null; }).then(function (body) {
+          var eff = body && body.data && body.data.effective;
+          if (!eff) return;
+          var bName = String(eff.brand_name || '').trim();
+          if (bName) {
+            if (document.documentElement) document.documentElement.dataset.brandName = bName;
+            if (document.title && document.title.indexOf('·') !== -1) {
+              document.title = document.title.split('·')[0].trim() + ' · ' + bName;
+            }
+          }
+          var applyImg = function (src, custom) {
+            document.querySelectorAll('img[data-brand-logo="true"]').forEach(function (img) {
+              img.src = src;
+              if (bName) img.alt = bName;
+              if (custom) { img.classList.add('yanji-logo--custom'); img.removeAttribute('width'); img.removeAttribute('height'); }
+            });
+          };
+          if (eff.logo_source === 'workspace' && eff.logo_url && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+            fetch(eff.logo_url, {
+              credentials: 'include',
+              cache: 'no-store',
+              headers: { Authorization: 'Bearer ' + token, Accept: 'image/*' },
+            }).then(function (r) { return r.ok ? r.blob() : null; }).then(function (blob) {
+              if (blob) applyImg(URL.createObjectURL(blob), true);
+            }).catch(function () {});
+          } else if (eff.logo_source === 'instance' && eff.logo_url) {
+            applyImg(eff.logo_url, true);
+          }
+        }).catch(function () {});
+      }
       sidebar.inert = false;
       toggle.disabled = false;
       var active = sidebar.querySelector && sidebar.querySelector('#workspaceMenu [aria-current="page"]');

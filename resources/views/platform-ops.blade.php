@@ -2,15 +2,16 @@
     /* GEO 平台运营台 · 当前工作区运营与系统管理
        使用静态资源版本号 + IIFE 约定；与租户侧工作台完全隔离。
        红线：环境标签必须真实反映 config('app.env')；不渲染任何非 platform:operations 可见数据。 */
+    $instanceBrandName = app(\App\Services\Branding\BrandingService::class)->instanceBranding()['effective_brand_name'];
 @endphp
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" data-brand-name="{{ $instanceBrandName }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light">
     <meta name="robots" content="noindex,nofollow">
-    <title>平台运营台 · 言及</title>
+    <title>平台运营台 · {{ $instanceBrandName }}</title>
     <link rel="icon" href="/brand/yanji/v1/favicon.svg" type="image/svg+xml">
     <script nonce="{{ $cspNonce }}">
         /* 登录地址取自服务端配置，不写死域名；测试/生产环境自动正确 */
@@ -35,7 +36,7 @@
         <div class="ob-icon" id="opsStateGlyph" hidden>!</div>
         <h2 id="opsStateTitle">连接中…</h2>
         <p id="opsStateText">正在校验运营台访问权限</p>
-        <a class="btn" id="opsStateLink" href="#" hidden>登录言及</a>
+        <a class="btn" id="opsStateLink" href="#" hidden>登录{{ $instanceBrandName }}</a>
     </div>
 </div>
 

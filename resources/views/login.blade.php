@@ -1,9 +1,12 @@
+@php
+    $instanceBrandName = app(\App\Services\Branding\BrandingService::class)->instanceBranding()['effective_brand_name'];
+@endphp
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-brand-name="{{ $instanceBrandName }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>用户登录 · {{ config('brand.name') }}</title>
+    <title>用户登录 · {{ $instanceBrandName }}</title>
     <link rel="icon" type="image/svg+xml" href="/brand/yanji/v1/favicon.svg">
     <link rel="alternate icon" href="/brand/yanji/v1/favicon.ico">
     <link rel="apple-touch-icon" href="/brand/yanji/v1/apple-touch-icon.png">
@@ -14,8 +17,8 @@
 </head>
 <body class="geo-app geo-login">
     <div class="stage">
-        <section class="brand-panel" aria-label="{{ config('brand.name') }}品牌介绍">
-            <x-yanji-logo variant="horizontal" :label="config('brand.name')" class="login-logo" />
+        <section class="brand-panel" aria-label="{{ $instanceBrandName }}品牌介绍">
+            <x-yanji-logo variant="horizontal" :label="$instanceBrandName" class="login-logo" />
             <div class="brand-copy">
                 <p class="brand-kicker">GEO 内容优化平台</p>
                 <p class="brand-tagline">{{ config('brand.tagline') }}</p>
@@ -24,7 +27,7 @@
         </section>
         <main id="authCard">
             <h1 id="loginTitle">用户登录</h1>
-            <p class="intro" id="loginIntro">登录言及，管理项目、诊断报告与内容。</p>
+            <p class="intro" id="loginIntro">登录{{ $instanceBrandName }}，管理项目、诊断报告与内容。</p>
             <form id="geoLoginForm" novalidate>
                 <label for="email">邮箱</label>
                 <input id="email" type="email" autocomplete="username" placeholder="登录邮箱" required maxlength="254">
@@ -47,7 +50,7 @@
                 @if(config('instance.website_url'))<a href="{{ config('instance.website_url') }}" rel="noopener">品牌官网</a>@endif
             </div>
         </main>
-        <div class="eco-note">{{ config('brand.name') }} · GEO 内容优化平台</div>
+        <div class="eco-note">{{ $instanceBrandName }} · GEO 内容优化平台</div>
     </div>
     <script src="/geo-login.js?v={{ \App\Support\PublicAssetVersion::for('geo-login.js') }}"></script>
 </body>

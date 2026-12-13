@@ -19,6 +19,7 @@ body {
 .stage { width: min(960px, 100%); display: grid; grid-template-columns: minmax(300px, .92fr) minmax(0, 1fr); align-items: stretch; }
 .brand-panel { display: flex; flex-direction: column; justify-content: space-between; min-width: 0; padding: var(--md-space-10) var(--md-space-12); border: 1px solid var(--md-border); border-right: 0; border-radius: var(--md-radius-md) 0 0 var(--md-radius-md); background: var(--md-bg-subtle); }
 .login-logo { display: block; width: 200px; max-width: 100%; height: auto; margin: var(--md-space-5) 0; }
+.login-logo.yanji-logo--custom { width: auto; max-width: 240px; max-height: 84px; object-fit: contain; }
 .brand-copy { border-top: 1px solid var(--md-border); padding-top: var(--md-space-8); }
 .brand-kicker { margin: 0 0 var(--md-space-3); color: var(--md-primary-hover); font-size: var(--md-fs-xs); font-weight: var(--md-weight-semibold); letter-spacing: .08em; }
 .brand-tagline { max-width: 11em; margin: 0; color: var(--md-text-strong); font-size: clamp(var(--md-fs-2xl), 2.8vw, var(--md-fs-3xl)); line-height: var(--md-leading-snug); font-weight: var(--md-weight-semibold); }

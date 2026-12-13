@@ -1,10 +1,13 @@
+@php
+    $instanceBrandName = app(\App\Services\Branding\BrandingService::class)->instanceBranding()['effective_brand_name'];
+@endphp
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-brand-name="{{ $instanceBrandName }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="referrer" content="no-referrer">
-    <title>打开工作台 · {{ config('brand.name') }}</title>
+    <title>打开工作台 · {{ $instanceBrandName }}</title>
     <link rel="icon" type="image/svg+xml" href="/brand/yanji/v1/favicon.svg">
     <link rel="stylesheet" href="/geo-tokens.css?v={{ \App\Support\PublicAssetVersion::for('geo-tokens.css') }}">
     <link rel="stylesheet" href="/geo-fonts.css?v={{ \App\Support\PublicAssetVersion::for('geo-fonts.css') }}">
@@ -13,8 +16,8 @@
 </head>
 <body class="geo-app geo-login">
     <div class="stage">
-        <section class="brand-panel" aria-label="{{ config('brand.name') }}品牌介绍">
-            <x-yanji-logo variant="horizontal" :label="config('brand.name')" class="login-logo" />
+        <section class="brand-panel" aria-label="{{ $instanceBrandName }}品牌介绍">
+            <x-yanji-logo variant="horizontal" :label="$instanceBrandName" class="login-logo" />
             <div class="brand-copy">
                 <p class="brand-kicker">本机 GEO 内容工作台</p>
                 <p class="brand-tagline">{{ config('brand.tagline') }}</p>
@@ -44,7 +47,7 @@
             </div>
             <noscript><p class="status is-error">请启用系统浏览器的 JavaScript，再重新打开本机工作台地址或双击桌面“言及工作台”入口。</p></noscript>
         </main>
-        <div class="eco-note">{{ config('brand.name') }} · 本机工作台</div>
+        <div class="eco-note">{{ $instanceBrandName }} · 本机工作台</div>
     </div>
     <script src="/geo-local-start.js?v={{ \App\Support\PublicAssetVersion::for('geo-local-start.js') }}"></script>
 </body>

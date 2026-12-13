@@ -1,5 +1,6 @@
 @php
     $workspaceTopbarSpa = ($mode ?? 'spa') === 'spa';
+    $workspaceBrandName = app(\App\Services\Branding\BrandingService::class)->instanceBranding()['effective_brand_name'];
     $workspaceDesktopMode = \App\Support\PortableDesktopAccess::enabled();
     $workspaceHelpUrl = trim((string) config('brand.help_url', ''));
     $workspaceWebsiteUrl = (string) config('instance.website_url', '');
@@ -21,8 +22,9 @@
 <header class="topbar workspace-topbar" inert>
     <div class="topbar-context">
         <div class="topbar-brand">
-            <x-yanji-logo variant="compact" :label="config('brand.name')" class="topbar-logo" width="128" height="44" />
+            <x-yanji-logo variant="compact" :label="$workspaceBrandName" class="topbar-logo" width="128" height="44" />
             <span class="topbar-title">GEO</span>
+            <button class="topbar-brand-edit" id="topbarBrandEditButton" type="button" hidden aria-label="更换品牌 Logo 与名称" title="更换品牌 Logo 与名称">换 Logo</button>
         </div>
         <span class="topbar-divider" aria-hidden="true"></span>
         <span class="topbar-workspace-id" id="workspaceIdentity" hidden></span>

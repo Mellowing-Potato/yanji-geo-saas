@@ -23,6 +23,9 @@ Route::get('/local-start', function () {
 });
 Route::redirect('/account', '/#personal-settings');
 
+Route::get('/brand/custom/instance-logo', [\App\Http\Controllers\Web\BrandingLogoController::class, 'instanceLogo'])
+    ->name('brand.instance-logo');
+
 Route::get('/', function () {
     return view('welcome');
 });

@@ -1,4 +1,5 @@
 @php
+    $instanceBrandName = app(\App\Services\Branding\BrandingService::class)->instanceBranding()['effective_brand_name'];
     $geoEntryConfig = [
         'desktopMode' => \App\Support\PortableDesktopAccess::enabled(),
         'sessionLoginEndpoint' => '/api/v1/auth/session-login',
@@ -16,12 +17,12 @@
     $geoEntryAssetVersion = file_exists(public_path('geo-entry.js')) ? \App\Support\PublicAssetVersion::for('geo-entry.js') : time();
 @endphp
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" data-brand-name="{{ config('brand.name') }}">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" data-brand-name="{{ $instanceBrandName }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light">
-    <title>工作台 · {{ config('brand.name') }}</title>
+    <title>工作台 · {{ $instanceBrandName }}</title>
     <link rel="icon" type="image/svg+xml" href="/brand/yanji/v1/favicon.svg">
     <link rel="alternate icon" href="/brand/yanji/v1/favicon.ico">
     <link rel="apple-touch-icon" href="/brand/yanji/v1/apple-touch-icon.png">
@@ -43,15 +44,15 @@
 <body class="geo-app">
     <main class="geo-app" data-state="connecting">
         <section class="state-panel" id="connectingState" aria-live="polite" hidden>
-            <x-yanji-logo variant="compact" :label="config('brand.name')" class="state-logo" />
+            <x-yanji-logo variant="compact" :label="$instanceBrandName" class="state-logo" />
             <div class="loader" aria-hidden="true"></div>
-            <h1>正在打开言及工作台</h1>
+            <h1>正在打开<span data-brand-name-text>{{ $instanceBrandName }}</span>工作台</h1>
             <p>正在恢复当前项目，通常只需片刻。</p>
         </section>
 
         <section class="state-panel" id="signedOutState" hidden>
-            <x-yanji-logo variant="compact" :label="config('brand.name')" class="state-logo" />
-            <h1>登录言及工作台</h1>
+            <x-yanji-logo variant="compact" :label="$instanceBrandName" class="state-logo" />
+            <h1>登录<span data-brand-name-text>{{ $instanceBrandName }}</span>工作台</h1>
             <p class="muted">登录后可管理项目、执行诊断并查看报告。</p>
             <div class="actions">
                 <a class="button primary" id="loginLink" href="#">登录</a>
@@ -60,9 +61,9 @@
         </section>
 
         <section class="state-panel" id="errorState" hidden>
-            <x-yanji-logo variant="compact" :label="config('brand.name')" class="state-logo" />
+            <x-yanji-logo variant="compact" :label="$instanceBrandName" class="state-logo" />
             <h1>工作台暂不可用</h1>
-            <p class="muted" id="errorMessage">言及工作台暂时无法连接。</p>
+            <p class="muted" id="errorMessage">{{ $instanceBrandName }}工作台暂时无法连接。</p>
             <div class="actions">
                 <button class="button primary" id="errorRetryButton" type="button">重试</button>
                 <a class="button secondary" id="errorLoginLink" href="#">重新登录</a>
@@ -338,5 +339,6 @@
 <script src="/geo-entry-workspace-settings.js?v={{ \App\Support\PublicAssetVersion::for('geo-entry-workspace-settings.js') }}" defer></script><script src="/geo-entry-mobile-menu.js?v={{ \App\Support\PublicAssetVersion::for('geo-entry-mobile-menu.js') }}" defer></script>
 {{-- 2026-09-22 前后端对齐：URL 导入单条详情（GET /api/v1/url-imports/{id}）。 --}}
 <script src="/geo-entry-url-import-detail.js?v={{ \App\Support\PublicAssetVersion::for('geo-entry-url-import-detail.js') }}" defer></script>
+<script src="/geo-branding.js?v={{ \App\Support\PublicAssetVersion::for('geo-branding.js') }}" defer></script>
 </body>
 </html>

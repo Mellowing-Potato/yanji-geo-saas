@@ -100,9 +100,17 @@ Route::prefix('v1')
             ];
         });
 
-        // 清禾土豆条模型服务绑定（租户管理员）
+        // 工作区改名（租户管理员）
         Route::patch('workspace', [\App\Http\Controllers\Api\V1\WorkspaceController::class, 'update'])
             ->middleware('can:team:manage');
+
+        // 自定义品牌标识（Logo 仅允许 PNG/WebP/JPG；租户级隔离，实例级走 platform 组）
+        Route::get('branding', [\App\Http\Controllers\Api\V1\BrandingController::class, 'show']);
+        Route::get('branding/workspace/logo', [\App\Http\Controllers\Api\V1\BrandingController::class, 'workspaceLogo']);
+        Route::post('branding/workspace', [\App\Http\Controllers\Api\V1\BrandingController::class, 'updateWorkspace'])
+            ->middleware(['can:settings:update', 'throttle:30,1']);
+        Route::delete('branding/workspace', [\App\Http\Controllers\Api\V1\BrandingController::class, 'resetWorkspace'])
+            ->middleware(['can:settings:update', 'throttle:30,1']);
 
 
 
@@ -1041,6 +1049,14 @@ Route::middleware(['auth:sanctum', 'can:platform:operations', 'log-admin-activit
         ->name('platform.tenants.pause');
     Route::post('tenants/{tenant}/recover', [PlatformAdminController::class, 'recoverTenant'])
         ->name('platform.tenants.recover');
+
+    // 实例级品牌标识（登录页 + 默认工作台 Logo 与名称；仅 platform:operations）
+    Route::post('branding', [\App\Http\Controllers\Api\V1\BrandingController::class, 'updateInstance'])
+        ->middleware('throttle:30,1')
+        ->name('platform.branding.update');
+    Route::delete('branding', [\App\Http\Controllers\Api\V1\BrandingController::class, 'resetInstance'])
+        ->middleware('throttle:30,1')
+        ->name('platform.branding.reset');
 
     // 协调点 E — 发票队列 + 标记开票（读 + 写）
 
