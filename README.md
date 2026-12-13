@@ -1,10 +1,25 @@
-# 言及 Yanji GEO-SaaS — 开源自部署 GEO（生成式引擎优化）项目工作台
+<div align="center">
+  <img src="public/brand/yanji/v1/yanji-horizontal.svg" alt="言及 Yanji" width="210" />
+  <h1>言及 Yanji GEO-SaaS</h1>
+  <p><b>开源自部署的 GEO（生成式引擎优化）项目管理与内容交付工作台</b></p>
+  <p>简体中文 · <a href="README.en.md">English</a> · <a href="https://github.com/Mellowing-Potato/yanji-geo-saas/releases/tag/v0.4.1">v0.4.1</a> · <a href="LICENSE">Apache-2.0</a> · <a href="PORTABLE.md">免 Docker 便携版</a> · <a href="INSTALL.md">Docker 部署</a> · <a href="#常见问题-faq">FAQ</a></p>
+</div>
 
-**简体中文** | [English](README.en.md) · 最新正式版：[v0.4.1](https://github.com/Mellowing-Potato/yanji-geo-saas/releases/tag/v0.4.1) · 许可：[Apache-2.0](LICENSE) · [免 Docker 便携版](PORTABLE.md) · [Docker 部署](INSTALL.md) · [常见问题 FAQ](#常见问题-faq)
-
-> **v0.4.1 已正式发布**：在 `v0.4.0` 高频 GEO 运营工作台闭环基础上，汇合端到端实机 QA 修复的 9 项缺陷（PR #76：品牌事实卡文档下拉框刷新、`apiWithSessionRetry` 纯对象 JSON 序列化修复 10 处写接口 422、复选框样式、事实卡导出鉴权头、官网体检四项下载参数顺序、GEO-08/08B 发稿回链命名空间绑定、PHP 8.5 周期战报 UTF-8 兼容、Markdown 加粗链接信源主机名清洗及解释型文章纯 Markdown 兜底校验）（[发行流 #48941491854](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/48941491854) 全部 12 项任务通过，含四平台便携冷装及 macOS/Windows 各两项公开标准安装入口验收；统一 `SHA256SUMS` 摘要 `e361f7ad7a3bad640cc347450de7455bf32f6013ec3e46611d4e8713b6032e94`，构建源 `833a7aec15bc523e2da42f8953b941109d1e74d1`）。四平台免 Docker 便携安装包、双架构 Docker 镜像与在线一键入口均已切换至 `v0.4.1`；详见 [已验证与待验证](#已验证与待验证) 与 [更新日志](CHANGELOG.md)。
+<br/>
 
 **言及（Yanji GEO-SaaS）** 是一款可自部署的开源 **GEO（Generative Engine Optimization，生成式引擎优化 / AI 搜索优化）项目管理与内容交付工作台**，面向 GEO 代运营个人、小团队与品牌市场人员。支持 **macOS Apple Silicon / Windows x64 / Linux 免 Docker 一键运行** 与 **Docker 自部署**，自带模型 Key（BYOK）、无订阅抽成，在独立隔离工作区中串联客户资料、1024 维向量知识库、11 项 GEO 技能报告与内容生成、AI 文生图配图、轻量官网技术体检、品牌事实卡与幻觉核查、中文平台草稿助手、多引擎 AI 搜索可见性监测、趋势纠偏与客户周期战报。
+
+> **最新版本 `v0.4.1` 已正式发布**：在 `v0.4.0` 高频 GEO 运营工作台闭环基础上，合入端到端实机 QA 的 9 项缺陷修复（PR #76），四平台免 Docker 便携安装包、双架构 Docker 镜像与在线一键入口均已切换至 `v0.4.1`。完整验收边界见 [已验证与待验证](#已验证与待验证) 与 [更新日志](CHANGELOG.md)。
+
+<details>
+<summary><strong>展开 v0.4.1 校验摘要与发行证据</strong></summary>
+
+- **发行流**：[#48941491854](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/48941491854) 全部 12 项任务通过（含四平台便携冷装及 macOS/Windows 各两项公开标准安装入口验收）
+- **统一 `SHA256SUMS` 摘要**：`e361f7ad7a3bad640cc347450de7455bf32f6013ec3e46611d4e8713b6032e94`
+- **构建源**：`833a7aec15bc523e2da42f8953b941109d1e74d1`
+- **PR #76 修复范围**：品牌事实卡文档下拉框刷新、`apiWithSessionRetry` 纯对象 JSON 序列化修复 10 处写接口 422、复选框样式、事实卡导出鉴权头、官网体检四项下载参数顺序、GEO-08/08B 发稿回链命名空间绑定、PHP 8.5 周期战报 UTF-8 兼容、Markdown 加粗链接信源主机名清洗及解释型文章纯 Markdown 兜底校验
+
+</details>
 
 > **目录**：[核心能力与六阶段工作流](#核心能力与六阶段工作流) · [快速安装（v0.4.1）](#快速安装v041) · [三分钟上手流程](#三分钟上手流程) · [界面预览](#界面预览) · [能力与边界](#能力与边界) · [言及与 GEOFlow 的区别](#言及与-geoflow-的区别) · [渠道支持](#渠道支持) · [常见问题 FAQ](#常见问题-faq) · [已验证与待验证](#已验证与待验证) · [许可与来源](#许可来源与品牌)
 
@@ -109,14 +124,18 @@ bash scripts/install.sh
 
 ## 界面预览
 
-以下截图使用示例项目数据展示工作台与豆包监测界面位置（非真实客户数据或付费推理验收凭证）：
+以下截图使用示例项目数据展示工作台与豆包监测界面结构（非真实客户数据或付费推理验收凭证；当前截图采自 `v0.1.3` 素白深松配色收口及 `v0.2.0` 菜单精简之前，后续将在实机桌面刷新为最新界面）：
 
-![言及 GEO 项目工作台示例：展示六阶段进度导航、待办任务与项目动态](docs/images/project-workbench.png)
+<p align="center">
+  <img src="docs/images/project-workbench.png" alt="言及 GEO 项目工作台示例：展示六阶段进度导航、待办任务与项目动态" width="1000" />
+</p>
 
 <details>
-<summary>展开查看豆包 AI 搜索可见性监测示例截图</summary>
+<summary><strong>展开查看豆包 AI 搜索可见性监测示例截图</strong></summary>
 
-![豆包联网搜索监测运行详情示例：展示 AI 回答、搜索词、检索参考来源与模型用量统计](docs/images/doubao-monitoring.png)
+<p align="center">
+  <img src="docs/images/doubao-monitoring.png" alt="豆包联网搜索监测运行详情示例：展示 AI 回答、搜索词、检索参考来源与模型用量统计" width="1000" />
+</p>
 
 </details>
 
@@ -219,7 +238,16 @@ bash scripts/install.sh
 
 ## 已验证与待验证
 
-- **当前 v0.4.1 正式发布（2026-12-12）：** 构建源为 `833a7aec15bc523e2da42f8953b941109d1e74d1`，统一 `SHA256SUMS` 摘要为 `e361f7ad7a3bad640cc347450de7455bf32f6013ec3e46611d4e8713b6032e94`。[发行流 #48941491854](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/48941491854) 全部 **12 项任务通过**（首轮因 QEMU 模拟 `linux/arm64` 执行 `npm ci` 偶发超时触发重跑失败任务后全绿），覆盖双架构完整测试/审计（SQLite + PostgreSQL + 全量 `npm run test:js`）、四平台原生组包与冷装验收（含 `macos-arm64`）、双架构 Docker 镜像、17 项正式资产上传，以及 macOS/Windows 各两项公开标准安装入口验收（[Mac 全新](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/48941491854/job/150560734169)、[Mac 中断接续](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/48941491854/job/150560734161)、[Windows 全新](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/48941491854/job/150560734213)、[Windows 中断接续](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/48941491854/job/150560734194)），并已独立下载核对线上发布的 `SHA256SUMS`（14 项条目，1,511 字节）、纯 7-bit ASCII `get-yanji.ps1`（5,752 字节）、`get-yanji.sh`（1,316 字节）、`install-local.sh`、`install-local.ps1` 摘要及 `v0.4.0` 历史 17 项资产保留状态；macOS Apple Silicon 本机独立桌面浏览器（`1440×900`）已完成 9 步端到端 GEO 闭环实测与 PR #76 全部 9 处修复前后复验（含真实公网官网体检与 3.4 节事实冲突检出、16 问豆包 + 百炼 `qwen3.7-plus` 32 次联网采样与 `composite_score === null`、确定性幻觉核查与纠偏简报、三大微动作零静默扣费预填、真实解释型文章 + `1024×1024` AI 配图阅读抽屉与 DOCX/HTML/MD 导出、3 条公开链接四态回链漏斗及离线单文件 HTML 战报零 CSP/零报错/零溢出）。**尚未跑 / 待验收：** OpenAI 真实付费联网调用、真实飞书/钉钉/企业微信 Webhook 投递、跨天定时自动巡检，以及历史待验收的 Linux amd64 Docker 完整手工业务流程与 Windows 本机桌面浏览器手工点击。
+当前正式版为 **`v0.4.1`**（2026-12-12，构建源 `833a7aec15bc523e2da42f8953b941109d1e74d1`，统一 `SHA256SUMS` 摘要 `e361f7ad7a3bad640cc347450de7455bf32f6013ec3e46611d4e8713b6032e94`）：
+
+| 维度 | `v0.4.1` 当前状态 |
+| --- | --- |
+| **自动化 CI 与四平台发布流** | [发行流 #48941491854](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/48941491854) 全部 12/12 任务通过（首轮因 QEMU `linux/arm64` `npm ci` 偶发超时重跑后全绿），覆盖双架构 SQLite + PostgreSQL + 全量 `npm run test:js`、四平台便携冷装、双架构 Docker 镜像、17 项正式资产，以及 macOS/Windows 各两项公开标准安装入口验收（[Mac 全新](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/48941491854/job/150560734169)、[Mac 中断接续](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/48941491854/job/150560734161)、[Windows 全新](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/48941491854/job/150560734213)、[Windows 中断接续](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/48941491854/job/150560734194)） |
+| **已实机验证（macOS Apple Silicon）** | 独立桌面浏览器（`1440×900`）跑通 9 步端到端 GEO 闭环及 PR #76 全部 9 处修复前后复验：含真实公网官网体检与 3.4 节事实冲突检出、16 问豆包 + 百炼 `qwen3.7-plus` 32 次联网采样（`composite_score === null`）、确定性幻觉核查与纠偏简报、三大微动作零静默扣费预填、真实解释型文章 + `1024×1024` AI 配图抽屉缩略图与 DOCX/HTML/MD 导出、3 条公开链接四态回链漏斗及离线单文件 HTML 战报零 CSP/零报错/零溢出；并已独立下载核对线上 `SHA256SUMS`（14 项条目，1,511 字节）、纯 7-bit ASCII `get-yanji.ps1`（5,752 字节）、`get-yanji.sh`（1,316 字节）、`install-local.sh`、`install-local.ps1` 及 `v0.4.0` 历史资产保留 |
+| **尚未跑 / 待验收边界** | OpenAI 真实付费联网调用、真实飞书/钉钉/企业微信 Webhook 投递、跨天定时自动巡检、Linux amd64 Docker 完整手工业务流程、Windows 本机桌面浏览器手工点击、Magpie 容器接入真实 Gateway Key 推理、渠道表中注明未验收的外部账号发布、Apple Developer ID 公证与 Windows EV 代码签名 |
+
+<details>
+<summary><strong>展开历史版本（v0.4.0 至 v0.1.0）详细验收记录</strong></summary>
 
 - **v0.4.0 正式发布（历史，2026-12-11）：** 构建源为 `9115d395bd82a8c37a4681fc7824dbe1c67d78de`，统一 `SHA256SUMS` 摘要为 `a849c014c223151ca2d009f27e8488e2b03a21e7ca36dfe999a1a150584e3950`。[发行流 #48805360892](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/48805360892) 共 12 项任务中 **11 项通过**，覆盖双架构完整测试/审计（SQLite 2,033 项 + PostgreSQL 553 项 + 全量 `npm run test:js`）、四平台原生组包与冷装验收（含 `macos-arm64`）、双架构 Docker 镜像、17 项正式资产上传，以及三项公开标准安装入口验收（[Mac 中断接续](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/48805360892/job/150112010344)、[Windows 全新](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/48805360892/job/150112010325)、[Windows 中断接续](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/48805360892/job/150112010579)），并已独立下载核对线上发布的 `SHA256SUMS`（14 项条目）、纯 7-bit ASCII `get-yanji.ps1`（5,752 字节）、`get-yanji.sh`（1,316 字节）、`install-local.sh`、`install-local.ps1` 摘要及 `v0.3.1` 历史 17 项资产保留状态。**尚未跑 / 待验收：** 发行流中的 `Mac 全新` 公开入口任务（[#150112005845](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/48805360892/job/150112005845)）因 GitHub `macos-15` 公共池排队 15 分钟未分配宿主机而超时取消（未执行步骤），待补跑；真实桌面浏览器多行业客户走查、真实付费外部多引擎/大模型调用、真实飞书/钉钉/企业微信 Webhook 投递与公网客户外链实抓均未跑。
 
@@ -233,20 +261,15 @@ bash scripts/install.sh
 
 - **v0.1.2 开箱即用正式发布（历史）：** 构建源为 `20d57bc17f541a3064a7c61b9b65d453a939c9cc`，统一 `SHA256SUMS` 摘要为 `a2e8d887efea5ad8e89c367613364b2039c34a51ce5dec720f59db8fd48984b9`。[发行流 #45768018488](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/45768018488) 的 12 项任务全部通过，覆盖双架构完整测试/审计、四平台原生组包验收、双架构 Docker 镜像、17 项正式资产上传，以及 macOS/Windows 各两项公开标准安装入口验收（[Mac 全新](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/45768018488/job/139745468654)、[Mac 中断接续](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/45768018488/job/139745468642)、[Windows 全新](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/45768018488/job/139745468597)、[Windows 中断接续](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/45768018488/job/139745468596)），并已核对线上发布的 `get-yanji.ps1` 为纯 7-bit ASCII、本机回环同源直连建立会话及防跨站/反代拒绝。公开入口自动化验收不扩大为真实 Windows/macOS 桌面 GUI 手工点击、特定智能体产品现场交付或真实模型推理验收。
 
-- **v0.1.1 通用智能体与本机入口修复重发（历史）：** [发行流 #45737825566](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/45737825566) 的 12 项任务全部通过，覆盖双架构测试/审计、四平台原生组包验收、双架构镜像、正式资产发布，以及 macOS/Windows 各两项公开标准安装入口验收（[Mac 全新](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/45737825566/job/139649102537)、[Mac 中断接续](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/45737825566/job/139649099554)、[Windows 全新](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/45737825566/job/139649101890)、[Windows 中断接续](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/45737825566/job/139649100868)）。构建源为 `6f797567dd18833412f1a6e0ff4c139129106949`。公开入口使用默认目录和 8000 端口，核对构建、只读交付状态、免账号 Cookie、工作区受保护 API，以及拒绝匿名和无 Cookie 绑定的令牌；不扩大为真实 GUI、特定智能体产品或模型推理验收。 先前源码的 Windows 中文目录、首次/重复注册与真实已注册快捷方式执行证据保留于 [原生验收流 #45665229256](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/45665229256/job/139385482871)。
+- **v0.1.1 通用智能体与本机入口修复重发（历史）：** [发行流 #45737825566](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/45737825566) 的 12 项任务全部通过，覆盖双架构测试/审计、四平台原生组包验收、双架构镜像、正式资产发布，以及 macOS/Windows 各两项公开标准安装入口验收（[Mac 全新](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/45737825566/job/139649102537)、[Mac 中断接续](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/45737825566/job/139649099554)、[Windows 全新](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/45737825566/job/139649101890)、[Windows 中断接续](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/45737825566/job/139649100868)）。构建源为 `6f797567dd18833412f1a6e0ff4c139129106949`。公开入口使用默认目录和 8000 端口，核对构建、只读交付状态、免账号 Cookie、工作区受保护 API，以及拒绝匿名和无 Cookie 绑定的令牌；不扩大为真实 GUI、特定智能体产品或模型推理验收。先前源码的 Windows 中文目录、首次/重复注册与真实已注册快捷方式执行证据保留于 [原生验收流 #45665229256](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/45665229256/job/139385482871)。
 
-- **2026-11-25 v0.1.1 安装修复重发（历史）：** 10 项发行任务全部成功，覆盖双架构测试/审计、四平台便携构建、Docker 镜像发布、资产发布和两场 Mac 公开入口验收（[该次修复重发流 #45594562303](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/45594562303)）。该次 Mac 标准公开入口分别验收：fresh 全新安装：通过；使用公开标准 `curl ... | sh`、默认目录和 8000 端口，服务就绪，已核对免账号 Cookie、工作区受保护 API 及拒绝匿名/无绑定令牌（[任务日志](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/45594562303/job/139153283994)）；interrupted 中断安装：通过；使用公开标准 `curl ... | sh`、默认目录和 8000 端口，服务就绪，已核对免账号 Cookie、工作区受保护 API 及拒绝匿名/无绑定令牌（[任务日志](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/45594562303/job/139153284005)）。入口证据仅含默认目录和端口、标准命令、工作台 Cookie 与受保护 API；不扩大为完整 GUI 或 Magpie 真实推理验收。 旧版安装在账号提示前中断、尚未生成实例密钥且默认数据库为空时，安装器会检查原配置与初始化/绑定状态，符合条件后接续本机免账号初始化；已有账号和数据保留。 v0.1.1 首次发行的八项任务成功和本地包验收属于历史记录，没有覆盖当时读者经生成引导脚本走 HTTPS 下载的入口，不能当作该入口成功证据。
+- **2026-11-25 v0.1.1 安装修复重发（历史）：** 10 项发行任务全部成功，覆盖双架构测试/审计、四平台便携构建、Docker 镜像发布、资产发布和两场 Mac 公开入口验收（[该次修复重发流 #45594562303](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/45594562303)）。该次 Mac 标准公开入口分别验收：fresh 全新安装通过（[任务日志](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/45594562303/job/139153283994)）；interrupted 中断安装通过（[任务日志](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/45594562303/job/139153284005)）。入口证据仅含默认目录和端口、标准命令、工作台 Cookie 与受保护 API；不扩大为完整 GUI 或 Magpie 真实推理验收。
 
-- **v0.1.1 首次发行历史验证：** 本机全量 PHP 共运行 1740 项，1739 项通过、1 项因平台条件跳过，共 13032 项断言；默认 `npm run test:js` 通过。维护者已确认 Apple Silicon Mac 候选安装、更新、免登录工作台及本机 Magpie 服务检测与目录读取。正式四平台发行 CI 另见：8 个任务全部通过：双架构完整测试与审计、四平台组包和原生验收、双架构镜像及 17 项发行资产上传（[发行流 #45572085735](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/45572085735)）。当前来源截图仍为第三方直连，Magpie 激活与真实推理未跑；四平台正式包的完整 GUI 人工验收尚未完成，Windows 桌面与 Linux amd64 Docker 完整手工流程仍待验收。以下 `v0.1.0` 结果为历史验证。
-- **自动化测试与 v0.1.0 发布流水线：** SQLite、PostgreSQL、前端、字体与技能快照均具备自动化测试（本地运行见 [贡献指南](CONTRIBUTING.md)）。`v0.1.0` 正式发布流（[#45369285542](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/45369285542)）全部 8 项任务通过，已公开 [GitHub Release v0.1.0](https://github.com/Mellowing-Potato/yanji-geo-saas/releases/tag/v0.1.0)（17 项资产）与双架构 Docker 镜像。自动化测试通过不等于全部真实第三方平台账号均已验收。
-- **界面实测：** 新安装、登录与退出、三种真实模型连接、材料入库和检索、豆包监测、标题内容生成、报告下载、用量、未知结果不自动重发、窄屏模型表单。
-- **Magpie 实测：** 原生回环接入已实测文本请求、队列生成结构化标题报告和合成扫描件识别。
-- **四平台免 Docker 便携版验收（v0.1.0）：**
-  - **macOS Apple Silicon (`macos-arm64`)**：本地实机与 `macos-15` 发布流全链路验收均已通过（无宿主机 Python 冷安装、`doctor`、私有静态 404 护栏、501 作业轮换、2 秒超时接替、优雅停止排空、备份恢复、同实例重装与共享缓存复用、缓存与清单编码篡改拒绝、11 技能渲染、真实浏览器登录/工作台/模型配置/建项）。
-  - **Windows x64 (`windows-x86_64`)**：原生 `windows-2025` 发布流全链路构建与验收通过（无 Mercure/Vulcain FrankenPHP + Brotli 1.2.1 + PHP 8.5.13 ZTS + 随包 Python 3.12.16 + 字体、11 技能渲染、中文空格路径冷安装、`yanji.cmd` 帮助与 `doctor`、私有静态 404、501 作业轮换、2 秒超时接替、优雅停止、备份恢复、重装/缓存复用与篡改拒绝）。
-  - **Linux (`linux-x86_64` / `linux-aarch64`)**：原生 `ubuntu-24.04`（x86_64）与 `ubuntu-24.04-arm`（ARM64）在 `v0.1.0` 发布流中均已通过 11 技能渲染与完整便携冷安装、404、超时、轮换、排空、恢复与篡改拒绝验收；arm64 亦在原架构 VM 实测通过。Intel Mac (`macos-x64`) 不纳入便携包范围。
-- **Docker 平台：** Apple 芯片 Mac / Linux arm64 容器及独立冷安装回归已验证；Linux amd64 与 arm64 双架构 CI 测试及镜像构建推送已通过，Linux amd64 Docker 的完整手工业务流程仍待实测。
-- **未验证与本版不含：** Windows 本机桌面浏览器手工点击验收、Magpie 容器接入的真实 Gateway Key 鉴权和推理、其他视觉模型、渠道表中注明未验收的真实外部账号发布、Apple Developer ID 公证与 Windows EV 代码签名。
+- **v0.1.1 首次发行与 v0.1.0 历史验证：**
+  - `v0.1.1` 首次发行本机全量 PHP 运行 1,740 项（1,739 通过、1 跳过，13,032 断言），`npm run test:js` 通过；正式四平台发行 CI（[#45572085735](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/45572085735)）8/8 任务通过。
+  - `v0.1.0` 发布流（[#45369285542](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/45369285542)）8/8 任务通过，覆盖四平台免 Docker 便携版（`macos-arm64`、`windows-x86_64`、`linux-x86_64`、`linux-aarch64`）全链路冷安装、11 技能渲染、404 护栏、501 作业轮换、超时接替、备份恢复与篡改拒绝，以及界面与 Magpie 原生回环文本/视觉实测（本地测试命令见 [贡献指南](CONTRIBUTING.md)）。Intel Mac (`macos-x64`) 不纳入便携包范围。
+
+</details>
 
 ---
 
