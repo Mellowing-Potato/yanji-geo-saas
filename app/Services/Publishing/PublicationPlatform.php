@@ -14,8 +14,52 @@ final class PublicationPlatform
         'reddit' => ['Reddit', ['reddit.com', 'redd.it']],
         'x' => ['X', ['x.com', 'twitter.com']],
         'linkedin' => ['LinkedIn', ['linkedin.com']],
+        'toutiao' => ['今日头条', ['toutiao.com']],
+        'baijiahao' => ['百家号', ['baijiahao.baidu.com', 'author.baidu.com']],
+        'sohu' => ['搜狐号', ['sohu.com']],
+        'netease' => ['网易号', ['163.com']],
+        'csdn' => ['CSDN', ['csdn.net']],
+        'juejin' => ['稀土掘金', ['juejin.cn']],
+        'tencent_cloud' => ['腾讯云开发者社区', ['cloud.tencent.com']],
         'custom' => ['自定义平台', []],
     ];
+
+    /**
+     * Public article pages for platforms whose editors, dashboards and profiles share the same
+     * registrable domain. Only these exact host/path shapes count as evidence of a public post.
+     *
+     * @var array<string, list<array{0: string, 1: string}>>
+     */
+    private const PUBLIC_ARTICLE_PATTERNS = [
+        'toutiao' => [
+            ['~^(?:www\.|m\.)?toutiao\.com$~', '~^/(?:article|w)/\d+/?$~'],
+            ['~^(?:www\.|m\.)?toutiao\.com$~', '~^/[ai]\d+/?$~'],
+        ],
+        'baijiahao' => [
+            ['~^baijiahao\.baidu\.com$~', '~^/s/?$~'],
+        ],
+        'sohu' => [
+            ['~^(?:www\.|m\.)?sohu\.com$~', '~^/a/\d+_\d+/?$~'],
+        ],
+        'netease' => [
+            ['~^(?:www\.|m\.)?163\.com$~', '~^/dy/article/[A-Za-z0-9]{8,32}\.html$~'],
+        ],
+        'csdn' => [
+            ['~^blog\.csdn\.net$~', '~^/[A-Za-z0-9_-]{1,64}/article/details/\d+/?$~'],
+        ],
+        'juejin' => [
+            ['~^juejin\.cn$~', '~^/post/\d+/?$~'],
+        ],
+        'tencent_cloud' => [
+            ['~^cloud\.tencent\.com$~', '~^/developer/article/\d+/?$~'],
+        ],
+    ];
+
+    /** @return list<string> */
+    public static function keys(): array
+    {
+        return array_keys(self::PLATFORMS);
+    }
 
     public static function label(string $platform, ?string $custom = null): string
     {
@@ -70,6 +114,9 @@ final class PublicationPlatform
                     && is_string($query['sn'] ?? null) && $query['sn'] !== '');
         }
         $host = strtolower((string) parse_url($url, PHP_URL_HOST));
+        if (isset(self::PUBLIC_ARTICLE_PATTERNS[$platform])) {
+            return self::matchesPublicArticle($platform, $host, $path, $query);
+        }
         if ($platform === 'xiaohongshu' && ($host === 'creator.xiaohongshu.com'
             || preg_match('~^/user/profile(?:/|$)~i', $path))) {
             return false;
@@ -81,5 +128,23 @@ final class PublicationPlatform
 
         // A platform homepage or editor is not evidence of a public post.
         return $path !== '/' && ! preg_match('~/(?:edit|editor|write|drafts?)(?:/|$)~i', $path);
+    }
+
+    /** @param array<array-key, mixed> $query */
+    private static function matchesPublicArticle(string $platform, string $host, string $path, array $query): bool
+    {
+        if ($platform === 'baijiahao') {
+            $id = $query['id'] ?? null;
+            if (! is_string($id) || ! ctype_digit($id)) {
+                return false;
+            }
+        }
+        foreach (self::PUBLIC_ARTICLE_PATTERNS[$platform] as [$hostPattern, $pathPattern]) {
+            if (preg_match($hostPattern, $host) && preg_match($pathPattern, $path)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
