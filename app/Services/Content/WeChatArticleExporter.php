@@ -95,27 +95,27 @@ class WeChatArticleExporter
             $this->normalizeAttributes($node, $tag);
 
             $style = match ($tag) {
-                'h1' => 'font-size:24px;line-height:1.35;font-weight:700;color:#111827;margin:28px 0 16px;padding-bottom:10px;border-bottom:1px solid #e5e7eb;',
-                'h2' => 'font-size:21px;line-height:1.45;font-weight:700;color:#111827;margin:26px 0 14px;padding-left:12px;border-left:4px solid #2563eb;',
-                'h3' => 'font-size:18px;line-height:1.55;font-weight:700;color:#111827;margin:22px 0 12px;',
-                'h4' => 'font-size:16px;line-height:1.6;font-weight:700;color:#111827;margin:18px 0 10px;',
-                'p' => 'font-size:16px;line-height:1.9;color:#374151;margin:0 0 16px;',
-                'strong' => 'font-weight:700;color:#111827;',
-                'em' => 'font-style:italic;color:#374151;',
-                'a' => 'color:#2563eb;text-decoration:underline;text-underline-offset:3px;',
-                'blockquote' => 'margin:18px 0;padding:12px 16px;border-left:4px solid #93c5fd;background:#f8fafc;color:#475569;',
-                'ul', 'ol' => 'margin:0 0 16px 22px;padding:0;color:#374151;',
-                'li' => 'font-size:16px;line-height:1.85;margin:6px 0;',
-                'img' => 'display:block;max-width:100%;height:auto;margin:22px auto;border-radius:6px;',
-                'pre' => 'overflow:auto;margin:18px 0;padding:14px 16px;border-radius:6px;background:#111827;color:#f9fafb;font-size:13px;line-height:1.7;',
+                'h1' => 'font-size:22px;line-height:1.35;font-weight:600;color:#171A18;letter-spacing:0.01em;margin:0 0 18px;padding-bottom:12px;border-bottom:1px solid #DFE1DF;',
+                'h2' => 'font-size:19px;line-height:1.4;font-weight:600;color:#171A18;letter-spacing:0.01em;margin:28px 0 10px;',
+                'h3' => 'font-size:17px;line-height:1.45;font-weight:600;color:#2D5F4C;margin:22px 0 8px;',
+                'h4' => 'font-size:15px;line-height:1.45;font-weight:600;color:#171A18;margin:18px 0 6px;',
+                'p' => 'font-size:16px;line-height:1.72;letter-spacing:0.02em;color:#171A18;margin:0 0 16px;',
+                'strong' => 'font-weight:600;color:#171A18;',
+                'em' => 'font-style:normal;font-weight:600;color:#214738;',
+                'a' => 'color:#2D5F4C;text-decoration:none;border-bottom:1px solid #BDD4CA;',
+                'blockquote' => 'margin:18px 0;padding:12px 16px;border-radius:6px;background:#F8F8F7;color:#484E4A;font-size:15px;line-height:1.68;',
+                'ul', 'ol' => 'margin:0 0 16px;padding-left:22px;color:#171A18;',
+                'li' => 'font-size:16px;line-height:1.72;margin:6px 0;',
+                'img' => 'display:block;max-width:100%;height:auto;margin:20px auto;border-radius:8px;',
+                'pre' => 'overflow:auto;margin:18px 0;padding:14px 16px;border-radius:8px;background:#F8F8F7;border:1px solid #EAECEB;color:#171A18;font-size:13.5px;line-height:1.6;letter-spacing:0;',
                 'code' => $node->parentNode instanceof DOMElement && strtolower($node->parentNode->tagName) === 'pre'
-                    ? 'font-family:Menlo,Consolas,monospace;color:inherit;background:transparent;'
-                    : 'font-family:Menlo,Consolas,monospace;background:#f3f4f6;color:#111827;border-radius:4px;padding:2px 5px;font-size:14px;',
-                'table' => 'width:100%;border-collapse:collapse;margin:16px 0;background:#ffffff;',
-                'th' => 'border:1px solid #e5e7eb;background:#f9fafb;color:#111827;padding:9px 10px;font-weight:700;text-align:left;font-size:14px;line-height:1.6;',
-                'td' => 'border:1px solid #e5e7eb;color:#374151;padding:9px 10px;text-align:left;font-size:14px;line-height:1.6;',
-                'hr' => 'border:none;border-top:1px solid #e5e7eb;margin:24px 0;',
-                'div' => $this->isTableWrapper($node) ? 'overflow-x:auto;margin:16px 0;' : '',
+                    ? 'font-family:"SF Mono",Menlo,Consolas,monospace;color:inherit;background:transparent;letter-spacing:0;'
+                    : 'font-family:inherit;background:#EFEFED;color:#171A18;border-radius:4px;padding:2px 5px;font-size:15px;',
+                'table' => 'width:100%;border-collapse:collapse;margin:18px 0;background:#FFFFFF;font-size:14px;',
+                'th' => 'border:none;border-bottom:1px solid #B8BDB9;background:transparent;color:#171A18;padding:8px 10px;font-weight:600;text-align:left;font-size:14px;line-height:1.5;',
+                'td' => 'border:none;border-bottom:1px solid #EAECEB;color:#484E4A;padding:8px 10px;text-align:left;font-size:14px;line-height:1.55;vertical-align:top;',
+                'hr' => 'border:none;border-top:1px solid #EAECEB;margin:26px 0;',
+                'div' => $this->isTableWrapper($node) ? 'overflow-x:auto;margin:18px 0;' : '',
                 default => '',
             };
 
@@ -168,6 +168,6 @@ class WeChatArticleExporter
 
     private function baseStyle(): string
     {
-        return 'display:block;max-width:677px;margin:0 auto;padding:0;color:#374151;font-size:16px;line-height:1.9;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;';
+        return 'display:block;max-width:677px;margin:0 auto;padding:0;color:#171A18;font-size:16px;line-height:1.72;letter-spacing:0.02em;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Noto Sans SC","Microsoft YaHei",sans-serif;';
     }
 }
