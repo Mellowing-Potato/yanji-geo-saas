@@ -10,6 +10,7 @@ export const CSS_FILES = Object.freeze([
     'geo-workspace-ui.css', 'geo-report-reader.css', 'geo-analytics.css',
     'geo-visibility.css', 'geo-manual-publish.css',
     'geo-components.css', 'geo-project-home.css',
+    'geo-login.css', 'geo-reading.css',
 ]);
 
 // 61ae322 实测：30 种阴影、8 处超限圆角、1385 个间距 px、26 个别名、

@@ -113,6 +113,15 @@ body.geo-app .workspace-topbar .workspace-help {
   text-decoration: none;
   cursor: pointer;
 }
+body.geo-app .workspace-topbar .workspace-help svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 body.geo-app .workspace-topbar .workspace-help:hover { background: var(--md-surface-hover); }
 body.geo-app .workspace-topbar .workspace-help:disabled { color: var(--md-text-disabled); cursor: default; }
 body.geo-app .workspace-topbar .topbar-user { position: relative; flex: 0 0 auto; }
@@ -148,19 +157,24 @@ body.geo-app .workspace-topbar .topbar-avatar {
   color: var(--md-text-secondary);
 }
 body.geo-app .workspace-topbar .topbar-avatar svg {
-  width: 17px;
-  height: 17px;
+  width: 16px;
+  height: 16px;
   fill: none;
   stroke: currentColor;
   stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 body.geo-app .workspace-topbar .topbar-chevron {
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
   fill: none;
   stroke: currentColor;
   stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
   color: var(--md-text-muted);
+  transition: transform var(--md-motion-fast);
 }
 body.geo-app .workspace-topbar .topbar-user[open] .topbar-chevron { transform: rotate(180deg); }
 body.geo-app .workspace-topbar .topbar-user-panel {
@@ -302,7 +316,7 @@ body.geo-app .workspace-sidebar .workspace-menu-group:hover { background: var(--
 body.geo-app .workspace-sidebar .workspace-menu-group > span {
   color: var(--md-text-muted);
   font-size: var(--md-fs-xs);
-  transition: transform .16s var(--md-ease-gentle);
+  transition: transform var(--md-motion-fast);
 }
 body.geo-app .workspace-sidebar .workspace-menu-group[aria-expanded="false"] > span { transform: rotate(-90deg); }
 body.geo-app .workspace-sidebar .workspace-menu-items { display: grid; gap: var(--md-space-hair); margin: 0; padding: 0; list-style: none; }
@@ -624,7 +638,7 @@ body.geo-app .workspace-search {
 }
 body.geo-app .workspace-search:hover { border-color: var(--md-border-strong); }
 body.geo-app .workspace-search > span { flex: 1; }
-body.geo-app .workspace-search svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; }
+body.geo-app .workspace-search svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 body.geo-app .workspace-search kbd,
 body.geo-app .workspace-command kbd {
   padding: 0 var(--md-space-1); border: 1px solid var(--md-border); border-radius: var(--md-radius-xs);
@@ -655,10 +669,11 @@ body.geo-app .workspace-command-empty { padding: var(--md-space-6); text-align: 
 
 body.geo-app .workspace-create { position: relative; }
 body.geo-app .workspace-create-button {
-  display: inline-flex; align-items: center; justify-content: center; height: 36px; padding: 0 var(--md-space-4);
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--md-space-1); height: 36px; padding: 0 var(--md-space-4);
   border: 1px solid var(--md-border); border-radius: var(--md-radius-sm); background: var(--md-surface);
   color: var(--md-text-strong); font: var(--md-type-label); white-space: nowrap; cursor: pointer;
 }
+body.geo-app .workspace-create-button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 body.geo-app .workspace-create-button:hover,
 body.geo-app .workspace-create-button[aria-expanded="true"] { background: var(--md-surface-hover); border-color: var(--md-border-strong); }
 body.geo-app .workspace-create-menu {

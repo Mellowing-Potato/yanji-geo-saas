@@ -38,6 +38,7 @@
   --md-font-sans: "GEO Sans";
   --md-font-mono: "GEO Mono", "GEO Sans";
   --md-type-page: 600 24px/1.35 var(--md-font-sans);
+  --md-type-article-h2: 600 20px/1.4 var(--md-font-sans);
   --md-type-section: 600 16px/1.45 var(--md-font-sans);
   --md-type-subheading: 600 14px/1.45 var(--md-font-sans);
   --md-type-ui: 400 13px/1.55 var(--md-font-sans);
@@ -76,11 +77,10 @@
   --md-leading-none: 1; --md-leading-ui: 1.6; --md-leading-reading: 1.85;
   --md-bp-sm: 640px; --md-bp-md: 900px; --md-bp-lg: 1200px; --md-bp-xl: 1600px;
 
-  /* 缓动 · 权威源里一直有、这份生产副本此前漏了。
-     现存 9 个页面引用 0 次，所以补进来同样是零影响；
-     但重做稿要用 10 处，**不补的话 transition / animation 整条声明失效**
-     （未定义的 var() 会让整条声明在计算值阶段作废，不是回退成 ease）。 */
-  --md-ease-gentle: cubic-bezier(.25,.1,.25,1);
+  /* 缓动：统一纯 ease-out 两档节奏（零 ease-in-out、零弹性过冲）。 */
+  --md-ease-gentle: cubic-bezier(.16,1,.3,1);
   --md-ease-snappy: cubic-bezier(.2,.8,.2,1);
-  --md-ease-spring: cubic-bezier(.34,1.56,.64,1);
+  --md-ease-spring: cubic-bezier(.16,1,.3,1);
+  --md-motion-fast: .12s var(--md-ease-snappy);
+  --md-motion-slow: .22s var(--md-ease-gentle);
 }

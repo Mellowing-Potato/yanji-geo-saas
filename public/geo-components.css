@@ -53,7 +53,7 @@
   background: var(--md-surface); color: var(--md-text-strong);
   font-family: var(--md-font-sans); font-size: var(--md-fs-compact); font-weight: var(--md-weight-medium);
   line-height: var(--md-leading-tight); white-space: nowrap; text-decoration: none; cursor: pointer;
-  transition: background-color .12s var(--md-ease-gentle), border-color .12s var(--md-ease-gentle);
+  transition: background-color var(--md-motion-fast), border-color var(--md-motion-fast);
 }
 .geo-app :is(.md-btn, .button, .btn):hover {
   background: var(--md-surface-soft); border-color: var(--md-border-strong);
@@ -95,7 +95,7 @@
   border: 1px solid transparent; border-radius: var(--md-radius-sm);
   background: transparent; color: var(--md-text-muted);
   font: inherit; font-size: var(--md-fs-md); line-height: var(--md-leading-none); cursor: pointer;
-  transition: background .15s, color .15s;
+  transition: background var(--md-motion-fast), color var(--md-motion-fast);
 }
 .geo-app .md-iconbtn:hover { background: var(--md-surface-hover); color: var(--md-text); }
 /* A2 · END */

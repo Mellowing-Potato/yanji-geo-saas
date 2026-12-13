@@ -193,7 +193,8 @@ a { color: var(--md-primary-hover); text-decoration: none; }
 .geo-visibility .answer--markdown p { margin: 0 0 var(--md-space-3); }
 .geo-visibility .answer--markdown ul, .geo-visibility .answer--markdown ol { margin: 0 0 var(--md-space-3); padding-left: var(--md-space-5); }
 .geo-visibility .answer--markdown li { margin: var(--md-space-1) 0; }
-.geo-visibility .answer--markdown blockquote { margin: 0 0 var(--md-space-3); padding: var(--md-space-2) var(--md-space-3); border-left: 3px solid var(--md-border-strong); background: var(--md-surface-soft); border-radius: var(--md-radius-xs); }
+.geo-visibility .answer--markdown blockquote { position: relative; margin: 0 0 var(--md-space-3); padding: var(--md-space-2) var(--md-space-3) var(--md-space-2) var(--md-space-4); background: var(--md-surface-soft); border-radius: var(--md-radius-xs); color: var(--md-text-secondary); }
+.geo-visibility .answer--markdown blockquote::before { content: ""; position: absolute; left: var(--md-space-2); top: 0.45em; bottom: 0.45em; width: 3px; border-radius: var(--md-radius-pill); background: var(--md-border-strong); }
 .geo-visibility .answer--markdown table { width: 100%; border-collapse: collapse; margin: var(--md-space-3) 0; font-size: var(--md-fs-xs); line-height: var(--md-leading-ui); }
 .geo-visibility .answer--markdown th, .geo-visibility .answer--markdown td { border: 1px solid var(--md-border); padding: var(--md-space-2) var(--md-space-3); text-align: left; vertical-align: top; }
 .geo-visibility .answer--markdown th { background: var(--md-surface-soft); color: var(--md-text-strong); font-weight: var(--md-weight-semibold); }
@@ -265,7 +266,8 @@ a { color: var(--md-primary-hover); text-decoration: none; }
 .geo-visibility .gv-audit-body { display: grid; gap: var(--md-space-1); margin-top: var(--md-space-2); padding-top: var(--md-space-2); border-top: 1px solid var(--md-border-subtle); }
 .geo-visibility .gv-evidence-box { padding: var(--md-space-4); border: 1px solid var(--md-primary-border); border-radius: var(--md-radius-md); background: var(--md-surface); display: flex; flex-direction: column; gap: var(--md-space-3); }
 .geo-visibility .gv-evidence-item { padding: var(--md-space-3); border: 1px solid var(--md-border-subtle); border-radius: var(--md-radius-sm); background: var(--md-surface-soft); display: flex; flex-direction: column; gap: var(--md-space-2); font-size: var(--md-fs-xs); line-height: var(--md-leading-ui); }
-.geo-visibility .gv-evidence-quote { padding: var(--md-space-2) var(--md-space-3); border-left: 3px solid var(--md-border-strong); color: var(--md-text-secondary); background: var(--md-surface); border-radius: var(--md-radius-xs); overflow-wrap: anywhere; }
+.geo-visibility .gv-evidence-quote { position: relative; padding: var(--md-space-2) var(--md-space-3) var(--md-space-2) var(--md-space-4); color: var(--md-text-secondary); background: var(--md-surface); border-radius: var(--md-radius-xs); overflow-wrap: anywhere; }
+.geo-visibility .gv-evidence-quote::before { content: ""; position: absolute; left: var(--md-space-2); top: 0.45em; bottom: 0.45em; width: 3px; border-radius: var(--md-radius-pill); background: var(--md-border-strong); }
 .geo-visibility .gv-opp-list { display: flex; flex-direction: column; gap: var(--md-space-3); }
 .geo-visibility .gv-opp-card { padding: var(--md-space-4); border: 1px solid var(--md-border); border-radius: var(--md-radius-sm); background: var(--md-surface); display: flex; flex-direction: column; gap: var(--md-space-2); font-size: var(--md-fs-xs); line-height: var(--md-leading-ui); }
 .geo-visibility .gv-opp-actions { margin: 0; padding-left: var(--md-space-5); color: var(--md-text-secondary); }
@@ -295,7 +297,8 @@ a { color: var(--md-primary-hover); text-decoration: none; }
 .geo-visibility .gv-cmp-question-card { padding: var(--md-space-4); border: 1px solid var(--md-border); border-radius: var(--md-radius-md); background: var(--md-surface); display: flex; flex-direction: column; gap: var(--md-space-3); }
 .geo-visibility .gv-cmp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: var(--md-space-3); }
 .geo-visibility .gv-cmp-cell { padding: var(--md-space-3); border: 1px solid var(--md-border-subtle); border-radius: var(--md-radius-sm); background: var(--md-surface-soft); display: flex; flex-direction: column; gap: var(--md-space-2); font-size: var(--md-fs-xs); line-height: var(--md-leading-ui); min-width: 0; }
-.geo-visibility .gv-cmp-excerpt { padding: var(--md-space-2) var(--md-space-3); border-left: 3px solid var(--md-border-strong); border-radius: var(--md-radius-xs); background: var(--md-surface); color: var(--md-text-secondary); overflow-wrap: anywhere; }
+.geo-visibility .gv-cmp-excerpt { position: relative; padding: var(--md-space-2) var(--md-space-3) var(--md-space-2) var(--md-space-4); border-radius: var(--md-radius-xs); background: var(--md-surface); color: var(--md-text-secondary); overflow-wrap: anywhere; }
+.geo-visibility .gv-cmp-excerpt::before { content: ""; position: absolute; left: var(--md-space-2); top: 0.45em; bottom: 0.45em; width: 3px; border-radius: var(--md-radius-pill); background: var(--md-border-strong); }
 .geo-visibility .gv-mono { font-family: var(--md-font-mono); font-size: var(--md-fs-xs); }
 .geo-visibility .gv-dist-list { display: flex; flex-direction: column; gap: var(--md-space-2); }
 .geo-visibility .gv-dist-row { display: grid; gap: var(--md-space-1); padding: var(--md-space-3); border: 1px solid var(--md-border-subtle); border-radius: var(--md-radius-sm); background: var(--md-surface-soft); text-align: left; cursor: pointer; font-family: var(--md-font-sans); color: var(--md-text-secondary); }

@@ -35,10 +35,10 @@
     <span class="topbar-spacer"></span>
     <div class="workspace-global-actions">
         <button class="workspace-search" id="workspaceSearchButton" type="button" aria-haspopup="dialog" aria-controls="workspaceCommandPalette" aria-label="搜索页面、文章和操作（⌘K / Ctrl+K）">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><span>搜索页面、文章…</span><kbd>⌘K</kbd>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.75" cy="8.75" r="5.25"/><path d="m12.75 12.75 4 4"/></svg><span>搜索页面、文章…</span><kbd>⌘K</kbd>
         </button>
         <div class="workspace-create">
-            <button class="workspace-create-button" id="workspaceNewButton" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="workspaceNewMenu">＋ 新建</button>
+            <button class="workspace-create-button" id="workspaceNewButton" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="workspaceNewMenu"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11"/></svg>新建</button>
             <div class="workspace-create-menu" id="workspaceNewMenu" role="menu" aria-label="新建" hidden>
                 <button type="button" role="menuitem" data-shell-action="write">写新文章<span>内容生产</span></button>
                 <button type="button" role="menuitem" data-shell-action="skill">执行技能<span>诊断、拓词等</span></button>
@@ -49,12 +49,12 @@
     </div>
 
     @if($workspaceHelpUrl !== '')
-        <a class="workspace-help" href="{{ $workspaceHelpUrl }}" aria-label="帮助文档" title="帮助文档">?</a>
+        <a class="workspace-help" href="{{ $workspaceHelpUrl }}" aria-label="帮助文档" title="帮助文档"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.25"/><path d="M8.1 7.75a2.1 2.1 0 0 1 3.85 1.15c0 1.25-1.95 1.55-1.95 2.75"/><circle cx="10" cy="14.2" r=".75" fill="currentColor" stroke="none"/></svg></a>
     @endif
     <details class="topbar-user" id="accountMenu">
         <summary id="accountMenuButton" aria-label="打开用户菜单">
-            <span class="topbar-avatar" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/></svg></span>
-            <span id="userLabel">—</span><svg class="topbar-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+            <span class="topbar-avatar" aria-hidden="true"><svg viewBox="0 0 20 20"><circle cx="10" cy="6.75" r="2.9"/><path d="M4.5 16.5v-1.25a5.5 5.5 0 0 1 11 0v1.25"/></svg></span>
+            <span id="userLabel">—</span><svg class="topbar-chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="m5.5 7.75 4.5 4.5 4.5-4.5"/></svg>
         </summary>
         <div class="topbar-user-panel">
             <p class="topbar-user-caption">{{ $workspaceDesktopMode ? '本机工作区' : '当前登录' }}</p><p id="accountMenuIdentity"></p>

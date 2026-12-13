@@ -86,7 +86,7 @@ a { color: var(--md-primary-hover); text-decoration: none; }
 
 /* 骨架 / 占位 */
 .skeleton { display: flex; flex-direction: column; gap: var(--md-space-2); padding: var(--md-space-3) 0; }
-.sk { height: 12px; border-radius: var(--md-radius-sm); background: linear-gradient(90deg, var(--md-surface-soft) 25%, var(--md-surface-hover) 37%, var(--md-surface-soft) 63%); background-size: 400% 100%; animation: mp-shimmer 1.2s ease-in-out infinite; }
+.sk { height: 12px; border-radius: var(--md-radius-sm); background: linear-gradient(90deg, var(--md-surface-soft) 25%, var(--md-surface-hover) 37%, var(--md-surface-soft) 63%); background-size: 400% 100%; animation: mp-shimmer 1.2s var(--md-ease-gentle) infinite; }
 .sk.w80 { width: 80%; } .sk.w60 { width: 60%; } .sk.w40 { width: 40%; }
 @keyframes mp-shimmer { 0% { background-position: 100% 0; } 100% { background-position: -100% 0; } }
 
