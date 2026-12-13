@@ -123,27 +123,9 @@ check('ClientPeriodicReportExporter 采用纯白纸出版物风格、三线表�
     assert.match(periodicPhp, /@media print\s*\{[\s\S]*break-after:\s*avoid;/);
 });
 
-// 5. READMEs: zero em-dashes, local brand SVG, no remote shields.io pixels, progressive disclosure.
-for (const doc of ['README.md', 'README.en.md']) {
-    check(`${doc} 零长破折号、居中本地品牌 Logo、无远程徽章且折叠历史验收记录`, () => {
-        const text = read(doc);
-        assert.equal(text.includes('\u2014'), false, `${doc} must not contain U+2014 em-dash`);
-        assert.equal(text.includes('shields.io'), false, `${doc} must not embed remote shields.io images`);
-        assert.ok(text.includes('public/brand/yanji/v1/yanji-horizontal.svg'), `${doc} must embed local SVG logo`);
-        assert.ok((text.match(/<details>/g) || []).length >= 3, `${doc} must fold secondary/historical details`);
-    });
-}
-
-// 6. AGENTS.md provenance stripped to docs/incidents.md.
-check('AGENTS.md 保持精简不变量并将历史提交证据归档至 docs/incidents.md', () => {
-    const agents = read('AGENTS.md');
-    const incidents = read('docs/incidents.md');
-    assert.ok(Buffer.byteLength(agents, 'utf8') < 6000, `AGENTS.md should stay concise (<6KB), got ${Buffer.byteLength(agents, 'utf8')}`);
-    assert.ok(agents.includes('docs/incidents.md'));
-    assert.ok(incidents.includes('Seen 7×') && incidents.includes('17c33ea'));
-});
-
-// 7. P2: Skill-overlay renderers unified on Yanji Stone-White & Deep-Pine.
+// 5. P2: Skill-overlay renderers unified on Yanji Stone-White & Deep-Pine.
+// (README.md / AGENTS.md / docs/incidents.md are excluded by .dockerignore and
+// verified on the host repository in scripts/checks/test_docs_craft.py.)
 check('skill-overlays/report_theme.py 定义言及石白深松色板且 10 份渲染脚本全部接入并清除旧色值', () => {
     const themePy = read('skill-overlays/report_theme.py');
     assert.ok(themePy.includes('BRAND = "#2D5F4C"'));
