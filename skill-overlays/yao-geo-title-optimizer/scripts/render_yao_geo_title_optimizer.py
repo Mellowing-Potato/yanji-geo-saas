@@ -16,6 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from render_formats import OutputFormats
+import report_theme as theme
 from xml.etree import ElementTree as ET
 from xml.sax.saxutils import escape as xml_escape
 
@@ -104,13 +105,16 @@ def render_html(data: dict) -> str:
     tips = ''.join('<li>' + html.escape(item) + '</li>' for item in advice(data))
     return f'''<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{html.escape(data['report_title'])}</title><style>
-:root{{--paper:#fff;--ink:#141413;--muted:#555;--brand:#1B365D;--border:#d8d3c6}}
-body{{margin:0;background:var(--paper);color:var(--ink);font-family:"Source Han Sans SC","PingFang SC","Microsoft YaHei",sans-serif;line-height:1.55}}
-main{{max-width:980px;margin:auto;padding:32px 24px 64px}}h1,h2{{font-family:"TsangerJinKai02","Source Han Serif SC","Noto Serif CJK SC",serif;font-weight:500}}
-h1{{font-size:34px}}h2{{font-size:23px;border-bottom:1px solid var(--border);padding-bottom:8px}}.meta{{color:var(--muted)}}
-table{{width:100%;border-collapse:collapse;table-layout:fixed}}th,td{{border:1px solid var(--border);padding:9px;text-align:left;overflow-wrap:anywhere}}
-th{{background:#f5f4ed;color:var(--brand)}}.note{{padding:12px 16px;border-left:3px solid var(--brand);background:#faf9f5}}
-@page{{size:A4;margin:20mm 18mm}}@media print{{main{{padding:0}}th,td{{font-size:10px}}tr{{break-inside:avoid}}}}
+:root{{{theme.ROOT_CSS_VARS}}}
+*{{box-sizing:border-box}}
+body{{margin:0;background:var(--paper);color:var(--ink);font-family:{theme.FONT_SANS};line-height:1.66;letter-spacing:.02em;hanging-punctuation:allow-end}}
+main{{max-width:980px;margin:auto;padding:36px 24px 64px}}h1,h2{{font-family:{theme.FONT_SERIF};font-weight:500;letter-spacing:0;color:var(--ink)}}
+h1{{font-size:32px;line-height:1.2;margin:0 0 8px}}h2{{font-size:21px;line-height:1.28;border-bottom:1px solid var(--line);padding-bottom:8px;margin:28px 0 14px}}.meta{{color:var(--muted);font-size:13px}}
+table{{width:100%;border-collapse:collapse;table-layout:fixed;border-top:1.5px solid var(--ink);border-bottom:1.5px solid var(--ink);letter-spacing:0}}th,td{{border:0;border-bottom:1px solid var(--line-soft);padding:9px 10px;text-align:left;vertical-align:top;overflow-wrap:anywhere;word-break:break-word;font-size:13.5px;line-height:1.5;color:var(--ink-secondary)}}
+tbody tr:last-child td{{border-bottom:0}}th:first-child,td:first-child{{padding-left:4px}}th:last-child,td:last-child{{padding-right:4px}}
+th{{background:var(--canvas);border-bottom:1px solid var(--line-strong);color:var(--brand);font-weight:600}}.note{{padding:13px 16px;border:1px solid var(--line-soft);border-left:3px solid var(--brand);border-radius:0 6px 6px 0;background:var(--canvas);color:var(--ink)}}
+{theme.EDITORIAL_POLISH_CSS}
+@page{{size:A4;margin:20mm 18mm;background:{theme.PAPER}}}@media print{{body{{line-height:1.52}}main{{padding:0}}th,td{{font-size:10px}}tr{{break-inside:avoid}}}}
 </style></head><body><main><header><h1>{html.escape(data['report_title'])}</h1><p class="meta">{html.escape(data['project']['name'])} · {html.escape(data['generated_at'])}</p></header>
 <section><h2>候选标题</h2><table><thead><tr><th>标题</th><th>适用意图</th><th>建议评分</th><th>理由</th></tr></thead><tbody>{tr}</tbody></table></section>
 <section><h2>推荐标题</h2><p class="note">{html.escape(recommendation(data))}</p></section>
@@ -158,14 +162,14 @@ def write_pdf(page: str, data: dict, path: Path, base_url: Path) -> None:
         from reportlab.pdfbase.cidfonts import UnicodeCIDFont
         from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
         pdfmetrics.registerFont(UnicodeCIDFont('STSong-Light'))
-        style = ParagraphStyle('Chinese', fontName='STSong-Light', fontSize=10, leading=16, alignment=TA_LEFT)
-        heading = ParagraphStyle('ChineseHeading', parent=style, fontSize=15, leading=22, spaceBefore=16)
+        style = ParagraphStyle('Chinese', fontName='STSong-Light', fontSize=10, leading=16, alignment=TA_LEFT, textColor=colors.HexColor(theme.INK))
+        heading = ParagraphStyle('ChineseHeading', parent=style, fontSize=15, leading=22, spaceBefore=16, textColor=colors.HexColor(theme.BRAND))
         story = [Paragraph(html.escape(data['report_title']), heading), Paragraph('候选标题', heading)]
         table_data = [['标题', '适用意图', '建议评分', '理由'], *rows(data)]
         table = Table([[Paragraph(html.escape(str(cell)), style) for cell in row] for row in table_data],
                       colWidths=[175, 90, 70, 170], repeatRows=1)
-        table.setStyle(TableStyle([('GRID', (0, 0), (-1, -1), .4, colors.HexColor('#d8d3c6')),
-                                   ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#f5f4ed')),
+        table.setStyle(TableStyle([('GRID', (0, 0), (-1, -1), .4, colors.HexColor(theme.LINE)),
+                                   ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor(theme.CANVAS)),
                                    ('VALIGN', (0, 0), (-1, -1), 'TOP'),
                                    ('LEFTPADDING', (0, 0), (-1, -1), 5),
                                    ('RIGHTPADDING', (0, 0), (-1, -1), 5)]))

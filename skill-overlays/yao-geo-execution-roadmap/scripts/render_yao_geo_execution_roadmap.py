@@ -22,6 +22,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from render_formats import OutputFormats, optional_unavailable_from_status, weasy_pdf
+import report_theme as theme
 from typing import Any
 from xml.sax.saxutils import escape as xml_escape
 
@@ -319,35 +320,27 @@ def render_sticky_nav() -> str:
 def render_html(markdown_text: str, title: str) -> str:
     body = inject_section_ids(markdown.markdown(markdown_text, extensions=["tables", "toc"]))
     nav = render_sticky_nav()
-    css = """
-    :root {
-      --paper: #ffffff;
-      --ivory: #faf9f5;
-      --warm: #f5f4ed;
-      --ink: #141413;
-      --muted: #5e5d59;
-      --stone: #87867f;
-      --line: #e8e5da;
-      --line-strong: #d1cfc5;
-      --soft: #faf9f5;
-      --accent: #1B365D;
-    }
-    * { box-sizing: border-box; }
-    html { scroll-behavior: smooth; }
-    html, body { margin: 0; padding: 0; background: #ffffff; color: var(--ink); }
-    body {
-      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Source Han Sans SC", "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", Arial, sans-serif;
-      font-size: 14px;
-      line-height: 1.54;
-    }
-    .report-menu {
+    css = f"""
+    :root {{
+      {theme.ROOT_CSS_VARS}
+    }}
+    * {{ box-sizing: border-box; }}
+    html, body {{ margin: 0; padding: 0; background: {theme.PAPER}; color: var(--ink); }}
+    body {{
+      font-family: {theme.FONT_SANS};
+      font-size: 14.5px;
+      line-height: 1.66;
+      letter-spacing: 0.02em;
+      hanging-punctuation: allow-end;
+    }}
+    .report-menu {{
       position: sticky;
       top: 0;
       z-index: 20;
-      background: #ffffff;
+      background: {theme.PAPER};
       border-bottom: 1px solid var(--line);
-    }
-    .report-menu__inner {
+    }}
+    .report-menu__inner {{
       max-width: 1120px;
       margin: 0 auto;
       padding: 10px 42px;
@@ -355,68 +348,77 @@ def render_html(markdown_text: str, title: str) -> str:
       gap: 8px;
       overflow-x: auto;
       scrollbar-width: thin;
-    }
-    .report-menu a {
+    }}
+    .report-menu a {{
       flex: 0 0 auto;
-      color: var(--ink);
+      color: var(--brand);
       text-decoration: none;
       border: 1px solid var(--line);
-      border-radius: 4px;
+      border-radius: 6px;
       padding: 4px 9px;
       font-size: 12px;
       line-height: 1.35;
-      background: var(--ivory);
-    }
-    .report-menu a:hover { border-color: var(--accent); color: var(--accent); }
-    .page { max-width: 1120px; margin: 0 auto; padding: 44px 42px 68px; background: #ffffff; }
-    h1, h2, h3 {
-      font-family: "TsangerJinKai02", "Source Han Serif SC", "Noto Serif CJK SC", "Songti SC", Georgia, serif;
+      letter-spacing: 0;
+      background: var(--canvas);
+    }}
+    .report-menu a:hover {{ border-color: var(--brand-ring); background: var(--brand-soft); color: var(--brand-hover); }}
+    .page {{ max-width: 1120px; margin: 0 auto; padding: 44px 42px 68px; background: {theme.PAPER}; }}
+    h1, h2, h3 {{
+      font-family: {theme.FONT_SERIF};
       font-weight: 500;
       letter-spacing: 0;
-    }
-    h1 { margin: 0 0 22px; padding-bottom: 18px; border-bottom: 1.5px solid var(--accent); font-size: 31px; line-height: 1.18; color: var(--ink); }
-    h2 { margin: 34px 0 14px; padding-left: 10px; border-left: 4px solid var(--accent); font-size: 21px; line-height: 1.25; color: var(--ink); }
-    h3 { margin: 24px 0 10px; font-size: 17px; line-height: 1.3; color: var(--ink); }
-    p { margin: 0 0 10px; }
-    ul { margin: 8px 0 16px 1.2em; padding: 0; }
-    li { margin: 4px 0; }
-    table {
+    }}
+    h1 {{ margin: 0 0 22px; padding-bottom: 18px; border-bottom: 1.5px solid var(--brand); font-size: 31px; line-height: 1.18; color: var(--ink); }}
+    h2 {{ margin: 34px 0 14px; padding-bottom: 8px; border-bottom: 1px solid var(--line); font-size: 21px; line-height: 1.28; color: var(--ink); }}
+    h3 {{ margin: 24px 0 10px; font-size: 17px; line-height: 1.32; color: var(--ink-secondary); }}
+    p {{ margin: 0 0 10px; }}
+    ul {{ margin: 8px 0 16px 1.2em; padding: 0; }}
+    li {{ margin: 4px 0; color: var(--ink-secondary); }}
+    table {{
       width: 100%;
       border-collapse: collapse;
       table-layout: fixed;
       margin: 10px 0 22px;
-      break-inside: avoid;
-      background: #ffffff;
-      border: 1px solid var(--line);
-    }
-    main > table:first-of-type {
-      background: var(--ivory);
-      border: 1px solid var(--line-strong);
+      background: {theme.PAPER};
+      border-top: 1.5px solid var(--ink);
+      border-bottom: 1.5px solid var(--ink);
+      letter-spacing: 0;
+    }}
+    main > table:first-of-type {{
+      background: var(--canvas);
+      border-top: 1px solid var(--line-strong);
+      border-bottom: 1px solid var(--line-strong);
       margin-bottom: 28px;
-    }
-    th, td {
-      border: 1px solid var(--line);
-      padding: 7px 9px;
+    }}
+    th, td {{
+      border: 0;
+      border-bottom: 1px solid var(--line-soft);
+      padding: 8px 9px;
       vertical-align: top;
       word-break: break-word;
       overflow-wrap: anywhere;
       font-size: 13px;
-      line-height: 1.45;
-    }
-    th { background: var(--soft); color: var(--accent); font-weight: 600; text-align: left; }
-    td:first-child, th:first-child { color: var(--ink); }
-    code { white-space: pre-wrap; word-break: break-word; }
-    @page { size: A4; margin: 18mm 16mm; background: #ffffff; }
-    @media print {
-      .report-menu { display: none; }
-      body { font-size: 9.8pt; line-height: 1.5; background: #ffffff; }
-      .page { max-width: none; padding: 0; }
-      h1 { font-size: 22pt; }
-      h2 { font-size: 15pt; margin-top: 22pt; }
-      h3 { font-size: 12pt; }
-      th, td { padding: 5pt 6pt; font-size: 8.8pt; line-height: 1.38; }
-      table { page-break-inside: avoid; }
-    }
+      line-height: 1.48;
+      color: var(--ink-secondary);
+    }}
+    tbody tr:last-child td {{ border-bottom: 0; }}
+    th:first-child, td:first-child {{ padding-left: 4px; }}
+    th:last-child, td:last-child {{ padding-right: 4px; }}
+    th {{ background: var(--canvas); border-bottom: 1px solid var(--line-strong); color: var(--brand); font-weight: 600; text-align: left; }}
+    td:first-child, th:first-child {{ color: var(--ink); }}
+    code {{ white-space: pre-wrap; word-break: break-word; font-family: {theme.FONT_MONO}; letter-spacing: 0; }}
+    {theme.EDITORIAL_POLISH_CSS}
+    @page {{ size: A4; margin: 18mm 16mm; background: {theme.PAPER}; }}
+    @media print {{
+      .report-menu {{ display: none; }}
+      body {{ font-size: 9.8pt; line-height: 1.52; background: {theme.PAPER}; }}
+      .page {{ max-width: none; padding: 0; }}
+      h1 {{ font-size: 22pt; }}
+      h2 {{ font-size: 15pt; margin-top: 22pt; }}
+      h3 {{ font-size: 12pt; }}
+      th, td {{ padding: 5pt 6pt; font-size: 8.8pt; line-height: 1.38; }}
+      table {{ page-break-inside: auto; }}
+    }}
     """
     return f"""<!doctype html>
 <html lang="zh-CN">
@@ -492,7 +494,7 @@ def w_table(headers: list[str], body: list[list[str]], widths: list[int] | None 
     widths = normalize_widths(widths)
 
     def cell(text: str, width: int, header: bool = False) -> str:
-        shade = '<w:shd w:fill="FAF9F5"/>' if header else ""
+        shade = f'<w:shd w:fill="{theme.HEX_CANVAS}"/>' if header else ""
         bold = "<w:b/>" if header else ""
         size = max(font_size, 16)
         return (
@@ -513,12 +515,12 @@ def w_table(headers: list[str], body: list[list[str]], widths: list[int] | None 
         '<w:tblLayout w:type="fixed"/>'
         '<w:tblCellMar><w:top w:w="90" w:type="dxa"/><w:left w:w="120" w:type="dxa"/><w:bottom w:w="90" w:type="dxa"/><w:right w:w="120" w:type="dxa"/></w:tblCellMar>'
         '<w:tblBorders>'
-        '<w:top w:val="single" w:sz="4" w:color="E8E5DA"/>'
-        '<w:left w:val="single" w:sz="4" w:color="E8E5DA"/>'
-        '<w:bottom w:val="single" w:sz="4" w:color="E8E5DA"/>'
-        '<w:right w:val="single" w:sz="4" w:color="E8E5DA"/>'
-        '<w:insideH w:val="single" w:sz="4" w:color="E8E5DA"/>'
-        '<w:insideV w:val="single" w:sz="4" w:color="E8E5DA"/>'
+        f'<w:top w:val="single" w:sz="4" w:color="{theme.HEX_LINE}"/>'
+        f'<w:left w:val="single" w:sz="4" w:color="{theme.HEX_LINE}"/>'
+        f'<w:bottom w:val="single" w:sz="4" w:color="{theme.HEX_LINE}"/>'
+        f'<w:right w:val="single" w:sz="4" w:color="{theme.HEX_LINE}"/>'
+        f'<w:insideH w:val="single" w:sz="4" w:color="{theme.HEX_LINE}"/>'
+        f'<w:insideV w:val="single" w:sz="4" w:color="{theme.HEX_LINE}"/>'
         "</w:tblBorders></w:tblPr>"
     )
     return "<w:tbl>" + borders + grid + "".join(rows_xml) + "</w:tbl>"
@@ -740,12 +742,12 @@ def write_docx(data: dict[str, Any], output_path: Path) -> None:
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
 <w:body>{''.join(parts)}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134"/></w:sectPr></w:body>
 </w:document>"""
-    styles_xml = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    styles_xml = f"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
 <w:style w:type="paragraph" w:styleId="Normal"><w:name w:val="Normal"/><w:rPr><w:rFonts w:ascii="Times New Roman" w:eastAsia="宋体"/><w:sz w:val="21"/></w:rPr></w:style>
-<w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:rPr><w:rFonts w:ascii="Times New Roman" w:eastAsia="宋体"/><w:color w:val="1B365D"/><w:sz w:val="36"/></w:rPr></w:style>
-<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:rPr><w:rFonts w:ascii="Times New Roman" w:eastAsia="宋体"/><w:color w:val="1B365D"/><w:sz w:val="28"/></w:rPr></w:style>
-<w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:rPr><w:rFonts w:ascii="Times New Roman" w:eastAsia="宋体"/><w:color w:val="141413"/><w:sz w:val="24"/></w:rPr></w:style>
+<w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:rPr><w:rFonts w:ascii="Times New Roman" w:eastAsia="宋体"/><w:color w:val="{theme.HEX_BRAND}"/><w:sz w:val="36"/></w:rPr></w:style>
+<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:rPr><w:rFonts w:ascii="Times New Roman" w:eastAsia="宋体"/><w:color w:val="{theme.HEX_BRAND}"/><w:sz w:val="28"/></w:rPr></w:style>
+<w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:rPr><w:rFonts w:ascii="Times New Roman" w:eastAsia="宋体"/><w:color w:val="{theme.HEX_INK}"/><w:sz w:val="24"/></w:rPr></w:style>
 </w:styles>"""
     content_types = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
@@ -838,8 +840,8 @@ def review(data: dict[str, Any], paths: dict[str, Path], md: str, html_text: str
     add("role_and_acceptance_metrics_present", len(rr) >= 12 and all(row[1] and row[4] for row in rr), {"role_rows": len(rr)})
     lower_html = html_text.lower()
     add("html_no_dark_or_gradient_tokens", "gradient" not in lower_html and "rgba(" not in lower_html and "background: #0" not in lower_html, "white editorial layout")
-    add("html_layout_guards", all(token in html_text for token in ["background: #ffffff", "border-collapse: collapse", "table-layout: fixed", "overflow-wrap: anywhere"]), "table and overflow guards")
-    add("kami_editorial_layout_present", all(token in html_text for token in ["#1B365D", "#faf9f5", "#e8e5da", "line-height: 1.54", "border-left: 4px solid var(--accent)"]) and "rgba(" not in lower_html, "kami-inspired white editorial layout")
+    add("html_layout_guards", all(token in html_text for token in [f"background: {theme.PAPER}", "border-collapse: collapse", "table-layout: fixed", "overflow-wrap: anywhere"]), "table and overflow guards")
+    add("yanji_editorial_layout_present", theme.has_yanji_brand_tokens(html_text) and "line-height: 1.66" in html_text, "yanji stone-white and deep-pine editorial layout")
     add("html_sticky_menu_present", 'class="report-menu"' in html_text and "position: sticky" in html_text and html_text.count('href="#section-') >= len(REQUIRED_SECTIONS), "sticky chapter menu with section anchors")
     real_data_plan = [item for item in as_list(data.get("real_data_plan")) if isinstance(item, dict)]
     add("real_data_plan_present", len(real_data_plan) >= 4 and all(item.get("acquisition_method") and item.get("source_requirement") and item.get("freshness_rule") for item in real_data_plan), {"real_data_items": len(real_data_plan)})

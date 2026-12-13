@@ -16,6 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from render_formats import OutputFormats, optional_unavailable_from_status
+import report_theme as theme
 from typing import Any
 from zipfile import ZipFile
 
@@ -224,23 +225,26 @@ def render_html(d):
     ]
     nav = "".join(f"<a class='nav-link' href='#{SECTION_IDS[title]}'>{h(title)}</a>" for title, _ in sections)
     body = "".join(f"<section id='{SECTION_IDS[title]}'><h2>{h(title)}</h2>{content}</section>" for title, content in sections)
-    report_label = h(d.get("report_label", "Yao GEO Content Refiner"))
+    report_label = h(d.get("report_label", "言及 GEO · 内容改写优化"))
     return f"""<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{h(d['title'])}</title>
 <style>
-html{{scroll-behavior:smooth}}
-:root{{--paper:#ffffff;--ivory:#faf9f5;--brand:#1B365D;--near:#141413;--dark:#3d3d3a;--charcoal:#4d4c48;--olive:#5e5d59;--stone:#87867f;--border:#e8e5da;--border-strong:#e0ddd2;--tag:#EEF2F7}}
-body{{margin:0;background:var(--paper);color:var(--near);font-family:"Inter",-apple-system,BlinkMacSystemFont,"Source Han Sans SC","Noto Sans CJK SC","PingFang SC","Microsoft YaHei",Arial,sans-serif;line-height:1.55;letter-spacing:0}}
+:root{{{theme.ROOT_CSS_VARS}}}
+*{{box-sizing:border-box}}
+body{{margin:0;background:var(--paper);color:var(--ink);font-family:{theme.FONT_SANS};line-height:1.66;letter-spacing:.02em;hanging-punctuation:allow-end}}
 main,.nav-inner,header{{width:min(1080px,calc(100vw - 44px));margin:0 auto}} main{{padding:30px 0 60px}}
-header{{padding:44px 0 24px;border-bottom:0.5px solid var(--border-strong)}} .eyebrow{{font-size:12px;line-height:1.35;color:var(--brand);letter-spacing:.3px;margin:0 0 12px;font-weight:600}}
-h1,h2,h3{{font-family:"TsangerJinKai02","Source Han Serif SC","Noto Serif CJK SC","Songti SC","STSong",Georgia,serif;font-weight:500;color:var(--near)}}
-h1{{font-size:34px;line-height:1.18;margin:0 0 10px;max-width:900px}} .subtitle{{margin:0 0 16px;color:var(--olive);font-size:15px}}
-h2{{font-size:22px;line-height:1.25;border-left:4px solid var(--brand);padding-left:10px;margin:36px 0 14px}} h3{{font-size:17px;line-height:1.3;margin:24px 0 10px}}
-p,li{{font-size:14px}} ul,ol{{padding-left:22px}} li{{margin:5px 0}} section{{scroll-margin-top:62px}}
-.report-nav{{position:sticky;top:0;z-index:20;background:var(--paper);border-bottom:1px solid var(--border)}} .nav-inner{{display:flex;gap:8px;overflow-x:auto;white-space:nowrap;padding:10px 0}}
-.nav-link{{color:var(--brand);text-decoration:none;border:1px solid var(--border);border-radius:6px;padding:5px 10px;font-size:12px;line-height:1.35;background:var(--tag)}} .nav-link:hover{{background:#E4ECF5}}
-.notice{{padding:14px 16px;border:1px solid var(--border);border-left:4px solid var(--brand);background:var(--ivory);color:var(--charcoal);font-size:14px;line-height:1.55}}
-.table-wrap{{width:100%;overflow-x:auto;margin:12px 0 20px;border:1px solid var(--border);border-radius:8px;background:var(--paper)}} table{{width:100%;border-collapse:collapse;table-layout:fixed;background:var(--paper);font-size:13px}}
-th,td{{border:0;border-bottom:1px solid var(--border);border-right:1px solid var(--border);padding:9px 10px;text-align:left;vertical-align:top;overflow-wrap:anywhere;word-break:break-word}} tr:last-child td{{border-bottom:0}} th:last-child,td:last-child{{border-right:0}} th{{background:var(--ivory);color:var(--brand);font-weight:600;font-size:12px;line-height:1.35}} td{{color:var(--charcoal);line-height:1.45}}
+header{{padding:40px 0 24px;border-bottom:1px solid var(--line-strong)}} .eyebrow{{font-size:12px;line-height:1.35;color:var(--brand);letter-spacing:.04em;margin:0 0 10px;font-weight:600}}
+h1,h2,h3{{font-family:{theme.FONT_SERIF};font-weight:500;color:var(--ink);letter-spacing:0}}
+h1{{font-size:34px;line-height:1.18;margin:0 0 10px;max-width:900px}} .subtitle{{margin:0 0 16px;color:var(--muted);font-size:15px}}
+h2{{font-size:22px;line-height:1.28;padding-bottom:8px;border-bottom:1px solid var(--line);margin:36px 0 14px}} h3{{font-size:17px;line-height:1.34;margin:24px 0 10px;color:var(--ink-secondary)}}
+p,li{{font-size:14.5px}} ul,ol{{padding-left:22px}} li{{margin:5px 0;color:var(--ink-secondary)}} section{{scroll-margin-top:62px}}
+.report-nav{{position:sticky;top:0;z-index:20;background:var(--paper);border-bottom:1px solid var(--line)}} .nav-inner{{display:flex;gap:8px;overflow-x:auto;white-space:nowrap;padding:10px 0}}
+.nav-link{{color:var(--brand);text-decoration:none;border:1px solid var(--line);border-radius:6px;padding:5px 10px;font-size:12px;line-height:1.35;background:var(--canvas);letter-spacing:0}} .nav-link:hover{{background:var(--brand-soft);border-color:var(--brand-ring)}}
+.notice{{padding:13px 16px;border:1px solid var(--line-soft);border-left:3px solid var(--brand);border-radius:0 6px 6px 0;background:var(--canvas);color:var(--ink-secondary);font-size:14px;line-height:1.62}}
+.table-wrap{{width:100%;overflow-x:auto;margin:12px 0 20px;background:var(--paper)}} table{{width:100%;border-collapse:collapse;table-layout:fixed;background:var(--paper);border-top:1.5px solid var(--ink);border-bottom:1.5px solid var(--ink);font-size:13px;letter-spacing:0}}
+th,td{{border:0;border-bottom:1px solid var(--line-soft);padding:9px 10px;text-align:left;vertical-align:top;overflow-wrap:anywhere;word-break:break-word}} tbody tr:last-child td{{border-bottom:0}} th:first-child,td:first-child{{padding-left:4px}} th:last-child,td:last-child{{padding-right:4px}} th{{background:var(--canvas);border-bottom:1px solid var(--line-strong);color:var(--brand);font-weight:600;font-size:12px;line-height:1.35}} td{{color:var(--ink-secondary);line-height:1.48}}
+{theme.EDITORIAL_POLISH_CSS}
+@page{{size:A4;margin:18mm 16mm;background:{theme.PAPER}}}
+@media print{{body{{line-height:1.52}}.report-nav{{display:none}}main,header{{width:auto}}main{{padding:0}}}}
 @media (max-width:700px){{main,.nav-inner,header{{width:min(100% - 28px,1080px)}} h1{{font-size:28px}} h2{{font-size:20px}}}}
 </style></head><body><header><p class="eyebrow">{report_label}</p><h1>{h(d['title'])}</h1><p class="subtitle">{h(d['subtitle'])}</p><p class="notice">{h(d['notice'])}</p></header><nav class="report-nav" aria-label="报告目录"><div class="nav-inner">{nav}</div></nav><main>{body}</main></body></html>"""
 
@@ -267,7 +271,7 @@ def cell_margins(cell):
         if node.getparent() is None: mar.append(node)
         node.set(qn("w:w"), str(val)); node.set(qn("w:type"), "dxa")
 
-def shade(cell, color="FAF9F5"):
+def shade(cell, color=theme.HEX_CANVAS):
     shd = OxmlElement("w:shd"); shd.set(qn("w:fill"), color); cell._tc.get_or_add_tcPr().append(shd)
 
 def widths(headers):
@@ -337,7 +341,7 @@ def add_table(doc, headers, rows):
 
 def heading(doc, text, level=2):
     p = doc.add_heading(text, level=level)
-    for run in p.runs: set_rfont(run, 15 if level == 2 else 11.5, True, (27,54,93) if level == 2 else (20,20,19))
+    for run in p.runs: set_rfont(run, 15 if level == 2 else 11.5, True, theme.RGB_BRAND if level == 2 else theme.RGB_INK)
 
 def render_docx(d, path):
     if DOCX_IMPORT_ERROR is not None:
@@ -355,7 +359,7 @@ def render_docx(d, path):
         rpr.append(rf)
     rf.set(qn("w:eastAsia"), "宋体")
     title = doc.add_heading(d["title"], 0); title.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    for run in title.runs: set_rfont(run, 18, True, (20,20,19))
+    for run in title.runs: set_rfont(run, 18, True, theme.RGB_INK)
     for text in [d["subtitle"], d["notice"]]:
         p = doc.add_paragraph(text)
         for run in p.runs: set_rfont(run, 10)
@@ -389,12 +393,12 @@ def render_docx(d, path):
 def pstyle():
     pdfmetrics.registerFont(UnicodeCIDFont("STSong-Light")); s = getSampleStyleSheet()
     return {
-        "title": ParagraphStyle("t", parent=s["Title"], fontName="STSong-Light", fontSize=19, leading=24, alignment=TA_CENTER, textColor=colors.HexColor("#141413")),
-        "h2": ParagraphStyle("h2", parent=s["Heading2"], fontName="STSong-Light", fontSize=14, leading=17.5, spaceBefore=11, spaceAfter=6, textColor=colors.HexColor("#1B365D")),
-        "h3": ParagraphStyle("h3", parent=s["Heading3"], fontName="STSong-Light", fontSize=11.5, leading=15.5, spaceBefore=8, spaceAfter=4, textColor=colors.HexColor("#141413")),
-        "p": ParagraphStyle("p", parent=s["Normal"], fontName="STSong-Light", fontSize=9.4, leading=14, spaceAfter=5, textColor=colors.HexColor("#3d3d3a")),
-        "td": ParagraphStyle("td", parent=s["Normal"], fontName="STSong-Light", fontSize=7.25, leading=9.6, textColor=colors.HexColor("#4d4c48")),
-        "th": ParagraphStyle("th", parent=s["Normal"], fontName="STSong-Light", fontSize=7.5, leading=9.8, textColor=colors.HexColor("#1B365D")),
+        "title": ParagraphStyle("t", parent=s["Title"], fontName="STSong-Light", fontSize=19, leading=24, alignment=TA_CENTER, textColor=colors.HexColor(theme.INK)),
+        "h2": ParagraphStyle("h2", parent=s["Heading2"], fontName="STSong-Light", fontSize=14, leading=17.5, spaceBefore=11, spaceAfter=6, textColor=colors.HexColor(theme.BRAND)),
+        "h3": ParagraphStyle("h3", parent=s["Heading3"], fontName="STSong-Light", fontSize=11.5, leading=15.5, spaceBefore=8, spaceAfter=4, textColor=colors.HexColor(theme.INK)),
+        "p": ParagraphStyle("p", parent=s["Normal"], fontName="STSong-Light", fontSize=9.4, leading=14, spaceAfter=5, textColor=colors.HexColor(theme.INK_SECONDARY)),
+        "td": ParagraphStyle("td", parent=s["Normal"], fontName="STSong-Light", fontSize=7.25, leading=9.6, textColor=colors.HexColor(theme.INK_SECONDARY)),
+        "th": ParagraphStyle("th", parent=s["Normal"], fontName="STSong-Light", fontSize=7.5, leading=9.8, textColor=colors.HexColor(theme.BRAND)),
     }
 
 def pp(x, style): return Paragraph(h(print_wrap(x)).replace("\n","<br/>"), style)
@@ -407,14 +411,14 @@ def add_pdf_table(story, headers, rows, st):
             story.append(pp(f"记录 {i}", st["h3"]))
             data = [[pp(head, st["th"]), pp(row_cells[j], st["td"])] for j, head in enumerate(headers)]
             t = Table(data, colWidths=[3.0*cm, page_w-3.0*cm], hAlign="LEFT")
-            t.setStyle(TableStyle([("BACKGROUND",(0,0),(0,-1),colors.HexColor("#faf9f5")),("GRID",(0,0),(-1,-1),.45,colors.HexColor("#e8e5da")),("VALIGN",(0,0),(-1,-1),"TOP"),("LEFTPADDING",(0,0),(-1,-1),4),("RIGHTPADDING",(0,0),(-1,-1),4),("TOPPADDING",(0,0),(-1,-1),4),("BOTTOMPADDING",(0,0),(-1,-1),4)]))
+            t.setStyle(TableStyle([("BACKGROUND",(0,0),(0,-1),colors.HexColor(theme.CANVAS)),("GRID",(0,0),(-1,-1),.45,colors.HexColor(theme.LINE)),("VALIGN",(0,0),(-1,-1),"TOP"),("LEFTPADDING",(0,0),(-1,-1),4),("RIGHTPADDING",(0,0),(-1,-1),4),("TOPPADDING",(0,0),(-1,-1),4),("BOTTOMPADDING",(0,0),(-1,-1),4)]))
             story += [t, Spacer(1, .16*cm)]
         return
     weights = [0.75 if x in {"评分","风险","类型","状态","时间"} else 1.5 for x in headers]
     tw = sum(weights); cols = [page_w*w/tw for w in weights]
     data = [[pp(x, st["th"]) for x in headers]] + [[pp(x, st["td"]) for x in cells_for(headers, row)] for row in rows]
     t = Table(data, colWidths=cols, repeatRows=1, hAlign="LEFT")
-    t.setStyle(TableStyle([("BACKGROUND",(0,0),(-1,0),colors.HexColor("#faf9f5")),("GRID",(0,0),(-1,-1),.45,colors.HexColor("#e8e5da")),("VALIGN",(0,0),(-1,-1),"TOP"),("LEFTPADDING",(0,0),(-1,-1),4),("RIGHTPADDING",(0,0),(-1,-1),4),("TOPPADDING",(0,0),(-1,-1),5),("BOTTOMPADDING",(0,0),(-1,-1),5)]))
+    t.setStyle(TableStyle([("BACKGROUND",(0,0),(-1,0),colors.HexColor(theme.CANVAS)),("GRID",(0,0),(-1,-1),.45,colors.HexColor(theme.LINE)),("VALIGN",(0,0),(-1,-1),"TOP"),("LEFTPADDING",(0,0),(-1,-1),4),("RIGHTPADDING",(0,0),(-1,-1),4),("TOPPADDING",(0,0),(-1,-1),5),("BOTTOMPADDING",(0,0),(-1,-1),5)]))
     story += [t, Spacer(1, .22*cm)]
 
 def render_pdf(d, path):
@@ -499,17 +503,17 @@ def write_quality(d, paths, outdir, formats=None):
         problems.append("html contains local absolute path")
     if "rgba(" in ht:
         problems.append("html contains rgba, violates print-safe token rule")
-    html_layout = {"sticky_nav_present": "report-nav" in ht and "position:sticky" in ht, "nav_anchor_count": ht.count("class='nav-link'"), "section_anchor_count": ht.count("<section id="), "kami_tokens_present": all(x in ht for x in ["--brand:#1B365D", "--ivory:#faf9f5", "border-left:4px solid var(--brand)"])}
+    html_layout = {"sticky_nav_present": "report-nav" in ht and "position:sticky" in ht, "nav_anchor_count": ht.count("class='nav-link'"), "section_anchor_count": ht.count("<section id="), "yanji_tokens_present": theme.has_yanji_brand_tokens(ht)}
     if not html_layout["sticky_nav_present"]:
         problems.append("html sticky navigation missing")
-    if not html_layout["kami_tokens_present"]:
-        problems.append("html kami editorial tokens missing")
+    if not html_layout["yanji_tokens_present"]:
+        problems.append("html yanji stone-pine tokens missing")
     if html_layout["nav_anchor_count"] < len(MODULES):
         problems.append("html navigation anchors incomplete")
     docx_layout = inspect_docx_layout(paths["docx"]) if paths["docx"].exists() else {"status": "missing"}
     if docx_layout["status"] != "pass":
         problems.append("docx table width exceeds page usable width")
-    (outdir/"quality-report.json").write_text(json.dumps({"title": d["title"], "checks": checks, "module_checks": module_checks, "data_section_checks": data_section_checks, "layout_profile": "kami-editorial-white-fixed-width-docx-wide-table-cards-sticky-html-nav", "layout_logic": {"docx_orientation": "landscape", "docx_table_width_dxa": DOCX_TABLE_WIDTH_DXA, "wide_table_rule": "Word/PDF 中超过 4 列的表格自动转纵向事实卡", "url_wrapping": "Word/PDF 中长 URL 强制可换行", "html_navigation": "HTML 报告使用 sticky 菜单栏，滚动时固定跟随", "kami_adaptation": "保留白底，采用 kami 的墨蓝强调、serif 标题、暖灰边框、紧凑行距和无 rgba 打印安全规则"}, "html_layout": html_layout, "docx_layout": docx_layout, "optional_unavailable": optional_unavailable, "problems": problems, "status": "pass" if not problems else "needs-fix"}, ensure_ascii=False, indent=2), encoding="utf-8")
+    (outdir/"quality-report.json").write_text(json.dumps({"title": d["title"], "checks": checks, "module_checks": module_checks, "data_section_checks": data_section_checks, "layout_profile": "yanji-stone-pine-editorial-white-fixed-width-docx-wide-table-cards-sticky-html-nav", "layout_logic": {"docx_orientation": "landscape", "docx_table_width_dxa": DOCX_TABLE_WIDTH_DXA, "wide_table_rule": "Word/PDF 中超过 4 列的表格自动转纵向事实卡", "url_wrapping": "Word/PDF 中长 URL 强制可换行", "html_navigation": "HTML 报告使用 sticky 菜单栏，滚动时固定跟随", "theme": "采用言及石白底与深松绿 #2D5F4C 品牌色、serif 标题、三线表与无 rgba 打印安全规则"}, "html_layout": html_layout, "docx_layout": docx_layout, "optional_unavailable": optional_unavailable, "problems": problems, "status": "pass" if not problems else "needs-fix"}, ensure_ascii=False, indent=2), encoding="utf-8")
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--input", type=Path, required=True); ap.add_argument("--output-dir", type=Path, required=True); ap.add_argument("--basename", required=True)

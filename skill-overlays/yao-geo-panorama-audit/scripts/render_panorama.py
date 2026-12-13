@@ -25,6 +25,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from render_formats import OutputFormats, is_native_library_error, optional_unavailable_from_status, weasy_pdf
+import report_theme as theme
 
 # ─────────────────────────────────────────────────────────────
 #  Constants
@@ -428,65 +429,54 @@ def render_html(data: dict) -> str:
 
 
 def _build_css() -> str:
-    """松墨青禾 design tokens + report-specific styles."""
-    return """
-:root {
+    """Yanji Stone-White & Deep-Pine design tokens + report-specific styles."""
+    return f"""
+:root {{
   color-scheme: light;
-  --bg-page: #F7F4ED;
-  --surface: #FFFEF8;
-  --text: #1D1B1C;
-  --text-strong: #223E36;
-  --text-secondary: #4A4035;
-  --text-muted: #80766E;
-  --border: #DDD7C8;
-  --border-strong: #B5AD9C;
-  --primary: #3F7A61;
-  --primary-hover: #2F684F;
-  --primary-soft: #E1ECE4;
-  --soft-bg: #F4F0E6;
-  --accent-value: #9A7132;
-  --danger: #9E2F2F;
-  --line: #D2C8BC;
-}
-* { box-sizing: border-box; }
-html, body { margin: 0; padding: 0; background: var(--bg-page); color: var(--text); }
-html { scroll-behavior: smooth; }
-body {
-  font-family: "Source Han Sans SC", "Noto Sans SC", "Inter", system-ui, sans-serif;
+  {theme.ROOT_CSS_VARS}
+}}
+* {{ box-sizing: border-box; }}
+html, body {{ margin: 0; padding: 0; background: var(--paper); color: var(--ink); }}
+body {{
+  font-family: {theme.FONT_SANS};
   font-size: 15px;
   line-height: 1.66;
-}
-.page {
+  letter-spacing: 0.02em;
+  hanging-punctuation: allow-end;
+}}
+.page {{
   max-width: 1060px;
   margin: 0 auto;
   padding: 46px 42px 64px;
-  background: var(--surface);
+  background: var(--paper);
   min-height: 100vh;
-}
-.cover {
-  border-bottom: 2px solid var(--text-strong);
+}}
+.cover {{
+  border-bottom: 1.5px solid var(--brand);
   padding-bottom: 20px;
   margin-bottom: 26px;
-}
-h1, h2, h3 { margin: 0; font-weight: 700; letter-spacing: 0; line-height: 1.3; color: var(--text-strong); }
-h1 { font-size: 30px; margin-bottom: 10px; }
-h2 {
+}}
+h1, h2, h3 {{ margin: 0; font-family: {theme.FONT_SERIF}; font-weight: 500; letter-spacing: 0; line-height: 1.28; color: var(--ink); }}
+h1 {{ font-size: 30px; margin-bottom: 10px; }}
+h2 {{
   font-size: 20px; margin-top: 32px; margin-bottom: 12px;
-  padding-bottom: 7px; border-bottom: 1px solid var(--border);
+  padding-bottom: 7px; border-bottom: 1px solid var(--line);
   scroll-margin-top: 78px;
-}
-p { margin: 0 0 12px; }
-.subtitle { color: var(--text-secondary); font-size: 16px; }
-.notice {
-  border: 1px solid var(--border);
-  background: var(--surface);
-  padding: 12px 14px;
+}}
+p {{ margin: 0 0 12px; color: var(--ink-secondary); }}
+.subtitle {{ color: var(--muted); font-size: 15.5px; }}
+.notice {{
+  border: 1px solid var(--line-soft);
+  border-left: 3px solid var(--brand);
+  border-radius: 0 6px 6px 0;
+  background: var(--canvas);
+  color: var(--ink-secondary);
+  padding: 12px 15px;
   margin: 18px 0;
-  line-height: 1.58;
+  line-height: 1.6;
   overflow-wrap: anywhere;
-  border-radius: 4px;
-}
-.report-nav {
+}}
+.report-nav {{
   position: sticky;
   top: 0;
   z-index: 30;
@@ -497,100 +487,118 @@ p { margin: 0 0 12px; }
   white-space: nowrap;
   padding: 9px 10px;
   margin: 0 0 18px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  box-shadow: 0 1px 4px rgba(29, 27, 28, 0.08);
+  border: 1px solid var(--line);
+  background: var(--paper);
+  box-shadow: 0 1px 0 var(--line-soft);
   scrollbar-width: thin;
-  border-radius: 4px;
-}
-.report-nav span {
+  border-radius: 6px;
+}}
+.report-nav span {{
   flex: 0 0 auto;
-  color: var(--text-muted);
-  font-size: 13px;
-  font-weight: 700;
-}
-.report-nav a {
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+}}
+.report-nav a {{
   flex: 0 0 auto;
-  color: var(--text);
+  color: var(--brand);
   text-decoration: none;
-  font-size: 13px;
+  font-size: 12.5px;
   line-height: 1.2;
+  letter-spacing: 0;
   padding: 5px 8px;
-  border: 1px solid transparent;
-  border-radius: 3px;
-}
+  border: 1px solid var(--line);
+  background: var(--canvas);
+  border-radius: 5px;
+}}
 .report-nav a:hover,
-.report-nav a:focus {
-  border-color: var(--border);
-  background: var(--primary-soft);
-  color: var(--primary-hover);
+.report-nav a:focus {{
+  border-color: var(--brand-ring);
+  background: var(--brand-soft);
+  color: var(--brand-hover);
   outline: none;
-}
-.meta-grid {
+}}
+.meta-grid {{
   display: grid;
   grid-template-columns: 150px minmax(0, 1fr);
   gap: 0;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
   margin: 14px 0 18px;
-  border-radius: 4px;
+  border-radius: 6px;
   overflow: hidden;
-}
-.meta-grid div { padding: 9px 11px; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
-.meta-grid div:nth-child(odd) { background: var(--soft-bg); font-weight: 600; color: var(--text-strong); }
-.meta-grid div:nth-last-child(-n+2) { border-bottom: 0; }
-ul, ol { margin-top: 8px; padding-left: 22px; }
-li { margin: 4px 0; }
-.table-wrap { width: 100%; overflow-x: auto; margin: 12px 0 10px; }
-table {
+}}
+.meta-grid div {{ padding: 9px 11px; border-bottom: 1px solid var(--line-soft); overflow-wrap: anywhere; color: var(--ink-secondary); }}
+.meta-grid div:nth-child(odd) {{ background: var(--canvas); font-weight: 600; color: var(--ink); letter-spacing: 0; }}
+.meta-grid div:nth-last-child(-n+2) {{ border-bottom: 0; }}
+ul, ol {{ margin-top: 8px; padding-left: 22px; }}
+li {{ margin: 4px 0; color: var(--ink-secondary); }}
+.table-wrap {{ width: 100%; overflow-x: auto; margin: 12px 0 10px; }}
+table {{
   width: 100%; border-collapse: collapse; table-layout: fixed;
-  background: var(--surface); border: 1px solid var(--border);
-  border-radius: 4px;
-}
-th, td {
-  border: 1px solid var(--border);
+  background: var(--paper);
+  border-top: 1.5px solid var(--ink);
+  border-bottom: 1.5px solid var(--ink);
+  letter-spacing: 0;
+}}
+th, td {{
+  border: 0;
+  border-bottom: 1px solid var(--line-soft);
   padding: 8px 9px;
   vertical-align: top;
   overflow-wrap: anywhere;
   word-break: break-word;
-}
-th {
-  background: var(--soft-bg);
-  color: var(--text-strong);
+  font-size: 13px;
+  line-height: 1.48;
+  color: var(--ink-secondary);
+}}
+tbody tr:last-child td {{ border-bottom: 0; }}
+th:first-child, td:first-child {{ padding-left: 4px; }}
+th:last-child, td:last-child {{ padding-right: 4px; }}
+th {{
+  background: var(--canvas);
+  border-bottom: 1px solid var(--line-strong);
+  color: var(--brand);
   font-weight: 600;
   text-align: left;
-}
-tbody tr:nth-child(even) { background: rgba(244, 240, 230, 0.4); }
-.meaning {
-  color: var(--text-secondary);
-  border-left: 3px solid var(--primary);
-  padding-left: 10px;
+}}
+tbody tr:nth-child(even) td {{ background: var(--canvas); }}
+.meaning {{
+  color: var(--ink-secondary);
+  background: var(--canvas);
+  border: 1px solid var(--line-soft);
+  border-left: 3px solid var(--brand);
+  border-radius: 0 6px 6px 0;
+  padding: 10px 14px;
   margin: 8px 0 18px;
-}
-.avoid-break { break-inside: avoid; page-break-inside: avoid; }
-@page { size: A4; margin: 16mm 14mm; }
-@media (max-width: 720px) {
-  body { font-size: 14px; }
-  .page { padding: 28px 18px 42px; }
-  h1 { font-size: 26px; }
-  h2 { font-size: 18px; scroll-margin-top: 86px; }
-  .report-nav { margin-left: -18px; margin-right: -18px; border-left: 0; border-right: 0; border-radius: 0; }
-  .meta-grid { grid-template-columns: 1fr; }
-  .meta-grid div:nth-child(odd) { border-bottom: 0; }
-  .meta-grid div:nth-last-child(-n+2) { border-bottom: 1px solid var(--border); }
-  .meta-grid div:last-child { border-bottom: 0; }
-}
-@media print {
-  html, body, .page { background: #ffffff !important; }
-  body { font-size: 11px; line-height: 1.45; }
-  .page { max-width: none; padding: 0; }
-  .report-nav { display: none; }
-  h1 { font-size: 22px; }
-  h2 { font-size: 15px; break-after: avoid; page-break-after: avoid; }
-  .table-wrap { overflow: visible; break-inside: auto; page-break-inside: auto; }
-  table { table-layout: fixed; page-break-inside: auto; }
-  tr { break-inside: avoid; page-break-inside: avoid; }
-  th, td { padding: 5px 6px; }
-}
+}}
+.avoid-break {{ break-inside: avoid; page-break-inside: avoid; }}
+{theme.EDITORIAL_POLISH_CSS}
+@page {{ size: A4; margin: 16mm 14mm; background: {theme.PAPER}; }}
+@media (max-width: 720px) {{
+  body {{ font-size: 14px; }}
+  .page {{ padding: 28px 18px 42px; }}
+  h1 {{ font-size: 26px; }}
+  h2 {{ font-size: 18px; scroll-margin-top: 86px; }}
+  .report-nav {{ margin-left: -18px; margin-right: -18px; border-left: 0; border-right: 0; border-radius: 0; }}
+  .meta-grid {{ grid-template-columns: 1fr; }}
+  .meta-grid div:nth-child(odd) {{ border-bottom: 0; }}
+  .meta-grid div:nth-last-child(-n+2) {{ border-bottom: 1px solid var(--line-soft); }}
+  .meta-grid div:last-child {{ border-bottom: 0; }}
+}}
+@media print {{
+  html, body, .page {{ background: {theme.PAPER} !important; }}
+  body {{ font-size: 11px; line-height: 1.5; }}
+  .page {{ max-width: none; padding: 0; }}
+  .report-nav {{ display: none; }}
+  h1 {{ font-size: 22px; }}
+  h2 {{ font-size: 15px; break-after: avoid; page-break-after: avoid; }}
+  .avoid-break {{ break-inside: auto; page-break-inside: auto; }}
+  .table-wrap {{ overflow: visible; break-inside: auto; page-break-inside: auto; }}
+  table {{ table-layout: fixed; page-break-inside: auto; }}
+  tr {{ break-inside: avoid; page-break-inside: avoid; }}
+  th, td {{ padding: 5px 6px; }}
+}}
 """
 
 
@@ -750,7 +758,7 @@ def _set_table_borders(table, docx: dict) -> None:
         element.set(qn("w:val"), "single")
         element.set(qn("w:sz"), "4")
         element.set(qn("w:space"), "0")
-        element.set(qn("w:color"), "D2C8BC")
+        element.set(qn("w:color"), theme.HEX_LINE)
 
 
 def _column_widths(headers: list[str]) -> list[float]:
@@ -774,7 +782,7 @@ def _add_docx_table(doc, headers: list[str], rows: list[list], docx: dict) -> No
     _set_table_borders(table, docx)
     font_size = 7.6 if len(headers) >= 8 else 8.0 if len(headers) >= 6 else 8.5
     for idx, header in enumerate(headers):
-        _set_cell_text(table.rows[0].cells[idx], header, docx, bold=True, shade="F4F0E6", font_size=font_size)
+        _set_cell_text(table.rows[0].cells[idx], header, docx, bold=True, shade=theme.HEX_CANVAS, font_size=font_size)
     for row in rows:
         cells = table.add_row().cells
         for idx, cell_text in enumerate(row):
@@ -842,9 +850,9 @@ def render_docx(data: dict, output_path: Path) -> bool:
     normal.paragraph_format.space_after = Pt(5)
 
     for name, size, color_hex in [
-        ("Title", 22, "223E36"),
-        ("Heading 1", 15, "3F7A61"),
-        ("Heading 2", 12, "223E36"),
+        ("Title", 22, theme.HEX_INK),
+        ("Heading 1", 15, theme.HEX_BRAND),
+        ("Heading 2", 12, theme.HEX_INK),
     ]:
         style = styles[name]
         style.font.name = "Source Han Sans SC"
@@ -879,7 +887,7 @@ def render_docx(data: dict, output_path: Path) -> bool:
         _set_table_borders(meta_table, docx)
         for k, v in data["meta"]:
             cells = meta_table.add_row().cells
-            _set_cell_text(cells[0], str(k), docx, bold=True, shade="F4F0E6")
+            _set_cell_text(cells[0], str(k), docx, bold=True, shade=theme.HEX_CANVAS)
             _set_cell_text(cells[1], str(v), docx)
         _set_fixed_table_layout(meta_table, [3.0, 12.5], docx)
 

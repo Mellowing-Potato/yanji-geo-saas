@@ -21,172 +21,167 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from render_formats import OutputFormats, weasy_pdf
+import report_theme as theme
 
 import markdown
 from bs4 import BeautifulSoup
 
 
-CSS = """
-:root {
+CSS = f"""
+:root {{
   color-scheme: light;
-  --paper: #fff;
-  --ivory: #faf9f5;
-  --warm-sand: #e8e6dc;
-  --near-black: #141413;
-  --dark-warm: #3d3d3a;
-  --charcoal: #4d4c48;
-  --olive: #5e5d59;
-  --stone: #87867f;
-  --brand: #1B365D;
-  --brand-soft: #EEF2F7;
-  --border: #e8e6dc;
-  --border-soft: #e5e3d8;
-  --ring: #d1cfc5;
-}
-* { box-sizing: border-box; }
-html { scroll-behavior: smooth; background: #fff; }
-html, body { margin: 0; padding: 0; background: #fff; color: var(--near-black); }
-body {
-  font-family: "Inter", "Source Han Sans SC", "Noto Sans CJK SC",
-    -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", Arial, sans-serif;
+  {theme.ROOT_CSS_VARS}
+}}
+* {{ box-sizing: border-box; }}
+html, body {{ margin: 0; padding: 0; background: {theme.PAPER}; color: var(--ink); }}
+body {{
+  font-family: {theme.FONT_SANS};
   font-size: 15px;
-  line-height: 1.55;
-}
-.report {
+  line-height: 1.66;
+  letter-spacing: 0.02em;
+  hanging-punctuation: allow-end;
+}}
+.report {{
   max-width: 1020px;
   margin: 0 auto;
   padding: 36px 34px 68px;
-  background: #fff;
-}
-.report-nav {
+  background: {theme.PAPER};
+}}
+.report-nav {{
   position: sticky;
   top: 0;
   z-index: 20;
   margin: -36px -34px 30px;
   padding: 10px 34px;
-  background: #fff;
-  border-bottom: 1px solid var(--border);
-  box-shadow: 0 1px 0 var(--border-soft);
-}
-.report-nav__inner {
+  background: {theme.PAPER};
+  border-bottom: 1px solid var(--line);
+  box-shadow: 0 1px 0 var(--line-soft);
+}}
+.report-nav__inner {{
   display: flex;
   gap: 7px;
   overflow-x: auto;
   white-space: nowrap;
   scrollbar-width: thin;
-}
-.report-nav a {
+}}
+.report-nav a {{
   display: inline-flex;
   align-items: center;
   min-height: 28px;
   padding: 3px 9px;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: var(--ivory);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--canvas);
   color: var(--brand);
   font-size: 12px;
   font-weight: 500;
   line-height: 1.35;
-  letter-spacing: .1px;
+  letter-spacing: 0;
   text-decoration: none;
-}
-.report-nav a:hover { background: var(--brand-soft); border-color: var(--ring); }
-h1, h2, h3 {
-  font-family: "TsangerJinKai02", "Source Han Serif SC", "Noto Serif CJK SC", "Songti SC", Georgia, serif;
+}}
+.report-nav a:hover {{ background: var(--brand-soft); border-color: var(--brand-ring); }}
+h1, h2, h3 {{
+  font-family: {theme.FONT_SERIF};
   font-weight: 500;
-  color: var(--near-black);
+  color: var(--ink);
   letter-spacing: 0;
   scroll-margin-top: 70px;
   break-after: avoid;
-}
-h1 {
+}}
+h1 {{
   font-size: 30px;
   line-height: 1.18;
   margin: 0 0 18px;
   padding: 0 0 16px;
-  border-bottom: 2px solid var(--brand);
-}
-h2 {
+  border-bottom: 1.5px solid var(--brand);
+}}
+h2 {{
   font-size: 22px;
-  line-height: 1.25;
+  line-height: 1.28;
   margin: 34px 0 12px;
-  padding-left: 10px;
-  border-left: 4px solid var(--brand);
-  border-radius: 2px;
-}
-h3 {
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}}
+h3 {{
   font-size: 17px;
-  line-height: 1.3;
+  line-height: 1.32;
   margin: 24px 0 8px;
-  color: var(--dark-warm);
-}
-p { margin: 0 0 13px; color: var(--near-black); }
-ul, ol { margin: 4px 0 15px 1.25em; padding: 0; }
-li { margin: 4px 0; }
-li::marker { color: var(--brand); }
-a { color: var(--brand); text-decoration: none; overflow-wrap: anywhere; }
-strong { color: var(--near-black); font-weight: 600; }
-.table-wrap {
+  color: var(--ink-secondary);
+}}
+p {{ margin: 0 0 13px; color: var(--ink-secondary); }}
+ul, ol {{ margin: 4px 0 15px 1.25em; padding: 0; }}
+li {{ margin: 4px 0; color: var(--ink-secondary); }}
+li::marker {{ color: var(--brand); }}
+a {{ color: var(--brand); text-decoration: none; overflow-wrap: anywhere; }}
+strong {{ color: var(--ink); font-weight: 600; }}
+.table-wrap {{
   width: 100%;
   overflow-x: auto;
   margin: 14px 0 24px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: #fff;
-}
-table {
+  background: {theme.PAPER};
+}}
+table {{
   width: 100%;
   border-collapse: collapse;
   table-layout: fixed;
-  background: #fff;
+  background: {theme.PAPER};
+  border-top: 1.5px solid var(--ink);
+  border-bottom: 1.5px solid var(--ink);
   font-size: 13px;
-  line-height: 1.45;
-}
-th, td {
+  line-height: 1.48;
+  letter-spacing: 0;
+}}
+th, td {{
   border: 0;
-  border-bottom: 1px solid var(--border-soft);
+  border-bottom: 1px solid var(--line-soft);
   padding: 9px 10px;
   vertical-align: top;
   overflow-wrap: anywhere;
   word-break: break-word;
-}
-th {
-  background: var(--ivory);
-  border-bottom: 2px solid var(--brand);
-  color: var(--charcoal);
+  color: var(--ink-secondary);
+}}
+th:first-child, td:first-child {{ padding-left: 4px; }}
+th:last-child, td:last-child {{ padding-right: 4px; }}
+th {{
+  background: var(--canvas);
+  border-bottom: 1px solid var(--line-strong);
+  color: var(--brand);
   font-weight: 600;
   text-align: left;
-}
-tr:last-child td { border-bottom: 0; }
-blockquote {
+}}
+tbody tr:last-child td {{ border-bottom: 0; }}
+blockquote {{
+  border: 1px solid var(--line-soft);
   border-left: 3px solid var(--brand);
   margin: 16px 0;
-  padding: 8px 14px;
-  background: var(--ivory);
-  color: var(--olive);
-  border-radius: 3px;
-}
-code {
-  font-family: "JetBrains Mono", "SF Mono", ui-monospace, Consolas, monospace;
+  padding: 10px 15px;
+  background: var(--canvas);
+  color: var(--muted);
+  border-radius: 0 6px 6px 0;
+}}
+code {{
+  font-family: {theme.FONT_MONO};
   font-size: .92em;
-  background: var(--ivory);
-  border: 1px solid var(--border-soft);
+  letter-spacing: 0;
+  background: var(--canvas);
+  border: 1px solid var(--line-soft);
   padding: 1px 4px;
   border-radius: 3px;
-}
-@page { size: A4; margin: 20mm 22mm 22mm 22mm; background: #fff; }
-@media print {
-  html, body { background: #fff; }
-  body { font-size: 10pt; line-height: 1.55; }
-  .report { max-width: none; padding: 0; background: #fff; }
-  .report-nav { display: none; }
-  h1 { font-size: 22pt; line-height: 1.2; }
-  h2 { font-size: 15pt; line-height: 1.25; margin-top: 24pt; }
-  h3 { font-size: 12pt; line-height: 1.3; margin-top: 18pt; }
-  table { font-size: 8.8pt; line-height: 1.38; }
-  th, td { padding: 5pt 6pt; }
-  h2, h3, tr { break-inside: avoid; page-break-inside: avoid; }
-}
+}}
+{theme.EDITORIAL_POLISH_CSS}
+@page {{ size: A4; margin: 20mm 22mm 22mm 22mm; background: {theme.PAPER}; }}
+@media print {{
+  html, body {{ background: {theme.PAPER}; }}
+  body {{ font-size: 10pt; line-height: 1.52; }}
+  .report {{ max-width: none; padding: 0; background: {theme.PAPER}; }}
+  .report-nav {{ display: none; }}
+  h1 {{ font-size: 22pt; line-height: 1.2; }}
+  h2 {{ font-size: 15pt; line-height: 1.25; margin-top: 24pt; }}
+  h3 {{ font-size: 12pt; line-height: 1.3; margin-top: 18pt; }}
+  table {{ font-size: 8.8pt; line-height: 1.38; }}
+  th, td {{ padding: 5pt 6pt; }}
+  h2, h3, tr {{ break-inside: avoid; page-break-inside: avoid; }}
+}}
 """
 
 DOCX_BODY_WIDTH = 9412
@@ -344,12 +339,12 @@ def compute_widths(table_xml: str, total_width: int = DOCX_BODY_WIDTH) -> list[i
 def patch_docx(docx_path: Path) -> None:
     border = (
         '<w:tblBorders>'
-        '<w:top w:val="single" w:sz="6" w:space="0" w:color="E8E6DC"/>'
-        '<w:left w:val="single" w:sz="6" w:space="0" w:color="E8E6DC"/>'
-        '<w:bottom w:val="single" w:sz="6" w:space="0" w:color="E8E6DC"/>'
-        '<w:right w:val="single" w:sz="6" w:space="0" w:color="E8E6DC"/>'
-        '<w:insideH w:val="single" w:sz="6" w:space="0" w:color="E8E6DC"/>'
-        '<w:insideV w:val="single" w:sz="6" w:space="0" w:color="E8E6DC"/>'
+        f'<w:top w:val="single" w:sz="6" w:space="0" w:color="{theme.HEX_LINE}"/>'
+        f'<w:left w:val="single" w:sz="6" w:space="0" w:color="{theme.HEX_LINE}"/>'
+        f'<w:bottom w:val="single" w:sz="6" w:space="0" w:color="{theme.HEX_LINE}"/>'
+        f'<w:right w:val="single" w:sz="6" w:space="0" w:color="{theme.HEX_LINE}"/>'
+        f'<w:insideH w:val="single" w:sz="6" w:space="0" w:color="{theme.HEX_LINE}"/>'
+        f'<w:insideV w:val="single" w:sz="6" w:space="0" w:color="{theme.HEX_LINE}"/>'
         '</w:tblBorders>'
     )
     cell_margins = (
@@ -485,11 +480,11 @@ def verify_outputs(
     ]
     missing = [suffix for suffix in required_suffixes
                if not (output_dir / f"{slug}{suffix}").is_file() or (output_dir / f"{slug}{suffix}").stat().st_size == 0]
-    for needle in ["position: sticky", "report-nav", "background: #fff", "line-height: 1.55", "border-collapse: collapse", "overflow-wrap: anywhere", "@page { size: A4", "--brand: #1B365D", "font-family: \"TsangerJinKai02\""]:
+    for needle in ["position: sticky", "report-nav", f"background: {theme.PAPER}", "line-height: 1.66", "border-collapse: collapse", "overflow-wrap: anywhere", "@page { size: A4"]:
         if needle not in html_text:
             raise RuntimeError(f"HTML style check failed: {needle}")
-    if "rgba(" in html_text:
-        raise RuntimeError("HTML style check failed: rgba is not allowed in kami-compatible report CSS")
+    if not theme.has_yanji_brand_tokens(html_text):
+        raise RuntimeError("HTML style check failed: Yanji Stone-White & Deep-Pine tokens missing or rgba present")
     if ".docx" in missing:
         raise RuntimeError("Missing or empty output: " + ", ".join(missing))
     with zipfile.ZipFile(output_dir / f"{slug}.docx") as archive:

@@ -36,6 +36,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from render_formats import OutputFormats, optional_unavailable_from_status
+import report_theme as theme
 from xml.sax.saxutils import escape as xml_escape
 
 
@@ -430,49 +431,51 @@ def render_html(data: dict) -> str:
             f'{render_html_table(appendix["headers"], rows)}</section>'
         )
 
-    css = """
-:root{--parchment:#f5f4ed;--ivory:#faf9f5;--warm-sand:#e8e6dc;--ink:#141413;--dark-warm:#3d3d3a;--charcoal:#4d4c48;--muted:#5e5d59;--stone:#87867f;--line:#e8e5da;--line-strong:#d1cfc5;--brand:#1B365D;--brand-soft:#EEF2F7;--accent:#6b4f2a}
-*{box-sizing:border-box}
-html{scroll-behavior:smooth}
-body{margin:0;background:var(--parchment);color:var(--ink);font-family:"Inter","Source Han Sans SC","PingFang SC","Microsoft YaHei",Arial,sans-serif;font-size:14px;line-height:1.5;letter-spacing:0}
-.page{width:min(1180px,calc(100vw - 44px));margin:30px auto 60px}
-.hero{border:1px solid var(--line-strong);border-left:5px solid var(--brand);padding:26px 30px 24px;background:var(--ivory);border-radius:8px}
-.eyebrow{margin:0 0 8px;color:var(--brand);font-size:12px;font-weight:600;letter-spacing:0;text-transform:uppercase}
-h1,h2{letter-spacing:0}
-h1{margin:0 0 12px;font-family:"Source Han Serif SC","Noto Serif CJK SC","Songti SC",Georgia,serif;font-size:30px;line-height:1.18;font-weight:500}
-h2{margin:0 0 12px;font-family:"Source Han Serif SC","Noto Serif CJK SC","Songti SC",Georgia,serif;font-size:21px;line-height:1.24;font-weight:500;border-left:3px solid var(--brand);padding-left:10px}
-.subtitle{max-width:960px;color:var(--muted);margin:0 0 14px;font-size:15px}
-.meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;color:var(--muted);font-size:12px}
-.meta span{border:1px solid var(--line);background:var(--brand-soft);border-radius:999px;padding:5px 10px}
-.summary-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin:16px 0 16px}
-.summary-card{border:1px solid var(--line);border-radius:8px;padding:13px 15px;background:var(--ivory);min-height:104px}
-.summary-label{margin:0 0 8px;color:var(--muted);font-size:12px;font-weight:600}
-.summary-value{margin:0 0 8px;font-family:"Source Han Serif SC","Noto Serif CJK SC","Songti SC",Georgia,serif;color:var(--brand);font-size:21px;line-height:1.2;font-weight:500}
-.summary-note{margin:0;color:var(--muted);font-size:12px}
-.sticky-menu{position:sticky;top:0;z-index:20;background:var(--ivory);border:1px solid var(--line-strong);border-radius:8px;margin:0 0 18px;padding:9px 10px;box-shadow:0 0 0 1px #e8e5da}
-.sticky-menu-inner{display:flex;flex-wrap:wrap;gap:7px;max-height:82px;overflow:auto}
-.sticky-menu a{color:var(--brand);background:var(--brand-soft);border:1px solid #d1cfc5;border-radius:999px;padding:5px 9px;text-decoration:none;font-size:12px;line-height:1.25;white-space:nowrap}
-.section{margin:16px 0;padding:18px 20px;border:1px solid var(--line);border-radius:8px;background:var(--ivory);page-break-inside:auto}
-.section-kicker{margin:0 0 6px;color:var(--accent);font-size:11px;font-weight:700;letter-spacing:0;text-transform:uppercase}
-p{margin:0 0 9px}
-.table-wrap{width:100%;overflow-x:auto;margin:10px 0 4px;border:1px solid var(--line-strong);border-radius:6px}
-table{width:100%;border-collapse:collapse;table-layout:fixed;background:var(--ivory);font-size:12px;line-height:1.28}
-th,td{border:1px solid var(--line);padding:6px 7px;vertical-align:top;word-break:break-word;overflow-wrap:anywhere;hyphens:auto}
-th{background:var(--brand-soft);color:var(--brand);font-weight:700;text-align:left}
-tr:nth-child(even) td{background:#f5f4ed}
-thead{display:table-header-group}
-tr{break-inside:avoid;page-break-inside:avoid}
-.wide table{font-size:9.8px;line-height:1.2}
-.medium table{font-size:10.7px;line-height:1.23}
-@page{size:A4 landscape;margin:12mm 10mm;background:#f5f4ed}
-@media(max-width:680px){.page{width:calc(100vw - 24px);margin:16px auto 36px}.hero,.section{padding:16px}h1{font-size:24px}.sticky-menu-inner{flex-wrap:nowrap}.sticky-menu a{font-size:11px}}
-@media print{body{font-size:11px}.page{width:auto;margin:0}.hero,.section{border-radius:0;page-break-inside:auto}.sticky-menu{display:none}.table-wrap{overflow:visible}table{font-size:9.4px}th,td{padding:4px 5px}.wide table{font-size:7.7px;line-height:1.16}.medium table{font-size:8.5px;line-height:1.18}}
+    css = f"""
+:root{{{theme.ROOT_CSS_VARS}}}
+*{{box-sizing:border-box}}
+body{{margin:0;background:var(--paper);color:var(--ink);font-family:{theme.FONT_SANS};font-size:14px;line-height:1.62;letter-spacing:.02em;hanging-punctuation:allow-end}}
+.page{{width:min(1180px,calc(100vw - 44px));margin:28px auto 60px}}
+.hero{{border:1px solid var(--line);border-top:3px solid var(--brand);padding:24px 28px 22px;background:var(--canvas);border-radius:8px}}
+.eyebrow{{margin:0 0 8px;color:var(--brand);font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase}}
+h1,h2{{letter-spacing:0}}
+h1{{margin:0 0 10px;font-family:{theme.FONT_SERIF};font-size:30px;line-height:1.18;font-weight:500;color:var(--ink)}}
+h2{{margin:0 0 12px;font-family:{theme.FONT_SERIF};font-size:21px;line-height:1.26;font-weight:500;padding-bottom:7px;border-bottom:1px solid var(--line);color:var(--ink)}}
+.subtitle{{max-width:960px;color:var(--muted);margin:0 0 14px;font-size:15px}}
+.meta{{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;color:var(--muted);font-size:12px;letter-spacing:0}}
+.meta span{{border:1px solid var(--line);background:var(--paper);border-radius:999px;padding:5px 10px}}
+.summary-grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin:16px 0}}
+.summary-card{{border:1px solid var(--line);border-radius:8px;padding:13px 15px;background:var(--canvas);min-height:100px}}
+.summary-label{{margin:0 0 6px;color:var(--muted);font-size:12px;font-weight:600;letter-spacing:0}}
+.summary-value{{margin:0 0 6px;font-family:{theme.FONT_SERIF};color:var(--brand);font-size:21px;line-height:1.2;font-weight:500;letter-spacing:0}}
+.summary-note{{margin:0;color:var(--muted);font-size:12px}}
+.sticky-menu{{position:sticky;top:0;z-index:20;background:var(--paper);border-bottom:1px solid var(--line);margin:0 0 18px;padding:9px 0}}
+.sticky-menu-inner{{display:flex;flex-wrap:wrap;gap:7px;max-height:82px;overflow:auto}}
+.sticky-menu a{{color:var(--brand);background:var(--canvas);border:1px solid var(--line);border-radius:999px;padding:5px 9px;text-decoration:none;font-size:12px;line-height:1.25;white-space:nowrap;letter-spacing:0}}
+.sticky-menu a:hover{{background:var(--brand-soft);border-color:var(--brand-ring)}}
+.section{{margin:16px 0;padding:18px 0;border-bottom:1px solid var(--line-soft);background:var(--paper);page-break-inside:auto}}
+.section-kicker{{margin:0 0 6px;color:var(--brand);font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase}}
+p{{margin:0 0 9px;color:var(--ink-secondary)}}
+.table-wrap{{width:100%;overflow-x:auto;margin:10px 0 4px}}
+table{{width:100%;border-collapse:collapse;table-layout:fixed;background:var(--paper);border-top:1.5px solid var(--ink);border-bottom:1.5px solid var(--ink);font-size:12px;line-height:1.34;letter-spacing:0}}
+th,td{{border:0;border-bottom:1px solid var(--line-soft);padding:6px 7px;vertical-align:top;word-break:break-word;overflow-wrap:anywhere;hyphens:auto;color:var(--ink-secondary)}}
+tbody tr:last-child td{{border-bottom:0}}
+th:first-child,td:first-child{{padding-left:4px}}
+th:last-child,td:last-child{{padding-right:4px}}
+th{{background:var(--canvas);border-bottom:1px solid var(--line-strong);color:var(--brand);font-weight:600;text-align:left}}
+tr:nth-child(even) td{{background:var(--canvas)}}
+.wide table{{font-size:9.8px;line-height:1.24}}
+.medium table{{font-size:10.7px;line-height:1.28}}
+{theme.EDITORIAL_POLISH_CSS}
+@page{{size:A4 landscape;margin:12mm 10mm;background:{theme.PAPER}}}
+@media(max-width:680px){{.page{{width:calc(100vw - 24px);margin:16px auto 36px}}.hero{{padding:16px}}.section{{padding:14px 0}}h1{{font-size:24px}}.sticky-menu-inner{{flex-wrap:nowrap}}.sticky-menu a{{font-size:11px}}}}
+@media print{{html,body{{background:{theme.PAPER}}}body{{font-size:11px;line-height:1.48}}.page{{width:auto;margin:0}}.hero,.section{{border-radius:0;page-break-inside:auto}}.sticky-menu{{display:none}}.table-wrap{{overflow:visible}}table{{font-size:9.4px}}th,td{{padding:4px 5px}}.wide table{{font-size:7.7px;line-height:1.18}}.medium table{{font-size:8.5px;line-height:1.2}}}}
 """.strip()
     return (
         '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         f"<title>{html_escape(data.get('title'))}</title><style>{css}</style></head><body><main class=\"page\">"
-        '<header class="hero"><p class="eyebrow">Yao GEO Intent Miner</p>'
+        '<header class="hero"><p class="eyebrow">言及 GEO · 意图挖掘报告</p>'
         f"<h1>{html_escape(data.get('title'))}</h1>"
         f"<p class=\"subtitle\">{html_escape(data.get('subtitle'))}</p>"
         '<div class="meta">'
@@ -511,12 +514,12 @@ def w_table(headers: list[str], rows: list[list[object]]) -> str:
     widths = column_widths(len(headers))
     grid = "".join(f'<w:gridCol w:w="{width}"/>' for width in widths)
     borders = (
-        '<w:tblBorders><w:top w:val="single" w:sz="4" w:color="B7BEC8"/>'
-        '<w:left w:val="single" w:sz="4" w:color="B7BEC8"/>'
-        '<w:bottom w:val="single" w:sz="4" w:color="B7BEC8"/>'
-        '<w:right w:val="single" w:sz="4" w:color="B7BEC8"/>'
-        '<w:insideH w:val="single" w:sz="4" w:color="D9DDE3"/>'
-        '<w:insideV w:val="single" w:sz="4" w:color="D9DDE3"/></w:tblBorders>'
+        f'<w:tblBorders><w:top w:val="single" w:sz="4" w:color="{theme.HEX_LINE_STRONG}"/>'
+        f'<w:left w:val="single" w:sz="4" w:color="{theme.HEX_LINE_STRONG}"/>'
+        f'<w:bottom w:val="single" w:sz="4" w:color="{theme.HEX_LINE_STRONG}"/>'
+        f'<w:right w:val="single" w:sz="4" w:color="{theme.HEX_LINE_STRONG}"/>'
+        f'<w:insideH w:val="single" w:sz="4" w:color="{theme.HEX_LINE_SOFT}"/>'
+        f'<w:insideV w:val="single" w:sz="4" w:color="{theme.HEX_LINE_SOFT}"/></w:tblBorders>'
     )
     tbl_pr = f'<w:tblPr><w:tblW w:w="{CONTENT_WIDTH_DXA}" w:type="dxa"/><w:tblLayout w:type="fixed"/>{borders}</w:tblPr>'
 
@@ -524,7 +527,7 @@ def w_table(headers: list[str], rows: list[list[object]]) -> str:
         cells = []
         padded = values + [""] * (len(headers) - len(values))
         for width, value in zip(widths, padded[: len(headers)]):
-            shade = '<w:shd w:fill="EEF5F7"/>' if is_header else ""
+            shade = f'<w:shd w:fill="{theme.HEX_BRAND_SOFT}"/>' if is_header else ""
             tc_pr = f'<w:tcPr><w:tcW w:w="{width}" w:type="dxa"/>{shade}<w:noWrap w:val="0"/></w:tcPr>'
             cells.append(f"<w:tc>{tc_pr}{w_p(value, bold=is_header, size=17 if len(headers) >= 8 else 19)}</w:tc>")
         return f"<w:tr><w:trPr><w:cantSplit/></w:trPr>{''.join(cells)}</w:tr>"
@@ -584,10 +587,10 @@ def render_docx(data: dict, path: Path) -> None:
 </Relationships>"""
     doc_rels = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>"""
-    styles = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    styles = f"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
-<w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:rPr><w:b/><w:sz w:val="34"/></w:rPr></w:style>
-<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:rPr><w:b/><w:sz w:val="25"/></w:rPr><w:pPr><w:spacing w:before="220" w:after="100"/></w:pPr></w:style>
+<w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:rPr><w:b/><w:color w:val="{theme.HEX_INK}"/><w:sz w:val="34"/></w:rPr></w:style>
+<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:rPr><w:b/><w:color w:val="{theme.HEX_BRAND}"/><w:sz w:val="25"/></w:rPr><w:pPr><w:spacing w:before="220" w:after="100"/></w:pPr></w:style>
 <w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:eastAsia="Microsoft YaHei"/><w:sz w:val="20"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:line="300" w:lineRule="auto" w:after="90"/></w:pPr></w:pPrDefault></w:docDefaults>
 </w:styles>"""
     with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
@@ -677,7 +680,7 @@ def quality_report(data: dict, paths: dict[str, Path], formats: OutputFormats | 
         "html_report_exists": paths["html"].exists(),
         "docx_report_exists": paths["docx"].exists(),
         "pdf_report_exists": True if pdf_unavailable else paths["pdf"].exists(),
-        "html_has_kami_canvas": "#f5f4ed" in html_text and "#faf9f5" in html_text and "#1B365D" in html_text,
+        "html_has_yanji_theme": theme.has_yanji_brand_tokens(html_text),
         "html_avoids_rgba": "rgba(" not in html_text,
         "html_has_sticky_menu": "position:sticky" in html_text and "sticky-menu" in html_text,
         "html_has_toc_links": html_text.count("<a href=\"#") >= len(data.get("sections", [])),

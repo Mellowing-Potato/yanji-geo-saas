@@ -27,6 +27,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from render_formats import OutputFormats, optional_unavailable_from_status, weasy_pdf
+import report_theme as theme
 from typing import Any
 from xml.sax.saxutils import escape as xml_escape
 
@@ -994,42 +995,46 @@ def render_html(data: dict[str, Any], subset_font_map: dict[str, str] | None = N
 @font-face{{font-family:ReportSans;src:url("fonts/{sans}") format("{sans_fmt}");font-weight:400;font-style:normal;font-display:swap}}
 @font-face{{font-family:ReportSans;src:url("fonts/{sans_bold}") format("{sans_bold_fmt}");font-weight:600;font-style:normal;font-display:swap}}
 @font-face{{font-family:ReportSerif;src:url("fonts/{serif}") format("{serif_fmt}");font-weight:400;font-style:normal;font-display:swap}}
-:root{{--parchment:#f5f4ed;--paper:#faf9f5;--ink:#141413;--muted:#5e5d59;--brand:#1B365D;--line:#d8d4c8;--line-soft:#e8e6dc;--nav:#f0eee4}}
-html{{scroll-behavior:smooth;background:var(--parchment)}}
-html,body{{margin:0;padding:0;background:var(--parchment);color:var(--ink);font-family:ReportSans,-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",Arial,sans-serif;font-size:15px;line-height:1.56;letter-spacing:0;overflow-wrap:anywhere}}
+:root{{{theme.ROOT_CSS_VARS}}}
+*{{box-sizing:border-box}}
+html,body{{margin:0;padding:0;background:var(--paper);color:var(--ink);font-family:ReportSans,-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",Arial,sans-serif;font-size:15px;line-height:1.66;letter-spacing:.02em;hanging-punctuation:allow-end;overflow-wrap:anywhere}}
 body{{min-width:0}}
-.page{{width:min(1080px,calc(100vw - 32px));margin:0 auto;padding:30px 0 58px;background:var(--parchment)}}
-.cover{{border-bottom:1px solid var(--line);padding:20px 0 24px;margin-bottom:0;break-inside:avoid;page-break-inside:avoid}}
-.eyebrow{{margin:0 0 10px;color:var(--brand);font-weight:600}}
-h1,h2,h3{{font-family:ReportSerif,"Source Han Serif SC","Songti SC",Georgia,serif;font-weight:400;letter-spacing:0;color:var(--ink)}}
-h1{{font-size:35px;line-height:1.18;margin:0;max-width:880px}}
+.page{{width:min(1080px,calc(100vw - 32px));margin:0 auto;padding:30px 0 58px;background:var(--paper)}}
+.cover{{border-bottom:1px solid var(--line-strong);padding:20px 0 24px;margin-bottom:0;break-inside:avoid;page-break-inside:avoid}}
+.eyebrow{{margin:0 0 10px;color:var(--brand);font-size:12px;font-weight:600;letter-spacing:.04em}}
+h1,h2,h3{{font-family:ReportSerif,"Source Han Serif SC","Songti SC",Georgia,serif;font-weight:500;letter-spacing:0;color:var(--ink)}}
+h1{{font-size:34px;line-height:1.18;margin:0;max-width:880px}}
 .meta{{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px 16px;margin-top:18px;padding-top:14px;border-top:1px solid var(--line-soft)}}
 .meta div{{padding:8px 0;border-bottom:1px solid var(--line-soft);min-width:0}}
-.meta span{{display:block;color:var(--muted);font-size:12px}}
-.meta strong{{display:block;margin-top:3px;word-break:break-word}}
-.toc{{position:sticky;top:0;z-index:20;background:var(--parchment);border-bottom:1px solid var(--line);margin:0 0 16px}}
+.meta span{{display:block;color:var(--muted);font-size:12px;letter-spacing:0}}
+.meta strong{{display:block;margin-top:3px;word-break:break-word;color:var(--ink)}}
+.toc{{position:sticky;top:0;z-index:20;background:var(--paper);border-bottom:1px solid var(--line);margin:0 0 16px}}
 .toc-inner{{display:flex;gap:6px;overflow-x:auto;padding:10px 0;scrollbar-width:thin}}
-.toc a{{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;text-decoration:none;color:var(--brand);border:1px solid var(--line);background:var(--paper);padding:6px 9px;font-size:13px;line-height:1.2}}
-.toc a:hover,.toc a:focus{{background:var(--nav);outline:2px solid #b8c7d9;outline-offset:1px}}
+.toc a{{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;text-decoration:none;color:var(--brand);border:1px solid var(--line);border-radius:6px;background:var(--canvas);padding:6px 9px;font-size:13px;line-height:1.2;letter-spacing:0}}
+.toc a:hover,.toc a:focus{{background:var(--brand-soft);border-color:var(--brand-ring);outline:2px solid var(--brand-ring);outline-offset:1px}}
 .toc a span{{font-weight:600;color:var(--muted)}}
-section{{scroll-margin-top:64px;padding:22px 0 24px;border-bottom:1px solid var(--line-soft);break-inside:avoid;page-break-inside:avoid}}
-.idx{{margin:0 0 4px;color:var(--brand);font-weight:600}}
-h2{{font-size:24px;line-height:1.25;margin:0 0 13px;padding-left:12px;border-left:3px solid var(--brand)}}
-h3{{font-size:18px;line-height:1.32;margin:16px 0 8px}}
-p,li{{max-width:920px}}
-.lead{{font-size:17px;line-height:1.62;border-left:3px solid var(--brand);padding-left:14px;margin-top:0}}
+section{{scroll-margin-top:64px;padding:24px 0 24px;border-bottom:1px solid var(--line-soft)}}
+.idx{{margin:0 0 4px;color:var(--brand);font-size:12px;font-weight:600;letter-spacing:.04em}}
+h2{{font-size:23px;line-height:1.28;margin:0 0 13px;padding-bottom:8px;border-bottom:1px solid var(--line)}}
+h3{{font-size:18px;line-height:1.34;margin:18px 0 8px;color:var(--ink-secondary)}}
+p,li{{max-width:920px;color:var(--ink-secondary)}}
+.lead{{font-size:16px;line-height:1.68;border-left:3px solid var(--brand);border-radius:0 6px 6px 0;background:var(--canvas);padding:12px 16px;margin-top:0;color:var(--ink)}}
 ul,ol{{padding-left:24px}}
 li{{margin:6px 0}}
-.table-wrap{{width:100%;overflow-x:auto;margin:11px 0 14px;border:1px solid var(--line);background:var(--paper)}}
-table{{width:100%;border-collapse:collapse;table-layout:fixed;background:var(--paper)}}
-th,td{{border:1px solid var(--line-soft);padding:8px 10px;text-align:left;vertical-align:top;word-break:break-word;overflow-wrap:anywhere}}
-th{{background:var(--nav);font-weight:600;color:var(--brand)}}
+.table-wrap{{width:100%;overflow-x:auto;margin:12px 0 16px;background:var(--paper)}}
+table{{width:100%;border-collapse:collapse;table-layout:fixed;background:var(--paper);border-top:1.5px solid var(--ink);border-bottom:1.5px solid var(--ink);letter-spacing:0}}
+th,td{{border:0;border-bottom:1px solid var(--line-soft);padding:8px 10px;text-align:left;vertical-align:top;word-break:break-word;overflow-wrap:anywhere;color:var(--ink-secondary)}}
+tbody tr:last-child td{{border-bottom:0}}
+th:first-child,td:first-child{{padding-left:4px}}
+th:last-child,td:last-child{{padding-right:4px}}
+th{{background:var(--canvas);border-bottom:1px solid var(--line-strong);font-weight:600;color:var(--brand)}}
+{theme.EDITORIAL_POLISH_CSS}
 @media screen{{table{{min-width:760px}}}}
-@page{{size:A4;margin:20mm 22mm 22mm 22mm;background:#f5f4ed}}
-@media print{{html{{scroll-behavior:auto}}.page{{width:auto;padding:0}}.toc{{position:static;margin-bottom:12px}}.toc-inner{{display:block}}.toc a{{margin:0 4px 6px 0}}table{{min-width:0;font-size:12px}}th,td{{padding:6px 7px}}section{{break-inside:auto;page-break-inside:auto}}}}
+@page{{size:A4;margin:20mm 22mm 22mm 22mm;background:{theme.PAPER}}}
+@media print{{html,body,.page{{background:{theme.PAPER}}}body{{line-height:1.52}}.page{{width:auto;padding:0}}.toc{{display:none}}table{{min-width:0;font-size:12px}}th,td{{padding:6px 7px}}section{{break-inside:auto;page-break-inside:auto}}}}
 @media (max-width:720px){{.page{{width:calc(100vw - 24px);padding-top:18px}}h1{{font-size:28px}}.meta{{grid-template-columns:1fr}}.toc-inner{{padding:8px 0}}table{{min-width:720px}}}}
 """.strip()
-    return f'<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{html.escape(data["title"])}</title><style>{css}</style></head><body><main class="page"><header class="cover"><p class="eyebrow">Yao GEO Explainer Builder</p><h1>{html.escape(data["title"])}</h1><div class="meta">{meta}</div></header>{nav}{"".join(section_html)}</main></body></html>'
+    return f'<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{html.escape(data["title"])}</title><style>{css}</style></head><body><main class="page"><header class="cover"><p class="eyebrow">言及 GEO · 科普解释文报告</p><h1>{html.escape(data["title"])}</h1><div class="meta">{meta}</div></header>{nav}{"".join(section_html)}</main></body></html>'
 
 
 def soft_wrap_ascii(value: Any, limit: int = 24) -> str:
@@ -1143,21 +1148,21 @@ def table_xml(headers: list[str], rows: list[list[Any]], widths: list[int] | Non
     all_rows = [headers] + rows
     cols = max(len(row) for row in all_rows)
     fitted_widths = fit_widths(widths or [], cols)
-    border = '<w:top w:val="single" w:sz="6" w:color="C9C6BB"/><w:left w:val="single" w:sz="6" w:color="C9C6BB"/><w:bottom w:val="single" w:sz="6" w:color="C9C6BB"/><w:right w:val="single" w:sz="6" w:color="C9C6BB"/><w:insideH w:val="single" w:sz="4" w:color="E0DDD2"/><w:insideV w:val="single" w:sz="4" w:color="E0DDD2"/>'
+    border = f'<w:top w:val="single" w:sz="6" w:color="{theme.HEX_LINE_STRONG}"/><w:left w:val="single" w:sz="6" w:color="{theme.HEX_LINE_STRONG}"/><w:bottom w:val="single" w:sz="6" w:color="{theme.HEX_LINE_STRONG}"/><w:right w:val="single" w:sz="6" w:color="{theme.HEX_LINE_STRONG}"/><w:insideH w:val="single" w:sz="4" w:color="{theme.HEX_LINE_SOFT}"/><w:insideV w:val="single" w:sz="4" w:color="{theme.HEX_LINE_SOFT}"/>'
     cell_margins = "".join(f'<w:{side} w:w="{DOCX_CELL_MARGIN_DXA}" w:type="dxa"/>' for side in ["top", "left", "bottom", "right"])
     rows_xml = []
     for ridx, row in enumerate(all_rows):
         padded = row + [""] * (cols - len(row))
-        cells = "".join(f'<w:tc><w:tcPr><w:tcW w:w="{fitted_widths[cidx]}" w:type="dxa"/><w:tcMar>{cell_margins}</w:tcMar></w:tcPr>{p_xml(cell, 9.5, ridx == 0, "1B365D" if ridx == 0 else None)}</w:tc>' for cidx, cell in enumerate(padded))
+        cells = "".join(f'<w:tc><w:tcPr><w:tcW w:w="{fitted_widths[cidx]}" w:type="dxa"/><w:tcMar>{cell_margins}</w:tcMar></w:tcPr>{p_xml(cell, 9.5, ridx == 0, theme.HEX_BRAND if ridx == 0 else None)}</w:tc>' for cidx, cell in enumerate(padded))
         rows_xml.append(f"<w:tr>{cells}</w:tr>")
     grid = "".join(f'<w:gridCol w:w="{width}"/>' for width in fitted_widths)
     return f'<w:tbl><w:tblPr><w:tblW w:w="{DOCX_CONTENT_WIDTH_DXA}" w:type="dxa"/><w:jc w:val="left"/><w:tblLayout w:type="fixed"/><w:tblBorders>{border}</w:tblBorders><w:tblCellMar>{cell_margins}</w:tblCellMar></w:tblPr><w:tblGrid>{grid}</w:tblGrid>{"".join(rows_xml)}</w:tbl>'
 
 
 def render_docx(data: dict[str, Any], output: Path) -> None:
-    body = [p_xml(data["title"], 22, True, align="center"), p_xml(f"科普选题：{data['topic']}    目标品牌：{data['target_brand']}    生成日期：{data['analysis_date']}", 10.5, color="5E5D59", align="center")]
+    body = [p_xml(data["title"], 22, True, align="center"), p_xml(f"科普选题：{data['topic']}    目标品牌：{data['target_brand']}    生成日期：{data['analysis_date']}", 10.5, color=theme.HEX_MUTED, align="center")]
     for section in section_spec(data):
-        body.append(p_xml(section["title"], 15, True, "1B365D"))
+        body.append(p_xml(section["title"], 15, True, theme.HEX_BRAND))
         for block in section["blocks"]:
             kind = block[0]
             if kind in {"lead", "p", "h3"}:
@@ -1171,7 +1176,7 @@ def render_docx(data: dict[str, Any], output: Path) -> None:
             elif kind == "table":
                 body.append(table_xml(block[1], block[2], block[3]))
     body.append(f'<w:sectPr><w:pgSz w:w="{PAGE_WIDTH_DXA}" w:h="{PAGE_HEIGHT_DXA}"/><w:pgMar w:top="{PAGE_MARGIN_DXA}" w:right="{PAGE_MARGIN_DXA}" w:bottom="{PAGE_MARGIN_DXA}" w:left="{PAGE_MARGIN_DXA}"/></w:sectPr>')
-    doc = f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:background w:color="F5F4ED"/><w:body>{"".join(body)}</w:body></w:document>'
+    doc = f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:background w:color="{theme.HEX_PAPER}"/><w:body>{"".join(body)}</w:body></w:document>'
     content = '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'
     rels = '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'
     with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as z:
@@ -1312,9 +1317,7 @@ def review(data: dict[str, Any], paths: dict[str, Path], fixes: list[str], forma
     html_text = paths["html"].read_text(encoding="utf-8")
     font_dir = paths["html"].parent / "fonts"
     for name, ok in {
-        "html_kami_parchment_background": "#f5f4ed" in html_text and "var(--parchment)" in html_text,
-        "html_kami_ivory_surfaces": "#faf9f5" in html_text and "var(--paper)" in html_text,
-        "html_kami_ink_blue": "#1B365D" in html_text,
+        "html_yanji_stone_pine_theme": theme.has_yanji_brand_tokens(html_text),
         "html_kami_fonts_packaged": all((font_dir / font).exists() for font in KAMI_FONT_FILES),
         "html_table_border_collapse": "border-collapse:collapse" in html_text,
         "html_responsive_table": "overflow-x:auto" in html_text,
@@ -1330,7 +1333,7 @@ def review(data: dict[str, Any], paths: dict[str, Path], fixes: list[str], forma
             doc_xml = z.read("word/document.xml").decode("utf-8")
         doc_text = docx_text(doc_xml)
         check("docx_package_valid", True)
-        check("docx_kami_background", '<w:background w:color="F5F4ED"/>' in doc_xml)
+        check("docx_paper_background", f'<w:background w:color="{theme.HEX_PAPER}"/>' in doc_xml)
         check("docx_tables_preserved", doc_xml.count("<w:tbl>") >= 20, tables=doc_xml.count("<w:tbl>"))
         table_widths = [sum(int(width) for width in re.findall(r'<w:gridCol w:w="(\d+)"/>', table)) for table in re.findall(r"<w:tbl>.*?</w:tbl>", doc_xml)]
         check("docx_table_width_within_page", table_widths and all(width <= DOCX_CONTENT_WIDTH_DXA for width in table_widths), widths=table_widths, max_width=DOCX_CONTENT_WIDTH_DXA)

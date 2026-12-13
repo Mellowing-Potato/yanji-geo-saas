@@ -34,6 +34,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from render_formats import OutputFormats, optional_unavailable_from_status, weasy_pdf
+import report_theme as theme
 from typing import Iterable
 
 
@@ -339,42 +340,34 @@ def render_html(blocks: list[Block], title: str, out_path: Path) -> None:
         for level, anchor, text in toc_items
     )
 
-    css = """
-@page {
+    css = f"""
+@page {{
   size: A4;
   margin: 20mm 22mm 22mm 22mm;
-  background: #ffffff;
-  @bottom-center {
+  background: {theme.PAPER};
+  @bottom-center {{
     content: counter(page) "  ·  " string(doc-title);
-    font-family: "Source Han Sans SC", "Noto Sans CJK SC", "PingFang SC", Arial, sans-serif;
+    font-family: {theme.FONT_SANS};
     font-size: 8.5pt;
-    color: #87867f;
-  }
-}
-@page:first {
-  @bottom-center { content: ""; }
-}
-* { box-sizing: border-box; }
-:root {
-  --paper: #ffffff;
-  --ivory: #faf9f5;
-  --brand: #1B365D;
-  --near-black: #141413;
-  --dark-warm: #3d3d3a;
-  --charcoal: #4d4c48;
-  --olive: #5e5d59;
-  --stone: #87867f;
-  --border: #e8e6dc;
-  --border-soft: #e5e3d8;
-  --tag-bg: #EEF2F7;
-}
-html, body { margin: 0; padding: 0; background: var(--paper); color: var(--near-black); }
-body {
-  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Source Han Sans SC", "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", Arial, sans-serif;
+    color: {theme.STONE};
+  }}
+}}
+@page:first {{
+  @bottom-center {{ content: ""; }}
+}}
+* {{ box-sizing: border-box; }}
+:root {{
+  {theme.ROOT_CSS_VARS}
+}}
+html, body {{ margin: 0; padding: 0; background: var(--paper); color: var(--ink); }}
+body {{
+  font-family: {theme.FONT_SANS};
   font-size: 10pt;
-  line-height: 1.55;
-}
-.shell {
+  line-height: 1.66;
+  letter-spacing: 0.02em;
+  hanging-punctuation: allow-end;
+}}
+.shell {{
   display: grid;
   grid-template-columns: 264px minmax(0, 900px);
   gap: 32px;
@@ -382,95 +375,103 @@ body {
   margin: 0 auto;
   padding: 0 28px;
   align-items: start;
-}
-.toc {
+}}
+.toc {{
   position: sticky;
   top: 0;
   max-height: 100vh;
   overflow: auto;
   padding: 28px 18px 28px 0;
-  border-right: 0.5pt solid var(--border);
+  border-right: 0.5pt solid var(--line);
   background: var(--paper);
-}
-.toc-title {
+}}
+.toc-title {{
   color: var(--brand);
-  font-family: "Source Han Serif SC", "Noto Serif CJK SC", "Songti SC", Georgia, serif;
+  font-family: {theme.FONT_SERIF};
   font-size: 12pt;
   font-weight: 500;
+  letter-spacing: 0;
   margin: 0 0 14px;
-  border-left: 2.5pt solid var(--brand);
-  padding-left: 8px;
-}
-.toc-link {
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}}
+.toc-link {{
   display: block;
-  color: var(--charcoal);
+  color: var(--ink-secondary);
   text-decoration: none;
   border-left: 2px solid transparent;
   padding: 5px 8px 5px 10px;
   margin: 0 0 2px;
-  line-height: 1.35;
+  line-height: 1.38;
+  letter-spacing: 0;
   overflow-wrap: anywhere;
-  border-radius: 2px;
-}
-.toc-link:hover { color: var(--brand); border-left-color: var(--brand); background: var(--tag-bg); }
-.toc-level-3 { padding-left: 22px; font-size: 9pt; color: var(--olive); }
-.page { min-width: 0; max-width: 900px; margin: 0 auto; padding: 32px 0 46px; }
-h1, h2, h3, h4 {
-  font-family: "Source Han Serif SC", "Noto Serif CJK SC", "Songti SC", Georgia, serif;
+  border-radius: 3px;
+}}
+.toc-link:hover {{ color: var(--brand); border-left-color: var(--brand); background: var(--brand-soft); }}
+.toc-level-3 {{ padding-left: 22px; font-size: 9pt; color: var(--muted); }}
+.page {{ min-width: 0; max-width: 900px; margin: 0 auto; padding: 32px 0 46px; }}
+h1, h2, h3, h4 {{
+  font-family: {theme.FONT_SERIF};
   font-weight: 500;
-  line-height: 1.25;
+  line-height: 1.28;
+  letter-spacing: 0;
   margin: 0 0 10px;
   page-break-after: avoid;
   break-after: avoid;
-}
-h1 {
+}}
+h1 {{
   string-set: doc-title content(text);
   font-size: 23pt;
   margin-top: 0;
   margin-bottom: 18pt;
-  padding-left: 9pt;
-  border-left: 2.5pt solid var(--brand);
-  color: var(--near-black);
-  letter-spacing: 0;
-}
-h2 {
+  padding-bottom: 12pt;
+  border-bottom: 1.5pt solid var(--brand);
+  color: var(--ink);
+}}
+h2 {{
   font-size: 15.5pt;
   margin-top: 28pt;
-  margin-bottom: 9pt;
-  padding-left: 8pt;
-  border-left: 2.5pt solid var(--brand);
-  color: var(--near-black);
-}
-h3 { font-size: 12.5pt; margin-top: 18pt; margin-bottom: 6pt; color: var(--dark-warm); }
-h4 { font-size: 11pt; margin-top: 14pt; margin-bottom: 5pt; color: var(--dark-warm); }
-p { margin: 0 0 10pt; overflow-wrap: anywhere; word-break: break-word; color: var(--near-black); }
-blockquote {
+  margin-bottom: 10pt;
+  padding-bottom: 6pt;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+}}
+h3 {{ font-size: 12.5pt; margin-top: 18pt; margin-bottom: 6pt; color: var(--ink-secondary); }}
+h4 {{ font-size: 11pt; margin-top: 14pt; margin-bottom: 5pt; color: var(--ink-secondary); }}
+p {{ margin: 0 0 10pt; overflow-wrap: anywhere; word-break: break-word; color: var(--ink-secondary); }}
+blockquote {{
   margin: 12pt 0 18pt;
-  padding: 7pt 12pt 7pt 14pt;
-  border-left: 2pt solid var(--brand);
-  background: var(--ivory);
-  color: var(--olive);
+  padding: 8pt 14pt;
+  border: 1px solid var(--line-soft);
+  border-left: 3px solid var(--brand);
+  border-radius: 0 6px 6px 0;
+  background: var(--canvas);
+  color: var(--muted);
   overflow-wrap: anywhere;
   break-inside: avoid;
-}
-ul { margin: 0 0 14px 1.15em; padding: 0; }
-li { margin: 0 0 6px; overflow-wrap: anywhere; }
-li::marker { color: var(--brand); }
-table {
+}}
+ul {{ margin: 0 0 14px 1.15em; padding: 0; }}
+li {{ margin: 0 0 6px; overflow-wrap: anywhere; color: var(--ink-secondary); }}
+li::marker {{ color: var(--brand); }}
+table {{
   width: 100%;
   max-width: 100%;
   table-layout: fixed;
   border-collapse: collapse;
+  border-top: 1.5px solid var(--ink);
+  border-bottom: 1.5px solid var(--ink);
   margin: 10pt 0 18pt;
   page-break-inside: auto;
   font-size: 9.1pt;
-  line-height: 1.42;
-  color: var(--charcoal);
-}
-thead { display: table-header-group; }
-tr { page-break-inside: avoid; break-inside: avoid; }
-th, td {
-  border: 0.5pt solid var(--border);
+  line-height: 1.45;
+  letter-spacing: 0;
+  color: var(--ink-secondary);
+}}
+thead {{ display: table-header-group; }}
+tr {{ page-break-inside: avoid; break-inside: avoid; }}
+th, td {{
+  border: 0;
+  border-bottom: 0.5pt solid var(--line-soft);
   padding: 6pt 7pt;
   vertical-align: top;
   text-align: left;
@@ -478,34 +479,40 @@ th, td {
   overflow-wrap: anywhere;
   word-break: break-word;
   hyphens: auto;
-}
-th {
-  background: var(--tag-bg);
+}}
+tbody tr:last-child td {{ border-bottom: 0; }}
+th:first-child, td:first-child {{ padding-left: 3pt; }}
+th:last-child, td:last-child {{ padding-right: 3pt; }}
+th {{
+  background: var(--canvas);
+  border-bottom: 1px solid var(--line-strong);
   color: var(--brand);
   font-weight: 600;
-  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Source Han Sans SC", "PingFang SC", Arial, sans-serif;
-}
-tbody tr:nth-child(even) td { background: #faf9f5; }
-.cols-5 { font-size: 8.65pt; line-height: 1.38; }
-.cols-4 { font-size: 8.95pt; }
-.cols-2 { font-size: 9.3pt; }
-@media (max-width: 980px) {
-  .shell { display: block; padding: 0 18px; }
-  .toc {
+  font-family: {theme.FONT_SANS};
+}}
+tbody tr:nth-child(even) td {{ background: var(--canvas); }}
+.cols-5 {{ font-size: 8.65pt; line-height: 1.38; }}
+.cols-4 {{ font-size: 8.95pt; }}
+.cols-2 {{ font-size: 9.3pt; }}
+{theme.EDITORIAL_POLISH_CSS}
+@media (max-width: 980px) {{
+  .shell {{ display: block; padding: 0 18px; }}
+  .toc {{
     z-index: 10;
     border-right: 0;
-    border-bottom: 0.5pt solid var(--border);
+    border-bottom: 0.5pt solid var(--line);
     padding: 10px 0;
     max-height: 34vh;
-  }
-  .toc-title { margin: 0 0 6px; }
-  .page { padding-top: 18px; }
-}
-@media print {
-  .toc { display: none; }
-  .shell { display: block; max-width: none; padding: 0; }
-  .page { max-width: none; padding: 0; }
-}
+  }}
+  .toc-title {{ margin: 0 0 6px; }}
+  .page {{ padding-top: 18px; }}
+}}
+@media print {{
+  body {{ line-height: 1.52; }}
+  .toc {{ display: none; }}
+  .shell {{ display: block; max-width: none; padding: 0; }}
+  .page {{ max-width: none; padding: 0; }}
+}}
 """
     document = f"""<!doctype html>
 <html lang="zh-CN">
@@ -535,7 +542,7 @@ def w_text(text: object) -> str:
     return escape(soft_wrap_text(text))
 
 
-def run_xml(text: object, bold: bool = False, color: str = "141413", size: int = 21) -> str:
+def run_xml(text: object, bold: bool = False, color: str = theme.HEX_INK, size: int = 21) -> str:
     bold_xml = "<w:b/>" if bold else ""
     return (
         "<w:r><w:rPr>"
@@ -547,7 +554,7 @@ def run_xml(text: object, bold: bool = False, color: str = "141413", size: int =
 
 def paragraph_xml(text: object, style: str = "Body", bullet: bool = False) -> str:
     size = {"Title": 32, "Heading1": 27, "Heading2": 24, "Heading3": 22, "Quote": 20}.get(style, 21)
-    color = "1B365D" if style in {"Title", "Heading1", "Heading2", "Heading3"} else "141413"
+    color = theme.HEX_BRAND if style in {"Title", "Heading1", "Heading2", "Heading3"} else theme.HEX_INK
     bold = style in {"Title", "Heading1", "Heading2", "Heading3"}
     before = {"Title": 0, "Heading1": 260, "Heading2": 210, "Heading3": 160, "Quote": 70}.get(style, 0)
     after = {"Title": 180, "Heading1": 110, "Heading2": 90, "Heading3": 70, "Quote": 100}.get(style, 80)
@@ -569,9 +576,9 @@ def paragraph_xml(text: object, style: str = "Body", bullet: bool = False) -> st
 
 
 def cell_xml(text: object, width: int, header: bool = False) -> str:
-    shading = '<w:shd w:fill="EEF2F7"/>' if header else ""
+    shading = f'<w:shd w:fill="{theme.HEX_BRAND_SOFT}"/>' if header else ""
     size = 19 if header else 18
-    color = "1B365D" if header else "141413"
+    color = theme.HEX_BRAND if header else theme.HEX_INK
     lines = str(text).split("\n")
     paragraphs = []
     for line in lines:
@@ -601,12 +608,12 @@ def table_xml(headers: list[str], rows: list[list[str]]) -> str:
     grid = "".join(f'<w:gridCol w:w="{width}"/>' for width in widths)
     borders = (
         "<w:tblBorders>"
-        '<w:top w:val="single" w:sz="4" w:space="0" w:color="E8E6DC"/>'
-        '<w:left w:val="single" w:sz="4" w:space="0" w:color="E8E6DC"/>'
-        '<w:bottom w:val="single" w:sz="4" w:space="0" w:color="E8E6DC"/>'
-        '<w:right w:val="single" w:sz="4" w:space="0" w:color="E8E6DC"/>'
-        '<w:insideH w:val="single" w:sz="4" w:space="0" w:color="E8E6DC"/>'
-        '<w:insideV w:val="single" w:sz="4" w:space="0" w:color="E8E6DC"/>'
+        f'<w:top w:val="single" w:sz="4" w:space="0" w:color="{theme.HEX_LINE}"/>'
+        f'<w:left w:val="single" w:sz="4" w:space="0" w:color="{theme.HEX_LINE}"/>'
+        f'<w:bottom w:val="single" w:sz="4" w:space="0" w:color="{theme.HEX_LINE}"/>'
+        f'<w:right w:val="single" w:sz="4" w:space="0" w:color="{theme.HEX_LINE}"/>'
+        f'<w:insideH w:val="single" w:sz="4" w:space="0" w:color="{theme.HEX_LINE}"/>'
+        f'<w:insideV w:val="single" w:sz="4" w:space="0" w:color="{theme.HEX_LINE}"/>'
         "</w:tblBorders>"
     )
     cell_mar = (
@@ -826,7 +833,7 @@ def build_quality_report(paths: dict[str, Path], preview_paths: list[Path], pdf_
     checks.append({"name": "html has no absolute local paths", "passed": "/Users/" not in html_text, "detail": "No local path leakage."})
     checks.append({"name": "html tables force wrapping", "passed": "overflow-wrap: anywhere" in html_text and "table-layout: fixed" in html_text, "detail": "CSS includes fixed table layout and long-token wrapping."})
     checks.append({"name": "html has sticky menu", "passed": 'class="toc"' in html_text and "position: sticky" in html_text, "detail": "HTML report includes a sticky navigation menu for screen reading."})
-    checks.append({"name": "html follows kami editorial tokens", "passed": "--brand: #1B365D" in html_text and "--ivory: #faf9f5" in html_text and "line-height: 1.55" in html_text, "detail": "HTML uses the kami-style ink-blue, warm neutral, and compact editorial rhythm while preserving white report background."})
+    checks.append({"name": "html follows yanji editorial tokens", "passed": theme.has_yanji_brand_tokens(html_text) and "line-height: 1.66" in html_text, "detail": "HTML uses Yanji Stone-White & Deep-Pine tokens, editorial rhythm, and print-safe rules."})
     checks.append({"name": "html print mode hides sticky menu", "passed": "@media print" in html_text and ".toc { display: none; }" in html_text, "detail": "PDF/print output excludes the screen-only sticky menu."})
 
     markdown_info = inspect_markdown_structure(paths["markdown"]) if paths["markdown"].exists() else {}
