@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Yanji\Portable\Backup;
+use Yanji\Portable\CliOutput;
 use Yanji\Portable\DesktopLauncher;
 use Yanji\Portable\DesktopEntry;
 use Yanji\Portable\Installation;
@@ -13,7 +14,7 @@ use Yanji\Portable\Supervisor;
 use Yanji\Portable\Upgrade;
 
 umask(0077);
-foreach (['Platform', 'Instance', 'Supervisor', 'Installation', 'DesktopLauncher', 'DesktopEntry', 'Onboarding', 'Upgrade', 'JobClock'] as $class) {
+foreach (['Platform', 'Instance', 'Supervisor', 'Installation', 'DesktopLauncher', 'DesktopEntry', 'Onboarding', 'Upgrade', 'JobClock', 'CliOutput'] as $class) {
     require __DIR__.'/src/'.$class.'.php';
 }
 if (is_file(__DIR__.'/src/Backup.php')) {
@@ -24,11 +25,11 @@ function runPortable(array $args): int
 {
     $command = array_shift($args) ?: 'help';
     if (in_array($command, ['--help', '-h', 'help'], true) || ($command === '--instance-default' && count($args) <= 1)) {
-        echo "yanji start | stop | restart | open | entry | onboarding | status | logs | doctor | backup --output FILE | restore --from FILE --instance DIR --port N | upgrade --manifest FILE --manifest-sha256 SHA | reset-password --email EMAIL | magpie --tenant=ID\n--no-browser skips opening a desktop browser; authentication stays enabled.\n";
+        echo CliOutput::help(CliOutput::supportsColor());
         return 0;
     }
     $options = [];
-    $booleans = ['probe','authorize','no-browser'];
+    $booleans = ['probe','authorize','no-browser','json','pretty'];
     $allowed = ['instance', 'instance-default', 'release', 'port', 'email', 'password-file', 'output',
         'from', 'manifest', 'manifest-sha256', 'package', 'tenant', 'python-bin', ...$booleans];
     while ($args) {
@@ -110,8 +111,11 @@ function runPortable(array $args): int
         Instance::privateDir($i->root.'/run');
     }
     if ($command === 'status') {
-        $status = $services->request('status');
-        echo json_encode($status ?? ['ready'=>false,'services'=>[], 'state'=>'stopped'], JSON_UNESCAPED_SLASHES)."\n";
+        $pretty = CliOutput::shouldUsePretty($options);
+        $status = $services->request('status') ?? ['ready'=>false,'services'=>[], 'state'=>'stopped'];
+        echo $pretty
+            ? CliOutput::status($status, CliOutput::supportsColor())
+            : json_encode($status, JSON_UNESCAPED_SLASHES)."\n";
         return 0;
     }
     if ($command === 'onboarding') {
@@ -132,6 +136,7 @@ function runPortable(array $args): int
         return 0;
     }
     if ($command === 'doctor') {
+        $pretty = CliOutput::shouldUsePretty($options);
         $i->release();
         $required = ['pdo_sqlite', 'sqlite3', 'gd', 'zip', 'curl', 'mbstring', 'openssl', 'fileinfo', 'xml', 'dom', 'ctype', 'tokenizer'];
         if (!Platform::isWindows()) {
@@ -145,9 +150,12 @@ function runPortable(array $args): int
         foreach (['.env', 'database/database.sqlite', 'storage', 'logs', 'bootstrap-cache'] as $path) {
             $permissions = $permissions && Platform::isPrivate($i->root.'/'.$path);
         }
-        echo json_encode(['instance' => $i->root, 'release' => $i->release(), 'php' => PHP_VERSION, 'ini' => php_ini_loaded_file(),
+        $report = ['instance' => $i->root, 'release' => $i->release(), 'php' => PHP_VERSION, 'ini' => php_ini_loaded_file(),
             'missing_extensions' => $missing, 'permissions' => $permissions, 'database_key_admin_ready' => $ready,
-            'skill_assets_ready' => $skill, 'python' => $python, 'services' => $services->request('status')], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)."\n";
+            'skill_assets_ready' => $skill, 'python' => $python, 'services' => $services->request('status')];
+        echo $pretty
+            ? CliOutput::doctor($report, CliOutput::supportsColor())
+            : json_encode($report, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)."\n";
         return $ready && !$missing && $permissions && $skill && $python['basic'] ? 0 : 1;
     }
     $lock = $i->commandLock();

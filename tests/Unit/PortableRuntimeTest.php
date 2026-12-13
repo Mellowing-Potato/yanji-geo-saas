@@ -4,11 +4,13 @@ namespace Tests\Unit;
 
 use PHPUnit\Framework\TestCase;
 use Illuminate\Filesystem\Filesystem;
+use Yanji\Portable\CliOutput;
 use Yanji\Portable\Instance;
 use Yanji\Portable\Installation;
 use Yanji\Portable\Supervisor;
 use Symfony\Component\Process\Process;
 
+require_once __DIR__.'/../../portable/src/CliOutput.php';
 require_once __DIR__.'/../../portable/src/Instance.php';
 require_once __DIR__.'/../../portable/src/Installation.php';
 require_once __DIR__.'/../../portable/src/Supervisor.php';
@@ -592,5 +594,64 @@ PHP;
                 }
             }
         }
+    }
+
+    public function test_cli_output_respects_tty_json_pretty_and_no_color_contracts(): void
+    {
+        self::assertFalse(CliOutput::shouldUsePretty([], isTty: false));
+        self::assertTrue(CliOutput::shouldUsePretty([], isTty: true));
+        self::assertFalse(CliOutput::shouldUsePretty(['json' => true], isTty: true));
+        self::assertTrue(CliOutput::shouldUsePretty(['pretty' => true], isTty: false));
+
+        self::assertFalse(CliOutput::supportsColor(isTty: false, env: []));
+        self::assertFalse(CliOutput::supportsColor(isTty: true, env: ['NO_COLOR' => '1']));
+        self::assertFalse(CliOutput::supportsColor(isTty: true, env: ['TERM' => 'dumb']));
+
+        $help = CliOutput::help(color: false);
+        self::assertStringContainsString('yanji start | stop', $help);
+        self::assertStringContainsString('常用运行', $help);
+        self::assertStringContainsString('状态与诊断', $help);
+        self::assertStringNotContainsString("\033[", $help);
+
+        $running = CliOutput::status([
+            'ready' => true,
+            'writes_enabled' => true,
+            'manager_pid' => 4321,
+            'services' => [
+                'web' => ['pid' => 4322, 'healthy' => true],
+                'worker' => ['pid' => 4323, 'healthy' => true],
+            ],
+        ], color: false);
+        self::assertStringContainsString('✓ 状态', $running);
+        self::assertStringContainsString('✓ web (PID 4322)', $running);
+        self::assertStringContainsString('yanji status --json', $running);
+
+        $doctor = CliOutput::doctor([
+            'instance' => '/tmp/demo',
+            'release' => '/tmp/release',
+            'php' => '8.5.0',
+            'missing_extensions' => [],
+            'permissions' => true,
+            'database_key_admin_ready' => true,
+            'skill_assets_ready' => true,
+            'python' => ['basic' => true, 'version' => '3.12.0', 'weasyprint' => true],
+            'services' => null,
+        ], color: false);
+        self::assertStringContainsString('✓ 整体结论', $doctor);
+        self::assertStringContainsString('WeasyPrint', $doctor);
+        self::assertStringContainsString('○ 后台服务', $doctor);
+
+        $conflict = new Process([
+            PHP_BINARY,
+            dirname(__DIR__, 2).'/portable/yanji.php',
+            'status',
+            '--instance',
+            $this->directory.'/conflict-instance',
+            '--json',
+            '--pretty',
+        ]);
+        $conflict->run();
+        self::assertSame(1, $conflict->getExitCode());
+        self::assertStringContainsString('不能同时指定 --json 与 --pretty', $conflict->getErrorOutput());
     }
 }

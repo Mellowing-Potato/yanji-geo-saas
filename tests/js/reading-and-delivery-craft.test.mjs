@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CSS_FILES, parseCssRules } from '../../scripts/ui-component-audit.mjs';
 
@@ -139,6 +141,56 @@ check('AGENTS.md 保持精简不变量并将历史提交证据归档至 docs/inc
     assert.ok(Buffer.byteLength(agents, 'utf8') < 6000, `AGENTS.md should stay concise (<6KB), got ${Buffer.byteLength(agents, 'utf8')}`);
     assert.ok(agents.includes('docs/incidents.md'));
     assert.ok(incidents.includes('Seen 7×') && incidents.includes('17c33ea'));
+});
+
+// 7. P2: Skill-overlay renderers unified on Yanji Stone-White & Deep-Pine.
+check('skill-overlays/report_theme.py 定义言及石白深松色板且 10 份渲染脚本全部接入并清除旧色值', () => {
+    const themePy = read('skill-overlays/report_theme.py');
+    assert.ok(themePy.includes('BRAND = "#2D5F4C"'));
+    assert.ok(themePy.includes('CANVAS = "#F8F8F7"'));
+    assert.ok(themePy.includes('PAPER = "#FFFFFF"'));
+    const skillDirs = readdirSync(resolve(root, 'skill-overlays'), { withFileTypes: true })
+        .filter((entry) => entry.isDirectory() && entry.name.startsWith('yao-geo-'))
+        .map((entry) => entry.name)
+        .sort();
+    assert.equal(skillDirs.length, 10, `expected 10 skill overlays, got ${skillDirs.length}`);
+    for (const dir of skillDirs) {
+        const scriptsDir = resolve(root, 'skill-overlays', dir, 'scripts');
+        const renderers = readdirSync(scriptsDir).filter((f) => /^render_.*\.py$/.test(f));
+        assert.equal(renderers.length, 1, `${dir} must have 1 renderer`);
+        const src = read(`skill-overlays/${dir}/scripts/${renderers[0]}`);
+        assert.ok(src.includes('import report_theme as theme'), `${dir} must import report_theme`);
+        assert.doesNotMatch(src, /#(?:1B365D|f5f4ed|faf9f5|3F7A61|F7F4ED|223E36)\b/i, `${dir} must not contain legacy hex`);
+        assert.doesNotMatch(src, /scroll-behavior\s*:\s*smooth/i, `${dir} must not use scroll-behavior: smooth`);
+    }
+});
+
+// 8. P2: Portable CLI help grouping & TTY/pipe/NO_COLOR contract.
+check('portable/yanji.php help 保留概要契约并分组呈现，非 TTY status 严格返回纯 JSON，--pretty 返回无 ANSI 几何视图', () => {
+    const cli = resolve(root, 'portable/yanji.php');
+    const helpOut = execFileSync('php', [cli, 'help'], { encoding: 'utf8' });
+    assert.ok(helpOut.includes('yanji start | stop'), 'help must preserve yanji start | stop synopsis');
+    assert.ok(helpOut.includes('常用运行') && helpOut.includes('状态与诊断') && helpOut.includes('备份与维护'));
+    assert.ok(helpOut.includes('--no-browser skips opening a desktop browser; authentication stays enabled.'));
+    assert.equal(/\x1b\[/.test(helpOut), false, 'non-TTY help must not emit ANSI escapes');
+
+    const tmpInstance = mkdtempSync(join(tmpdir(), 'yanji-cli-craft-'));
+    try {
+        const statusJson = execFileSync('php', [cli, 'status', '--instance', tmpInstance], { encoding: 'utf8' });
+        const parsed = JSON.parse(statusJson);
+        assert.equal(parsed.ready, false);
+        assert.equal(parsed.state, 'stopped');
+
+        const statusPretty = execFileSync('php', [cli, 'status', '--instance', tmpInstance, '--pretty'], {
+            encoding: 'utf8',
+            env: { ...process.env, NO_COLOR: '1' },
+        });
+        assert.ok(statusPretty.includes('言及本机服务状态') && statusPretty.includes('○ 状态'));
+        assert.ok(statusPretty.includes('↳ '));
+        assert.equal(/\x1b\[/.test(statusPretty), false, '--pretty in pipe/NO_COLOR must not emit ANSI escapes');
+    } finally {
+        rmSync(tmpInstance, { recursive: true, force: true });
+    }
 });
 
 console.log(`\nReading & delivery craft gates passed: ${checks} checks.`);
