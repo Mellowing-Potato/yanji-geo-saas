@@ -1,8 +1,8 @@
 # 版本变化
 
-## v0.4.2（2026-12-14，目标版本准备中，尚未打标发布）— 自托管品牌与 Logo 自定义、全链路石白深松阅读与交付统一、便携 CLI 升级、R12 修复与国内 7 平台登记底座
+## v0.4.2（2026-12-14，已发布）— 自托管品牌与 Logo 自定义、全链路石白深松阅读与交付统一、便携 CLI 升级、R12 修复与国内 7 平台登记底座
 
-> 本节为目标版本 `v0.4.2` 的发布前准备记录；正式版本标签、四平台免 Docker 便携包与双架构 Docker 镜像尚未发布，`portable/release-pin.json` 与文档下载入口仍保留在已发布的 **`v0.4.1`**，待正式发行流全绿并通过校验后再统一切换。
+已通过 [GitHub Release v0.4.2](https://github.com/Mellowing-Potato/yanji-geo-saas/releases/tag/v0.4.2) 正式发布，对应构建源 `1a6aa2243bc7e8965a28228b9d5cf8b4211541b3`，统一 `SHA256SUMS` 摘要为 `eea3188972d8f54b8892feac611a5d76f28d0e16b4d0cb32634b4f350657979b`；`v0.4.1`、`v0.4.0`、`v0.3.1`、`v0.3.0`、`v0.2.0`、`v0.1.3`、`v0.1.2`、`v0.1.1` 与 `v0.1.0` 的历史标签与资产保持不变。
 
 - **自托管与便携实例自定义品牌与 Logo（`442161f`）**：新增 `2026_12_13_000001_add_branding_columns_to_instance_and_tenants` 迁移与 `BrandingService`，支持实例级与工作区级自定义品牌名和 Logo（仅允许 PNG/WebP/JPG、≤ 2 MB，经 `finfo` MIME 与 `getimagesizefromstring` 魔数/尺寸校验，严格拒绝 SVG 与伪造文件），文件存于 `Storage::disk('local')`（随便携备份/恢复与跨版本升级保留），内部路径对序列化隐藏；新增租户品牌 API、平台审计实例品牌 API、公开实例 Logo 只读路由（`nosniff`）、顶栏快捷入口与个人设置表单（`public/geo-branding.js`）及 `CustomBrandingTest` / `branding-client.test.mjs` 回归测试。
 - **全链路阅读排版、对外交付物与 10 份技能报告统一「石白 + 深松 `#2D5F4C`」（`176a91b`、`4663478`、`464b245`、`46104c6`、`de80078`）**：
@@ -17,9 +17,9 @@
   - 落地 `PUB-01a`：在 `PublicationPlatform` 与 `ManualPublicationAccount::PLATFORMS` 新增今日头条、百家号、搜狐号、网易号、CSDN、稀土掘金、腾讯云开发者社区及严格公开文章 URL 校验规则（仅支持人工发布记录与回链登记，不代表自动发布）；
   - 合并沉淀 PR #53 与 `v0.4.1` 实机 QA 复盘经验至 `LESSONS.md` 与 `AGENTS.md`。
 
-**本轮准备阶段已跑：** `442161f` 已通过 `origin/main` 双架构 `Tests`（[#49115350951](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49115350951)），`de80078` 已通过双架构 `Tests`（[#49108702670](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49108702670)）与 3/3 `Portable Runtime Verification`（[#49108702672](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49108702672)）；本准备分支将在合入前完整复跑双架构 `Tests` 与 `Portable Runtime Verification`（覆盖 `442161f` 新迁移与 `VERSION=0.4.2`）。
+**本轮与正式发行 CI 已跑：** 构建源 `1a6aa2243bc7e8965a28228b9d5cf8b4211541b3` 在合入及打标前通过双架构 `Tests`（[#49193993091](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49193993091)）与 3/3 `Portable Runtime Verification`（[#49193993041](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49193993041)，覆盖 `442161f` 新迁移与 `VERSION=0.4.2`）。正式 [发行流 #49196857156](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49196857156) 全部 **12 项任务通过**（其中 `Verify Published Reader Installation on macOS (fresh)` 首轮 `#151356119780` 因 `installed_services_status_failed` 失败，重跑失败任务后 `#151357885734` 通过）：双架构完整测试与依赖审计、四平台原生组包与冷安装验收（含 `macos-arm64`）、双架构 GHCR 镜像、17 项正式资产上传，以及 macOS/Windows 各两项公开标准安装入口验收（[Mac 全新](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49196857156/job/151357885734)、[Mac 中断接续](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49196857156/job/151357887670)、[Windows 全新](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49196857156/job/151357887583)、[Windows 中断接续](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49196857156/job/151357887039)）；线上发布的 `SHA256SUMS`（14 项条目，1,511 字节，SHA-256 `eea3188972d8f54b8892feac611a5d76f28d0e16b4d0cb32634b4f350657979b`）、纯 7-bit ASCII `get-yanji.ps1`（5,752 字节）、`get-yanji.sh`（1,316 字节）、`install-local.sh`（9,978 字节）、`install-local.ps1`（22,110 字节）及 `v0.4.1` 历史 17 项资产保留状态均已独立下载核对通过。
 
-**未跑 / 待验收：** `v0.4.2` 正式打标发布与 12 项发行流验收（含 `macos-arm64` 便携包及四项公开标准安装入口）；便携版跨版本升级保留自定义 Logo 实机复验；新版公众号/周期战报/10 份技能报告与深松阅读排版在真实桌面浏览器及 PDF 阅读器的目视抽检；7 个新增国内平台真实账号公开链接格式核对；以及既有待验收的 OpenAI 真实联网调用、真实 Webhook 投递、跨天定时巡检、Linux amd64 Docker 手工流程与 Windows 本机桌面浏览器核验。
+**未跑 / 待验收：** 便携版跨版本升级保留自定义 Logo 现场实机复验；新版公众号/周期战报/10 份技能报告与深松阅读排版在真实桌面浏览器及 PDF 阅读器的目视抽检；7 个新增国内平台真实账号公开链接格式核对；以及既有待验收的 OpenAI 真实联网调用、真实 Webhook 投递、跨天定时巡检、Linux amd64 Docker 手工流程与 Windows 本机桌面浏览器核验。
 
 ## v0.4.1（2026-12-12，已发布）— `v0.4.0` 端到端实机 QA 阻断修复补丁版
 
