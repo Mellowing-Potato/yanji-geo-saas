@@ -346,7 +346,8 @@
           html += '</div>';
           /* 评审阻断项 4：转「完成」必须留发布链接当证据（服务层 422 强制），界面出表单收集 */
           if (next.indexOf('completed') !== -1) {
-            html += '<div class="run-form" id="completeForm" hidden>' +
+            html += '<div id="publicUrlBackfillHost"></div>' +
+              '<div class="run-form" id="completeForm" hidden>' +
               '<label class="fld fld-wide"><span class="fld-label">发布链接（完成必填，http/https）</span>' +
               '<input type="url" id="completeUrl" placeholder="https://…"></label>' +
               '<label class="fld fld-wide"><span class="fld-label">完成备注（可选，写入流转记录）</span>' +
@@ -386,6 +387,20 @@
         if (window.GEO_BROWSER_DRAFTS && $('#browserDraftHost')) {
           window.GEO_BROWSER_DRAFTS.mount({
             host: $('#browserDraftHost'), publication: p, canTransition: j.can_transition, apiPost: apiPost, apiGet: apiGet
+          });
+        }
+        if (window.GEO_PUBLIC_URL_BACKFILL && $('#publicUrlBackfillHost')) {
+          window.GEO_PUBLIC_URL_BACKFILL.mount({
+            host: $('#publicUrlBackfillHost'),
+            publication: p,
+            canComplete: j.can_transition && Array.isArray(j.allowed_next) && j.allowed_next.indexOf('completed') !== -1,
+            completeUrlInput: $('#completeUrl'),
+            apiPost: apiPost,
+            onCompleted: function () {
+              loadList();
+              detailLoadingId = null;
+              showDetail(id);
+            }
           });
         }
         var et = $('#editToggle');

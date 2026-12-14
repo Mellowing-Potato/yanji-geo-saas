@@ -179,7 +179,7 @@ class ProjectPublicationAccountsTest extends TestCase
             file_put_contents($path, $response->getContent());
             $zip = new ZipArchive;
             $this->assertTrue($zip->open($path));
-            $this->assertSame(19, $zip->numFiles);
+            $this->assertSame(23, $zip->numFiles);
             $this->assertSame(file_get_contents(base_path('LICENSE')), $zip->getFromName('LICENSE'));
             $this->assertSame(file_get_contents(base_path('NOTICE')), $zip->getFromName('NOTICE'));
             $manifest = json_decode($zip->getFromName('manifest.json'), true);

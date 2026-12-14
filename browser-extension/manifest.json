@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "言及 · 发布草稿助手",
-  "description": "将言及发布单保存到目标平台文章草稿；公开发布由用户完成。",
+  "description": "将言及发布单保存到目标平台文章草稿，并在用户确认后回填已发布公开链接；公开发布由用户完成。",
   "version": "0.7.0",
   "minimum_chrome_version": "116",
   "incognito": "not_allowed",
@@ -21,9 +21,11 @@
         "src/instance-runtime.js",
         "src/adapter-framework.js",
         "src/graphic-platforms.js",
+        "src/public-url-rules.js",
         "src/yanji-bridge.js",
         "src/weibo-bridge.js",
-        "src/graphic-bridge.js"
+        "src/graphic-bridge.js",
+        "src/public-url-bridge.js"
       ],
       "run_at": "document_idle"
     },
@@ -66,6 +68,29 @@
         "src/image-boundary.js",
         "src/graphic-platforms.js",
         "src/graphic-article.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://www.toutiao.com/article/*",
+        "https://www.toutiao.com/w/*",
+        "https://baijiahao.baidu.com/s*",
+        "https://www.sohu.com/a/*",
+        "https://www.163.com/dy/article/*",
+        "https://blog.csdn.net/*/article/details/*",
+        "https://juejin.cn/post/*",
+        "https://cloud.tencent.com/developer/article/*",
+        "https://zhuanlan.zhihu.com/p/*",
+        "https://www.zhihu.com/question/*/answer/*",
+        "https://mp.weixin.qq.com/s*",
+        "https://www.xiaohongshu.com/explore/*",
+        "https://www.xiaohongshu.com/discovery/item/*",
+        "https://weibo.com/ttarticle/p/show*"
+      ],
+      "js": [
+        "src/public-url-rules.js",
+        "src/public-url-detector.js"
       ],
       "run_at": "document_idle"
     }
