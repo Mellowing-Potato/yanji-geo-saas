@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "言及 · 发布草稿助手",
   "description": "将言及发布单保存到目标平台文章草稿；公开发布由用户完成。",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "minimum_chrome_version": "116",
   "incognito": "not_allowed",
   "permissions": [
@@ -55,7 +55,12 @@
         "https://mp.weixin.qq.com/cgi-bin/home*",
         "https://mp.sohu.com/mpfe/v4/contentManagement/news/addarticle*",
         "https://mp.163.com/*",
-        "https://baijiahao.baidu.com/builder/rc/edit*"
+        "https://baijiahao.baidu.com/builder/rc/edit*",
+        "https://editor.csdn.net/md*",
+        "https://juejin.cn/editor/drafts/*",
+        "https://cloud.tencent.com/developer/article/write*",
+        "https://creator.xiaohongshu.com/publish/publish*",
+        "https://www.zhihu.com/question/*"
       ],
       "js": [
         "src/image-boundary.js",

@@ -300,7 +300,7 @@
         if (platformDraftSupported) {
           html += '<div class="detail-block" id="platformDraftHost"></div>';
         }
-        if (window.GEO_BROWSER_DRAFTS && window.GEO_BROWSER_DRAFTS.isSupported(p.platform, p.type)) {
+        if (window.GEO_BROWSER_DRAFTS && window.GEO_BROWSER_DRAFTS.isSupported(p)) {
           html += '<div id="browserDraftHost"></div>';
         }
         if (p.draft_url) {

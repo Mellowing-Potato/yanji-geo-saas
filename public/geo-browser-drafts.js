@@ -5,11 +5,16 @@
 
   var MIN_VERSION = '0.6.0';
   var PLATFORMS = {
-    toutiao: { label: '今日头条', channel: 'yanji-toutiao-draft', titleLimit: 30 },
-    wechat: { label: '微信公众号', channel: 'yanji-wechat-draft', titleLimit: 64, coexistsOfficial: true },
-    sohu: { label: '搜狐号', channel: 'yanji-sohu-draft', titleLimit: 64 },
-    netease: { label: '网易号', channel: 'yanji-netease-draft', titleLimit: 64 },
-    baijiahao: { label: '百家号', channel: 'yanji-baijiahao-draft', titleLimit: 64 }
+    toutiao: { label: '今日头条', channel: 'yanji-toutiao-draft', titleLimit: 30, requiresTitle: true, minVersion: '0.6.0' },
+    wechat: { label: '微信公众号', channel: 'yanji-wechat-draft', titleLimit: 64, requiresTitle: true, coexistsOfficial: true, minVersion: '0.6.0' },
+    sohu: { label: '搜狐号', channel: 'yanji-sohu-draft', titleLimit: 64, requiresTitle: true, minVersion: '0.6.0' },
+    netease: { label: '网易号', channel: 'yanji-netease-draft', titleLimit: 64, requiresTitle: true, minVersion: '0.6.0' },
+    baijiahao: { label: '百家号', channel: 'yanji-baijiahao-draft', titleLimit: 64, requiresTitle: true, minVersion: '0.6.0' },
+    csdn: { label: 'CSDN', channel: 'yanji-csdn-draft', titleLimit: 100, requiresTitle: true, minVersion: '0.7.0' },
+    juejin: { label: '稀土掘金', channel: 'yanji-juejin-draft', titleLimit: 100, requiresTitle: true, minVersion: '0.7.0' },
+    tencent_cloud: { label: '腾讯云开发者社区', channel: 'yanji-tencent_cloud-draft', titleLimit: 100, requiresTitle: true, minVersion: '0.7.0' },
+    xiaohongshu: { label: '小红书图文笔记', channel: 'yanji-xiaohongshu-draft', titleLimit: 20, requiresTitle: true, minVersion: '0.7.0' },
+    zhihu_answer: { label: '知乎回答', channel: 'yanji-zhihu_answer-draft', titleLimit: 0, requiresTitle: false, minVersion: '0.7.0' }
   };
 
   var ERRORS = {
@@ -49,16 +54,31 @@
     return node;
   }
 
-  function isSupported(platform, type) {
-    return type === 'post' && Object.prototype.hasOwnProperty.call(PLATFORMS, platform);
+  function resolveChannel(platformOrPub, maybeType, maybeTargetUrl) {
+    var platform = typeof platformOrPub === 'object' && platformOrPub ? platformOrPub.platform : platformOrPub;
+    var type = typeof platformOrPub === 'object' && platformOrPub ? platformOrPub.type : maybeType;
+    var targetUrl = typeof platformOrPub === 'object' && platformOrPub ? platformOrPub.target_url : maybeTargetUrl;
+    if (type === 'post' && Object.prototype.hasOwnProperty.call(PLATFORMS, platform) && platform !== 'zhihu_answer') {
+      return platform;
+    }
+    if (type === 'comment' && platform === 'zhihu' && /^https:\/\/(?:www\.)?zhihu\.com\/question\/\d{1,20}(?:\/|\?|#|$)/.test(String(targetUrl || '').trim())) {
+      return 'zhihu_answer';
+    }
+    return null;
+  }
+
+  function isSupported(platformOrPub, type, targetUrl) {
+    return resolveChannel(platformOrPub, type, targetUrl) !== null;
   }
 
   function mount(options) {
     var host = options && options.host;
     var publication = options && options.publication;
-    if (!host || !publication || !isSupported(publication.platform, publication.type)) return null;
+    var channelKey = publication ? resolveChannel(publication) : null;
+    if (!host || !publication || !channelKey) return null;
 
-    var meta = PLATFORMS[publication.platform];
+    var meta = PLATFORMS[channelKey];
+    var minVersion = meta.minVersion || MIN_VERSION;
     var channel = meta.channel;
     var path = '/api/v1/manual-publications/' + publication.id + '/browser-draft';
 
@@ -76,6 +96,10 @@
     titleInput.value = (publication.source_snapshot && publication.source_snapshot.title) || '';
     var titleHint = el('p', '', 'hint');
     titleWrap.append(el('span', '本渠道草稿标题（最多 ' + meta.titleLimit + ' 字符，不修改原文章）', 'fld-label'), titleInput);
+    if (!meta.requiresTitle) {
+      titleWrap.hidden = true;
+      titleHint.hidden = true;
+    }
 
     var sendBtn = el('button', '发送到' + meta.label + '草稿箱', 'md-btn md-btn--secondary md-btn--sm');
     sendBtn.type = 'button';
@@ -83,7 +107,7 @@
 
     var hint = el(
       'p',
-      '需要 Chrome 中的言及发布草稿助手 ' + MIN_VERSION + ' 或更新版本并登录目标平台（实验适配，仅保存草稿，绝不点击公开发布；正式发布后请回填真实公开链接）。',
+      '需要 Chrome 中的言及发布草稿助手 ' + minVersion + ' 或更新版本并登录目标平台（实验适配，仅保存草稿，绝不点击公开发布；正式发布后请回填真实公开链接）。',
       'hint'
     );
     var message = el('p', '', 'form-msg');
@@ -163,7 +187,7 @@
         var probeId = crypto.randomUUID();
         var timer = setTimeout(function () {
           window.removeEventListener('message', onProbe);
-          reject(new Error('未检测到新版草稿助手（需要 ' + MIN_VERSION + ' 或更新版本），请从本页使用说明下载更新并刷新页面。'));
+          reject(new Error('未检测到新版草稿助手（需要 ' + minVersion + ' 或更新版本），请从本页使用说明下载更新并刷新页面。'));
         }, 1200);
         function onProbe(e) {
           if (e.source !== window || e.origin !== location.origin) return;
@@ -175,8 +199,8 @@
             reject(new Error('草稿助手绑定的实例地址与当前页面不一致，请下载当前实例的专属安装包。'));
             return;
           }
-          if (compareVersion(data.version, MIN_VERSION) < 0) {
-            reject(new Error('草稿助手版本过旧，请更新到 ' + MIN_VERSION + ' 或更新版本后刷新页面。'));
+          if (compareVersion(data.version, minVersion) < 0) {
+            reject(new Error('草稿助手版本过旧，请更新到 ' + minVersion + ' 或更新版本后刷新页面。'));
             return;
           }
           resolve(data);
@@ -188,8 +212,8 @@
 
     sendBtn.addEventListener('click', async function () {
       if (busy || stale || !connected()) return;
-      var requestedTitle = titleInput.value.trim();
-      if (!requestedTitle) {
+      var requestedTitle = meta.requiresTitle ? titleInput.value.trim() : '';
+      if (meta.requiresTitle && !requestedTitle) {
         tell('请先填写本渠道草稿标题。', true);
         return;
       }
@@ -200,10 +224,9 @@
       try {
         await probe();
         if (!connected()) return;
-        var started = await options.apiPost(path + '/start', {
-          revision: publication.revision,
-          publication_title: requestedTitle
-        });
+        var startBody = { revision: publication.revision };
+        if (meta.requiresTitle) startBody.publication_title = requestedTitle;
+        var started = await options.apiPost(path + '/start', startBody);
         if (!connected()) return;
         render(started.data.delivery, false);
         var requestId = crypto.randomUUID();
@@ -274,6 +297,7 @@
   window.GEO_BROWSER_DRAFTS = {
     PLATFORMS: PLATFORMS,
     MIN_VERSION: MIN_VERSION,
+    resolveChannel: resolveChannel,
     isSupported: isSupported,
     mount: mount
   };

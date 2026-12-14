@@ -22,23 +22,37 @@
       notifyOnExpired: true,
       validEditorUrl: spec.isEditorUrl,
       validatePayload(p) {
-        return !!p
-          && p.platform === spec.key
-          && Number.isSafeInteger(p.deliveryId) && p.deliveryId > 0
-          && /^[a-f0-9-]{36}$/.test(p.token || '')
-          && typeof p.accountName === 'string' && !!p.accountName.trim()
-          && typeof p.title === 'string' && !!p.title.trim() && p.title.length <= spec.titleLimit
-          && typeof p.html === 'string' && !!p.html.trim() && p.html.length <= 300000
-          && typeof p.plainText === 'string'
-          && /^[a-f0-9]{64}$/.test(p.textHash || '')
-          && Number.isInteger(p.imageCount) && p.imageCount >= 0 && p.imageCount <= 20
-          && Number.isSafeInteger(p.expiresAt) && p.expiresAt > Date.now() && p.expiresAt <= Date.now() + 660000;
+        if (!p || p.platform !== spec.key
+          || !Number.isSafeInteger(p.deliveryId) || p.deliveryId <= 0
+          || !/^[a-f0-9-]{36}$/.test(p.token || '')
+          || typeof p.accountName !== 'string' || !p.accountName.trim()
+          || !/^[a-f0-9]{64}$/.test(p.textHash || '')
+          || !Number.isInteger(p.imageCount) || p.imageCount < 0 || p.imageCount > 20
+          || !Number.isSafeInteger(p.expiresAt) || p.expiresAt <= Date.now() || p.expiresAt > Date.now() + 660000) {
+          return false;
+        }
+        const requiresTitle = spec.requiresTitle !== false;
+        if (requiresTitle && (typeof p.title !== 'string' || !p.title.trim() || p.title.length > spec.titleLimit)) {
+          return false;
+        }
+        const mode = spec.mode || 'rich_html';
+        if (mode === 'rich_html') {
+          if (typeof p.html !== 'string' || !p.html.trim() || p.html.length > 300000) return false;
+        } else if (mode === 'markdown') {
+          if (typeof p.markdown !== 'string' || !p.markdown.trim() || p.markdown.length > 300000) return false;
+        } else {
+          if (typeof p.plainText !== 'string' || !p.plainText.trim() || p.plainText.length > 60000) return false;
+        }
+        if (spec.editorUrl === null && !spec.isEditorUrl(p.editorUrl)) {
+          return false;
+        }
+        return true;
       },
       checkDuplicate(existing, payload) {
         return existing?.payload?.deliveryId === payload.deliveryId;
       },
-      editorUrlFor() {
-        return spec.editorUrl;
+      editorUrlFor(p) {
+        return spec.editorUrl || p.editorUrl;
       },
       expiresAtFor(p) {
         return p.expiresAt;

@@ -3,7 +3,7 @@
 (() => {
   'use strict';
 
-  const FORBIDDEN_PUBLISH_PATTERN = /发布|发表|群发|推送|公开|提交审核|publish/i;
+  const FORBIDDEN_PUBLISH_PATTERN = /发布|发表|群发|推送|公开|提交审核|提交回答|发布回答|发布笔记|publish/i;
 
   const PLATFORMS = Object.freeze({
     toutiao: Object.freeze({
@@ -94,6 +94,8 @@
       origin: 'https://baijiahao.baidu.com',
       editorUrl: 'https://baijiahao.baidu.com/builder/rc/edit?type=news',
       titleLimit: 64,
+      mode: 'rich_html',
+      requiresTitle: true,
       isEditorUrl(value) {
         try {
           const u = new URL(value);
@@ -106,6 +108,120 @@
       accountSelectors: ['.author-name', '.user-name', '.mp-user-name'],
       draftButtonPattern: /^(?:存草稿|保存草稿)$/,
       savedTipPattern: /草稿已保存|已保存|保存成功/,
+    }),
+    csdn: Object.freeze({
+      key: 'csdn',
+      label: 'CSDN',
+      channel: 'yanji-csdn-draft',
+      origin: 'https://editor.csdn.net',
+      editorUrl: 'https://editor.csdn.net/md/',
+      titleLimit: 100,
+      mode: 'markdown',
+      requiresTitle: true,
+      isEditorUrl(value) {
+        try {
+          const u = new URL(value);
+          return u.origin === 'https://editor.csdn.net' && !u.username && !u.password
+            && /^\/md(?:\/|$)/.test(u.pathname);
+        } catch { return false; }
+      },
+      titleSelectors: ['input.article-bar__title', 'input[placeholder*="标题"]', 'textarea[placeholder*="标题"]'],
+      bodySelectors: ['.editor__inner[contenteditable="true"]', '.CodeMirror textarea', 'textarea.markdown-input'],
+      accountSelectors: ['.user-name', '.csdn-profile-nickName'],
+      draftButtonPattern: /^(?:保存草稿|存草稿)$/,
+      savedTipPattern: /草稿已保存|已保存|保存成功/,
+    }),
+    juejin: Object.freeze({
+      key: 'juejin',
+      label: '稀土掘金',
+      channel: 'yanji-juejin-draft',
+      origin: 'https://juejin.cn',
+      editorUrl: 'https://juejin.cn/editor/drafts/new?v=2',
+      titleLimit: 100,
+      mode: 'markdown',
+      requiresTitle: true,
+      autoSavesDraft: true,
+      isEditorUrl(value) {
+        try {
+          const u = new URL(value);
+          return u.origin === 'https://juejin.cn' && !u.username && !u.password
+            && /^\/editor\/drafts\/(?:new|\d+)(?:\/|$)/.test(u.pathname);
+        } catch { return false; }
+      },
+      titleSelectors: ['input.title-input', 'input[placeholder*="标题"]'],
+      bodySelectors: ['.CodeMirror textarea', '.bytemd-editor textarea', '[contenteditable="true"]'],
+      accountSelectors: ['.user-name', '.avatar-wrapper'],
+      draftButtonPattern: /^(?:保存草稿|存草稿)$/,
+      savedTipPattern: /保存成功|已保存|草稿已保存|自动保存/,
+    }),
+    tencent_cloud: Object.freeze({
+      key: 'tencent_cloud',
+      label: '腾讯云开发者社区',
+      channel: 'yanji-tencent_cloud-draft',
+      origin: 'https://cloud.tencent.com',
+      editorUrl: 'https://cloud.tencent.com/developer/article/write',
+      titleLimit: 100,
+      mode: 'markdown',
+      requiresTitle: true,
+      isEditorUrl(value) {
+        try {
+          const u = new URL(value);
+          return u.origin === 'https://cloud.tencent.com' && !u.username && !u.password
+            && /^\/developer\/article\/write(?:\/|$)/.test(u.pathname);
+        } catch { return false; }
+      },
+      titleSelectors: ['textarea[placeholder*="标题"]', 'input[placeholder*="标题"]'],
+      bodySelectors: ['.CodeMirror textarea', '.qa-r-editor textarea', '[contenteditable="true"]'],
+      accountSelectors: ['.user-name', '.cdc-header__user-name'],
+      draftButtonPattern: /^(?:存草稿|保存草稿)$/,
+      savedTipPattern: /草稿已保存|已保存|保存成功/,
+    }),
+    xiaohongshu: Object.freeze({
+      key: 'xiaohongshu',
+      label: '小红书图文笔记',
+      channel: 'yanji-xiaohongshu-draft',
+      origin: 'https://creator.xiaohongshu.com',
+      editorUrl: 'https://creator.xiaohongshu.com/publish/publish?from=menu&target=image',
+      titleLimit: 20,
+      mode: 'plain_text',
+      requiresTitle: true,
+      isEditorUrl(value) {
+        try {
+          const u = new URL(value);
+          return u.origin === 'https://creator.xiaohongshu.com' && !u.username && !u.password
+            && /^\/publish\/publish(?:\/|$)/.test(u.pathname);
+        } catch { return false; }
+      },
+      titleSelectors: ['input[placeholder*="标题"]', 'input.d-text'],
+      bodySelectors: ['.ql-editor[contenteditable="true"]', '.tiptap[contenteditable="true"]', '[contenteditable="true"]'],
+      accountSelectors: ['.account-name', '.user-name', '.creator-name'],
+      draftButtonPattern: /^(?:暂存离开|存草稿|保存草稿)$/,
+      savedTipPattern: /草稿已保存|已保存|暂存成功|保存成功/,
+    }),
+    zhihu_answer: Object.freeze({
+      key: 'zhihu_answer',
+      label: '知乎回答',
+      channel: 'yanji-zhihu_answer-draft',
+      origin: 'https://www.zhihu.com',
+      editorUrl: null,
+      titleLimit: 0,
+      mode: 'plain_text',
+      requiresTitle: false,
+      autoSavesDraft: true,
+      isEditorUrl(value) {
+        try {
+          const u = new URL(value);
+          return (u.origin === 'https://www.zhihu.com' || u.origin === 'https://zhihu.com')
+            && !u.username && !u.password
+            && /^\/question\/\d{1,20}(?:\/|$)/.test(u.pathname);
+        } catch { return false; }
+      },
+      openEditorSelectors: ['button.QuestionHeader-writeAnswerButton', 'button[aria-label*="写回答"]'],
+      titleSelectors: [],
+      bodySelectors: ['.AnswerForm-editor .public-DraftEditor-content[contenteditable="true"]', '.public-DraftEditor-content[contenteditable="true"]'],
+      accountSelectors: ['.AppHeaderProfileMenu-item'],
+      draftButtonPattern: /^(?:存草稿|保存草稿)$/,
+      savedTipPattern: /草稿已保存|已保存|自动保存/,
     }),
   });
 

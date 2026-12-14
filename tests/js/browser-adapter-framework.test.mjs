@@ -31,6 +31,11 @@ test('adapter framework keeps storage-only permissions, no host_permissions, and
     'https://mp.sohu.com/mpfe/v4/contentManagement/news/addarticle*',
     'https://mp.163.com/*',
     'https://baijiahao.baidu.com/builder/rc/edit*',
+    'https://editor.csdn.net/md*',
+    'https://juejin.cn/editor/drafts/*',
+    'https://cloud.tencent.com/developer/article/write*',
+    'https://creator.xiaohongshu.com/publish/publish*',
+    'https://www.zhihu.com/question/*',
   ]);
 
   const stored = new Map();

@@ -162,7 +162,7 @@ test('ProseMirror source-less separators are not article pictures; unmarked brok
 
 test('normally distributed manifest includes all draft adapters with storage-only permissions', () => {
   const m = JSON.parse(read('browser-extension/manifest.json'));
-  assert.equal(m.version, '0.6.0'); assert.deepEqual(m.permissions, ['storage']);
+  assert.equal(m.version, '0.7.0'); assert.deepEqual(m.permissions, ['storage']);
   assert.equal(m.content_scripts.length, 4, 'bridge + zhihu + weibo + first-batch graphic channels');
   assert.ok(m.content_scripts.some(s => s.matches.includes('https://card.weibo.com/article/v5/editor*')));
   assert.equal(read('browser-extension/src/publishing-worker.js').trim(), "importScripts('instance-config.js', 'instance-runtime.js', 'adapter-framework.js', 'graphic-platforms.js', 'service-worker.js', 'weibo-worker.js', 'graphic-worker.js');");

@@ -15,7 +15,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
- * Coordinates browser-extension draft saves for the first batch of domestic graphic channels (PUB-02).
+ * Coordinates browser-extension draft saves for first-batch graphic channels (PUB-02)
+ * and second-batch vertical channels (PUB-03).
  *
  * The browser extension owns DOM writes inside the user's logged-in editor tab and NEVER clicks publish.
  * Server records serialize attempts, bind reviewed versions and accounts, and prevent duplicate retries
@@ -25,33 +26,93 @@ final class GraphicBrowserDraftService
 {
     public const PLATFORMS = ['toutiao', 'wechat', 'sohu', 'netease', 'baijiahao'];
 
+    public const VERTICAL_CHANNELS = ['csdn', 'juejin', 'tencent_cloud', 'xiaohongshu', 'zhihu_answer'];
+
     public const MIN_HELPER_VERSION = '0.6.0';
+
+    public const VERTICAL_MIN_HELPER_VERSION = '0.7.0';
 
     private const PLATFORM_META = [
         'toutiao' => [
             'label' => '今日头条',
             'editor_url' => 'https://mp.toutiao.com/profile_v4/graphic/publish',
             'title_limit' => 30,
+            'mode' => 'rich_html',
+            'requires_title' => true,
+            'min_helper_version' => '0.6.0',
         ],
         'wechat' => [
             'label' => '微信公众号',
             'editor_url' => 'https://mp.weixin.qq.com/',
             'title_limit' => 64,
+            'mode' => 'rich_html',
+            'requires_title' => true,
+            'min_helper_version' => '0.6.0',
         ],
         'sohu' => [
             'label' => '搜狐号',
             'editor_url' => 'https://mp.sohu.com/mpfe/v4/contentManagement/news/addarticle',
             'title_limit' => 64,
+            'mode' => 'rich_html',
+            'requires_title' => true,
+            'min_helper_version' => '0.6.0',
         ],
         'netease' => [
             'label' => '网易号',
             'editor_url' => 'https://mp.163.com/#/article-publish',
             'title_limit' => 64,
+            'mode' => 'rich_html',
+            'requires_title' => true,
+            'min_helper_version' => '0.6.0',
         ],
         'baijiahao' => [
             'label' => '百家号',
             'editor_url' => 'https://baijiahao.baidu.com/builder/rc/edit?type=news',
             'title_limit' => 64,
+            'mode' => 'rich_html',
+            'requires_title' => true,
+            'min_helper_version' => '0.6.0',
+        ],
+        'csdn' => [
+            'label' => 'CSDN',
+            'editor_url' => 'https://editor.csdn.net/md/',
+            'title_limit' => 100,
+            'mode' => 'markdown',
+            'requires_title' => true,
+            'min_helper_version' => '0.7.0',
+        ],
+        'juejin' => [
+            'label' => '稀土掘金',
+            'editor_url' => 'https://juejin.cn/editor/drafts/new?v=2',
+            'title_limit' => 100,
+            'mode' => 'markdown',
+            'requires_title' => true,
+            'min_helper_version' => '0.7.0',
+        ],
+        'tencent_cloud' => [
+            'label' => '腾讯云开发者社区',
+            'editor_url' => 'https://cloud.tencent.com/developer/article/write',
+            'title_limit' => 100,
+            'mode' => 'markdown',
+            'requires_title' => true,
+            'min_helper_version' => '0.7.0',
+        ],
+        'xiaohongshu' => [
+            'label' => '小红书图文笔记',
+            'editor_url' => 'https://creator.xiaohongshu.com/publish/publish?from=menu&target=image',
+            'title_limit' => 20,
+            'body_limit' => 1000,
+            'mode' => 'plain_text',
+            'requires_title' => true,
+            'min_helper_version' => '0.7.0',
+        ],
+        'zhihu_answer' => [
+            'label' => '知乎回答',
+            'editor_url' => null,
+            'title_limit' => 0,
+            'mode' => 'plain_text',
+            'requires_title' => false,
+            'min_helper_version' => '0.7.0',
         ],
     ];
 
@@ -60,32 +121,68 @@ final class GraphicBrowserDraftService
         private readonly PublicationCopyFormatter $formatter,
     ) {}
 
-    public static function meta(string $platform): ?array
+    public static function meta(string $channel): ?array
     {
-        return self::PLATFORM_META[$platform] ?? null;
+        return self::PLATFORM_META[$channel] ?? null;
+    }
+
+    public static function resolveChannel(ManualPublication $publication): ?string
+    {
+        if ($publication->type === ManualPublication::TYPE_POST
+            && isset(self::PLATFORM_META[(string) $publication->platform])
+            && $publication->platform !== 'zhihu_answer') {
+            return (string) $publication->platform;
+        }
+        if ($publication->type === ManualPublication::TYPE_COMMENT
+            && $publication->platform === 'zhihu'
+            && self::extractZhihuQuestionId((string) $publication->target_url) !== null) {
+            return 'zhihu_answer';
+        }
+
+        return null;
+    }
+
+    public static function extractZhihuQuestionId(string $url): ?string
+    {
+        if (preg_match('~^https://(?:www\.)?zhihu\.com/question/(\d{1,20})(?:/|\?|#|$)~', trim($url), $m)) {
+            return $m[1];
+        }
+
+        return null;
     }
 
     public function show(ManualPublication $publication, User $actor): array
     {
         $this->publications->assertCan($actor, $publication, 'view');
-        $meta = self::meta((string) $publication->platform);
-        $delivery = $meta
+        $channel = self::resolveChannel($publication);
+        $meta = $channel ? self::meta($channel) : null;
+        $delivery = $channel
             ? BrowserDraftDelivery::query()
                 ->where('publication_id', $publication->id)
-                ->where('platform', $publication->platform)
+                ->where('platform', $channel)
                 ->first()
             : null;
         $fresh = $publication->fresh(['account.persona', 'article']);
 
+        $editorUrl = $meta['editor_url'] ?? null;
+        if ($channel === 'zhihu_answer') {
+            $qid = self::extractZhihuQuestionId((string) $publication->target_url);
+            $editorUrl = $qid ? 'https://www.zhihu.com/question/'.$qid : null;
+        }
+
         return [
-            'supported' => $meta !== null && $publication->type === ManualPublication::TYPE_POST,
+            'supported' => $meta !== null,
+            'channel' => $channel,
             'platform' => (string) $publication->platform,
             'platform_label' => $meta['label'] ?? PublicationPlatform::label((string) $publication->platform, $publication->custom_platform),
-            'editor_url' => $meta['editor_url'] ?? null,
+            'mode' => $meta['mode'] ?? null,
+            'requires_title' => (bool) ($meta['requires_title'] ?? true),
+            'editor_url' => $editorUrl,
             'title_limit' => $meta['title_limit'] ?? null,
-            'min_helper_version' => self::MIN_HELPER_VERSION,
+            'body_limit' => $meta['body_limit'] ?? null,
+            'min_helper_version' => $meta['min_helper_version'] ?? self::MIN_HELPER_VERSION,
             'delivery' => $delivery?->publicData(),
-            'stale' => $delivery && $fresh ? ! $this->matches($delivery, $fresh) : false,
+            'stale' => $delivery && $fresh ? ! $this->matches($delivery, $fresh, $channel) : false,
         ];
     }
 
@@ -93,33 +190,87 @@ final class GraphicBrowserDraftService
     {
         return DB::transaction(function () use ($publication, $revision, $title, $actor) {
             $locked = ManualPublication::query()->lockForUpdate()->findOrFail($publication->id);
-            $current = $this->assertReady($locked, $revision, $actor);
-            $meta = self::PLATFORM_META[$current->platform];
+            [$current, $channel] = $this->assertReady($locked, $revision, $actor);
+            $meta = self::PLATFORM_META[$channel];
 
+            $editorUrl = $meta['editor_url'];
             $sourceTitle = trim((string) data_get($current->source_snapshot, 'title'));
-            $resolvedTitle = $this->validateTitle($current->platform, $title ?? $sourceTitle);
-            $formatted = $this->formatter->build($current, $resolvedTitle);
-            $html = (string) ($formatted['html'] ?? '');
-            if ($html === '' || strlen($html) > 300000 || (int) $formatted['image_count'] > 20) {
-                throw new DomainException($meta['label'].'草稿最多支持 20 张正文图片且排版内容不超过 300KB。');
+            $resolvedTitle = '';
+            $html = null;
+            $markdown = null;
+            $plainText = '';
+            $imageCount = 0;
+
+            if ($channel === 'zhihu_answer') {
+                $qid = self::extractZhihuQuestionId((string) $current->target_url);
+                if ($qid === null) {
+                    throw new DomainException('知乎回答草稿需要有效的知乎问题链接（https://www.zhihu.com/question/问题ID）。');
+                }
+                $editorUrl = 'https://www.zhihu.com/question/'.$qid;
+                $resolvedTitle = '知乎回答 #'.$qid;
+                $plainText = trim((string) $current->content);
+                if ($plainText === '') {
+                    throw new DomainException('回答正文为空，无法准备草稿。');
+                }
+                $textHash = $this->normalizedTextHash($plainText);
+            } else {
+                $resolvedTitle = $this->validateTitle($channel, $title ?? $sourceTitle);
+                $formatted = $this->formatter->build($current, $resolvedTitle);
+                $imageCount = (int) $formatted['image_count'];
+
+                if ($meta['mode'] === 'rich_html') {
+                    $html = (string) ($formatted['html'] ?? '');
+                    if ($html === '' || strlen($html) > 300000 || $imageCount > 20) {
+                        throw new DomainException($meta['label'].'草稿最多支持 20 张正文图片且排版内容不超过 300KB。');
+                    }
+                    $plainText = (string) $formatted['plain_text'];
+                    $textHash = $this->htmlTextHash($html);
+                } elseif ($meta['mode'] === 'markdown') {
+                    $markdown = (string) ($formatted['markdown'] ?? $formatted['plain_text'] ?? '');
+                    if (trim($markdown) === '' || strlen($markdown) > 300000 || $imageCount > 20) {
+                        throw new DomainException($meta['label'].' Markdown 草稿最多支持 20 张正文图片且内容不超过 300KB。');
+                    }
+                    $plainText = $markdown;
+                    $textHash = $this->normalizedTextHash($markdown);
+                } else {
+                    $plainText = trim((string) ($formatted['plain_text'] ?? ''));
+                    $bodyLimit = (int) ($meta['body_limit'] ?? 20000);
+                    if ($plainText === '') {
+                        throw new DomainException($meta['label'].'正文为空，无法准备草稿。');
+                    }
+                    if (mb_strlen($plainText) > $bodyLimit) {
+                        throw new DomainException($meta['label'].'正文最多 '.$bodyLimit.' 字，请精简后重试；原文章不会被修改。');
+                    }
+                    if ($imageCount > 20) {
+                        throw new DomainException($meta['label'].'正文图片不能超过 20 张。');
+                    }
+                    $textHash = $this->normalizedTextHash($plainText);
+                }
             }
 
-            $textHash = $this->htmlTextHash($html);
             $accountName = trim((string) $current->account->account_name);
+            $articleVersion = $current->type === ManualPublication::TYPE_POST
+                ? (int) data_get($current->source_snapshot, 'article_version')
+                : 0;
+
             $payload = [
-                'platform' => $current->platform,
+                'channel' => $channel,
+                'platform' => $channel,
+                'mode' => $meta['mode'],
+                'requires_title' => (bool) $meta['requires_title'],
                 'title' => $resolvedTitle,
                 'html' => $html,
-                'plain_text' => (string) $formatted['plain_text'],
+                'markdown' => $markdown,
+                'plain_text' => $plainText,
                 'text_hash' => $textHash,
-                'image_count' => (int) $formatted['image_count'],
+                'image_count' => $imageCount,
                 'account_name' => $accountName,
-                'editor_url' => $meta['editor_url'],
+                'editor_url' => $editorUrl,
                 'identity' => $this->identity($current),
             ];
 
             $delivery = BrowserDraftDelivery::query()->where('publication_id', $current->id)->lockForUpdate()->first();
-            if ($delivery && (! $this->matches($delivery, $current) || $delivery->publication_title !== $resolvedTitle)) {
+            if ($delivery && (! $this->matches($delivery, $current, $channel) || $delivery->publication_title !== $resolvedTitle)) {
                 throw new DomainException('已有发送记录对应另一版本、账号或标题，请保留原草稿并为新内容准备新的发布单。');
             }
             if ($delivery && ! in_array($delivery->status, ['prepared', 'failed'], true)) {
@@ -133,11 +284,11 @@ final class GraphicBrowserDraftService
                     'publication_id' => $current->id,
                     'account_id' => $current->account_id,
                     'created_by' => $actor->id,
-                    'platform' => $current->platform,
+                    'platform' => $channel,
                     'status' => 'prepared',
                     'publication_revision' => $revision,
                     'content_fingerprint' => (string) $current->content_fingerprint,
-                    'article_version' => (int) data_get($current->source_snapshot, 'article_version'),
+                    'article_version' => $articleVersion,
                     'publication_title' => $resolvedTitle,
                     'account_identity' => mb_substr($accountName, 0, 64),
                     'payload' => $payload,
@@ -159,14 +310,17 @@ final class GraphicBrowserDraftService
                 'payload' => [
                     'deliveryId' => $delivery->id,
                     'token' => $token,
-                    'platform' => $current->platform,
+                    'platform' => $channel,
+                    'mode' => $meta['mode'],
+                    'requiresTitle' => (bool) $meta['requires_title'],
                     'accountName' => $accountName,
                     'title' => $resolvedTitle,
                     'html' => $html,
-                    'plainText' => (string) $formatted['plain_text'],
+                    'markdown' => $markdown,
+                    'plainText' => $plainText,
                     'textHash' => $textHash,
-                    'imageCount' => (int) $formatted['image_count'],
-                    'editorUrl' => $meta['editor_url'],
+                    'imageCount' => $imageCount,
+                    'editorUrl' => $editorUrl,
                     'expiresAt' => $delivery->expires_at->getTimestamp() * 1000,
                 ],
             ];
@@ -177,9 +331,13 @@ final class GraphicBrowserDraftService
     {
         return DB::transaction(function () use ($publication, $data, $actor) {
             $locked = ManualPublication::query()->lockForUpdate()->findOrFail($publication->id);
+            $channel = self::resolveChannel($locked);
+            if ($channel === null) {
+                throw new DomainException('当前发布单不支持浏览器草稿回执。');
+            }
             $delivery = BrowserDraftDelivery::query()
                 ->where('publication_id', $locked->id)
-                ->where('platform', $locked->platform)
+                ->where('platform', $channel)
                 ->lockForUpdate()
                 ->firstOrFail();
 
@@ -194,15 +352,14 @@ final class GraphicBrowserDraftService
             $stage = (string) $data['stage'];
             if ($stage === 'error') {
                 $delivery->last_error = (string) ($data['code'] ?? 'helper_error');
-                // Only failures before any DOM write stay retryable ('failed'); later interruptions freeze as 'unknown'.
                 $delivery->status = $delivery->status === 'prepared' ? 'failed' : 'unknown';
                 $delivery->save();
 
                 return $delivery->publicData();
             }
 
-            $current = $this->assertReady($locked, $delivery->publication_revision, $actor);
-            if (! $this->matches($delivery, $current)) {
+            [$current, $resolvedChannel] = $this->assertReady($locked, $delivery->publication_revision, $actor);
+            if (! $this->matches($delivery, $current, $resolvedChannel)) {
                 throw new ManualPublicationConflictException;
             }
 
@@ -217,12 +374,15 @@ final class GraphicBrowserDraftService
 
             if ($stage === 'saved') {
                 $payload = $delivery->payload;
+                $meta = self::PLATFORM_META[$resolvedChannel];
+                $minVersion = $meta['min_helper_version'];
                 $helperVersion = (string) ($data['helper_version'] ?? '');
-                if (($data['title'] ?? '') !== $payload['title']
+                $titleOk = ! $meta['requires_title'] || (($data['title'] ?? '') === $payload['title']);
+                if (! $titleOk
                     || ($data['text_hash'] ?? '') !== $payload['text_hash']
                     || ($data['published'] ?? true) !== false
                     || ! preg_match('/^\d+\.\d+\.\d+$/D', $helperVersion)
-                    || version_compare($helperVersion, self::MIN_HELPER_VERSION, '<')) {
+                    || version_compare($helperVersion, $minVersion, '<')) {
                     throw new DomainException('草稿回读校验与发送内容不一致，请打开平台草稿箱人工核对。');
                 }
 
@@ -234,7 +394,6 @@ final class GraphicBrowserDraftService
                     $delivery->payload = $payload + ['draft_label' => mb_substr($draftLabel, 0, 120)];
                 }
 
-                $meta = self::PLATFORM_META[$current->platform];
                 if (! $delivery->verified_at) {
                     ManualPublicationTransition::query()->create([
                         'tenant_id' => $current->tenant_id,
@@ -244,7 +403,8 @@ final class GraphicBrowserDraftService
                         'to_status' => $current->status,
                         'result_note' => '浏览器助手已保存'.$meta['label'].'草稿；标题：'.$payload['title']
                             .($draftLabel !== '' ? '；草稿提示：'.$draftLabel : '')
-                            .'；文章 v'.$delivery->article_version.'；仅草稿，尚未公开发布。',
+                            .($delivery->article_version > 0 ? '；文章 v'.$delivery->article_version : '')
+                            .'；仅草稿，尚未公开发布。',
                         'created_at' => now(),
                     ]);
                 }
@@ -258,7 +418,8 @@ final class GraphicBrowserDraftService
         });
     }
 
-    private function assertReady(ManualPublication $publication, int $revision, User $actor): ManualPublication
+    /** @return array{0: ManualPublication, 1: string} */
+    private function assertReady(ManualPublication $publication, int $revision, User $actor): array
     {
         $this->publications->assertCan($actor, $publication, 'transition');
         $current = $publication->fresh(['account.persona', 'article']);
@@ -269,13 +430,13 @@ final class GraphicBrowserDraftService
         if ((int) $current->revision !== $revision) {
             throw new ManualPublicationConflictException;
         }
-        if ($current->type !== ManualPublication::TYPE_POST
-            || ! in_array($current->platform, self::PLATFORMS, true)
+        $channel = self::resolveChannel($current);
+        if ($channel === null
             || $current->status !== ManualPublication::STATUS_IN_PROGRESS
             || $current->risk_status === 'blocked'
             || ! $current->account?->is_active
             || ! $current->account?->persona?->is_active) {
-            throw new DomainException('请先使用有效平台账号将文章发布单推进到进行中，再通过浏览器助手保存草稿。');
+            throw new DomainException('请先使用有效平台账号将发布单推进到进行中，再通过浏览器助手保存草稿。');
         }
         if (! ManualPublicationAccount::query()
             ->whereKey($current->account_id)
@@ -286,23 +447,25 @@ final class GraphicBrowserDraftService
             ->exists()) {
             throw new DomainException('发布账号或所属人设已停用或变更，请重新核对账号。');
         }
-        $article = Article::query()->whereHas('project')->find($current->article_id);
-        $version = data_get($current->source_snapshot, 'article_version');
-        if ($version === null || ! $article || ! in_array($article->status, ['approved', 'published'], true)
-            || (int) $version !== (int) $article->version) {
-            throw new DomainException('原文章已修改、撤回审核或归档，请重新审核并准备发布单。');
+        if ($current->type === ManualPublication::TYPE_POST) {
+            $article = Article::query()->whereHas('project')->find($current->article_id);
+            $version = data_get($current->source_snapshot, 'article_version');
+            if ($version === null || ! $article || ! in_array($article->status, ['approved', 'published'], true)
+                || (int) $version !== (int) $article->version) {
+                throw new DomainException('原文章已修改、撤回审核或归档，请重新审核并准备发布单。');
+            }
         }
 
-        return $current;
+        return [$current, $channel];
     }
 
-    private function validateTitle(string $platform, string $title): string
+    private function validateTitle(string $channel, string $title): string
     {
         $title = trim($title);
         if ($title === '' || mb_strlen($title) > 500 || preg_match('/[\x00-\x1f\x7f]/u', $title)) {
             throw new DomainException('请填写有效的单行发布标题。');
         }
-        $meta = self::PLATFORM_META[$platform];
+        $meta = self::PLATFORM_META[$channel];
         $utf16Len = intdiv(strlen(mb_convert_encoding($title, 'UTF-16LE', 'UTF-8')), 2);
         if ($utf16Len > $meta['title_limit']) {
             throw new DomainException($meta['label'].'标题最多 '.$meta['title_limit'].' 个字符，请在发布标题中缩短后重试；原文章不会被修改。');
@@ -318,7 +481,13 @@ final class GraphicBrowserDraftService
         $dom->loadHTML('<?xml encoding="utf-8" ?>'.$html, LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD | LIBXML_NONET);
         libxml_clear_errors();
         libxml_use_internal_errors($previous);
-        $normalized = preg_replace('/[\s\x{00a0}\x{200b}-\x{200d}\x{feff}]+/u', '', $dom->textContent) ?? '';
+
+        return $this->normalizedTextHash($dom->textContent);
+    }
+
+    private function normalizedTextHash(string $text): string
+    {
+        $normalized = preg_replace('/[\s\x{00a0}\x{200b}-\x{200d}\x{feff}]+/u', '', $text) ?? '';
 
         return hash('sha256', $normalized);
     }
@@ -333,18 +502,27 @@ final class GraphicBrowserDraftService
         ], JSON_THROW_ON_ERROR));
     }
 
-    private function matches(BrowserDraftDelivery $delivery, ManualPublication $publication): bool
+    private function matches(BrowserDraftDelivery $delivery, ManualPublication $publication, ?string $channel): bool
     {
-        return in_array($publication->platform, self::PLATFORMS, true)
-            && $publication->platform === $delivery->platform
-            && $publication->account_id === $delivery->account_id
+        if ($channel === null || $channel !== $delivery->platform) {
+            return false;
+        }
+        $baseOk = $publication->account_id === $delivery->account_id
             && (int) $publication->revision === $delivery->publication_revision
             && (string) $publication->content_fingerprint === $delivery->content_fingerprint
-            && (int) data_get($publication->source_snapshot, 'article_version') === $delivery->article_version
-            && $publication->article?->version === $delivery->article_version
-            && in_array($publication->article?->status, ['approved', 'published'], true)
             && (bool) $publication->account?->is_active
             && (bool) $publication->account?->persona?->is_active
             && $this->identity($publication) === ($delivery->payload['identity'] ?? '');
+
+        if (! $baseOk) {
+            return false;
+        }
+        if ($publication->type === ManualPublication::TYPE_POST) {
+            return (int) data_get($publication->source_snapshot, 'article_version') === $delivery->article_version
+                && $publication->article?->version === $delivery->article_version
+                && in_array($publication->article?->status, ['approved', 'published'], true);
+        }
+
+        return $delivery->article_version === 0;
     }
 }
