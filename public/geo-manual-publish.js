@@ -279,14 +279,22 @@
         }
         html += '<div class="detail-block"><div class="k">平台 / 账号</div><div class="v">' + platformLabel(p.platform) + ' / ' + esc(p.account ? (p.account.account_name || '') : '—') + '</div></div>';
         html += '<div class="detail-block"><div class="k">内容</div><div class="v">' + esc(p.content) + '</div></div>';
-        if (!platformDraftSupported && p.status === 'in_progress' && p.risk_status !== 'blocked') {
+        if (!platformDraftSupported && ['ready', 'in_progress'].indexOf(p.status) !== -1 && p.risk_status !== 'blocked') {
           var profile = p.account && p.account.profile_url;
           var target = p.platform === 'zhihu' && p.type === 'post' ? 'https://zhuanlan.zhihu.com/write' : profile;
           var validTarget = false;
           try { var parsedTarget = new URL(target); validTarget = ['https:', 'http:'].indexOf(parsedTarget.protocol) !== -1 && !parsedTarget.username && !parsedTarget.password; } catch (_) {}
-          html += '<div class="detail-block"><div class="k">去平台发布</div><div class="v"><button class="btn mini" type="button" id="copyPublicationTitle">复制标题</button> <button class="btn mini" type="button" id="copyPublicationBody">复制正文</button> ' +
+          var copyMeta = window.GEO_PUBLICATION_COPY
+            ? window.GEO_PUBLICATION_COPY.formatMeta(p.platform, p.type)
+            : { format: 'plain_text', label: '纯文本', buttonLabel: '复制正文' };
+          html += '<div class="detail-block"><div class="k">去平台发布</div><div class="v">' +
+            (p.type === 'post' ? '<button class="btn mini" type="button" id="copyPublicationTitle">复制标题</button> ' : '') +
+            '<button class="btn mini" type="button" id="copyPublicationBody">' + esc(copyMeta.buttonLabel) + '</button> ' +
             (validTarget ? '<a class="btn mini" href="' + esc(target) + '" target="_blank" rel="noopener noreferrer">打开平台</a>' : '请先在账号设置中补充平台主页链接。') +
-            '<span id="publicationCopyMessage" class="form-msg" role="status"></span><div class="hint">核对平台实际登录账号，检查内容后发布，再回填公开链接。复制或保存草稿不会标记为发布完成。</div></div></div>';
+            '<span id="publicationCopyMessage" class="form-msg" role="status"></span>' +
+            '<div class="hint">目标格式：' + esc(copyMeta.label) + '。核对平台实际登录账号，检查内容后发布，再回填公开链接。复制或保存草稿不会标记为发布完成。</div>' +
+            '<label class="fld fld-wide" id="publicationManualCopyBox" hidden><span class="fld-label" id="publicationManualCopyLabel">手动复制</span><textarea id="publicationManualCopyText" rows="6" readonly></textarea></label>' +
+            '</div></div>';
         }
         if (p.source_snapshot && p.source_snapshot.article_version) html += '<div class="detail-block"><div class="k">文章版本</div><div class="v">v' + esc(p.source_snapshot.article_version) + ' · 修改原文后需重新准备发布单。</div></div>';
         if (platformDraftSupported) {
@@ -374,18 +382,19 @@
         }
         var et = $('#editToggle');
         if (et) et.addEventListener('click', function () { showEditForm(p, id); });
-        [['#copyPublicationTitle', p.source_snapshot && p.source_snapshot.title], ['#copyPublicationBody', p.content]].forEach(function (item) {
-          var copyButton = $(item[0]);
-          if (copyButton) copyButton.addEventListener('click', function () {
-            navigator.clipboard.writeText(item[1] || '').then(function () {
-              var copyMessage = $('#publicationCopyMessage');
-              if (copyMessage) copyMessage.textContent = '已复制，请到平台粘贴。';
-            }).catch(function () {
-              var copyMessage = $('#publicationCopyMessage');
-              if (copyMessage) copyMessage.textContent = '复制失败，请从上方内容手动复制。';
-            });
+        if (window.GEO_PUBLICATION_COPY && ($('#copyPublicationTitle') || $('#copyPublicationBody'))) {
+          window.GEO_PUBLICATION_COPY.mount({
+            publication: p,
+            titleButton: $('#copyPublicationTitle'),
+            bodyButton: $('#copyPublicationBody'),
+            messageEl: $('#publicationCopyMessage'),
+            manualBox: $('#publicationManualCopyBox'),
+            manualLabel: $('#publicationManualCopyLabel'),
+            manualTextarea: $('#publicationManualCopyText'),
+            apiGet: apiGet,
+            projectQuery: projectQuery()
           });
-        });
+        }
         var syncButton = $('#syncZhihuDraft');
         if (syncButton) syncButton.addEventListener('click', function () { syncZhihuDraft(p, id); });
         $$('#detailHost [data-trans]').forEach(function (b) {

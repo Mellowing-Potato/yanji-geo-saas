@@ -987,6 +987,7 @@ Route::prefix('v1')
                 Route::get('{id}', [ManualPublicationController::class, 'show'])->whereNumber('id');
                 Route::put('{id}', [ManualPublicationController::class, 'update'])->whereNumber('id');
                 Route::post('{id}/transition', [ManualPublicationController::class, 'transition'])->whereNumber('id');
+                Route::get('{id}/copy-payload', [ManualPublicationController::class, 'copyPayload'])->whereNumber('id');
                 Route::post('{id}/draft-preparation', [ManualPublicationController::class, 'preparePlatformDraft'])->whereNumber('id');
                 Route::post('{id}/platform-draft', [ManualPublicationController::class, 'confirmPlatformDraft'])->whereNumber('id');
                 Route::get('{id}/wechat-draft', [\App\Http\Controllers\Api\V1\WeChatDraftController::class, 'status'])->whereNumber('id');
