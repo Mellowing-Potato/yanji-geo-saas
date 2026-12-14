@@ -263,6 +263,7 @@
 
 <script src="/geo-page-navigation.js?v={{ \App\Support\PublicAssetVersion::for('geo-page-navigation.js') }}" defer></script>
 <script src="/geo-weibo-drafts.js?v={{ \App\Support\PublicAssetVersion::for('geo-weibo-drafts.js') }}" defer></script>
+<script src="/geo-publication-copy.js?v={{ \App\Support\PublicAssetVersion::for('geo-publication-copy.js') }}" defer></script>
 <script src="/geo-publication-drafts.js?v={{ \App\Support\PublicAssetVersion::for('geo-publication-drafts.js') }}" defer></script>
 <script src="/geo-wechat-drafts.js?v={{ \App\Support\PublicAssetVersion::for('geo-wechat-drafts.js') }}" defer></script>
 <script src="/geo-publication-article-source.js?v={{ \App\Support\PublicAssetVersion::for('geo-publication-article-source.js') }}" defer></script>

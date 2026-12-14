@@ -12,6 +12,7 @@ use App\Services\Publishing\BrowserExtensionPackage;
 use App\Services\Publishing\ManualPublicationService;
 use App\Services\Publishing\PlatformPublicationDraftService;
 use App\Services\Publishing\ProjectPublicationAccounts;
+use App\Services\Publishing\PublicationCopyFormatter;
 use DomainException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -285,6 +286,28 @@ class ManualPublicationController extends Controller
         }
 
         return response()->json(['data' => $payload]);
+    }
+
+    public function copyPayload(Request $request, int $id, PublicationCopyFormatter $formatter): JsonResponse
+    {
+        $validated = $request->validate([
+            'revision' => ['nullable', 'integer', 'min:1'],
+        ]);
+        $publication = ManualPublication::query()->whereKey($id)->firstOrFail();
+        if ($request->filled('project_id')) {
+            $project = Project::query()->findOrFail((int) $request->query('project_id'));
+            abort_unless($publication->article?->project_id === $project->id, 404);
+        }
+        $this->service->assertCan($request->user(), $publication, 'view');
+        if (isset($validated['revision']) && (int) $publication->revision !== (int) $validated['revision']) {
+            return response()->json(['message' => '发布单版本已变化，请刷新后重试。'], Response::HTTP_CONFLICT);
+        }
+
+        try {
+            return response()->json(['data' => $formatter->build($publication)]);
+        } catch (DomainException $exception) {
+            return response()->json(['message' => $exception->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
     }
 
     public function preparePlatformDraft(Request $request, int $id, PlatformPublicationDraftService $drafts): JsonResponse

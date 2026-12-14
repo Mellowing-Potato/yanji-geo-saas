@@ -9,7 +9,7 @@ use Illuminate\Foundation\Application;
 
 $app = new Application($projectRoot);
 $app->instance('config', new Illuminate\Config\Repository(['app' => ['url' => 'http://yanji.localhost:18765']]));
-$files = ['manifest.json', 'README.md', 'LICENSE', 'NOTICE', 'src/instance-config.js', 'src/instance-runtime.js', 'src/yanji-bridge.js', 'src/service-worker.js', 'src/zhihu-article.js', 'src/publishing-worker.js', 'src/weibo-worker.js', 'src/weibo-bridge.js', 'src/weibo-article.js'];
+$files = ['manifest.json', 'README.md', 'LICENSE', 'NOTICE', 'src/instance-config.js', 'src/instance-runtime.js', 'src/adapter-framework.js', 'src/image-boundary.js', 'src/yanji-bridge.js', 'src/service-worker.js', 'src/zhihu-article.js', 'src/publishing-worker.js', 'src/weibo-worker.js', 'src/weibo-bridge.js', 'src/weibo-article.js'];
 $fixture = sys_get_temp_dir().'/yanji-package-contract-'.bin2hex(random_bytes(6));
 mkdir($fixture.'/browser-extension/src', 0700, true);
 $zipPath = tempnam(sys_get_temp_dir(), 'yanji-package-test-');

@@ -12,7 +12,7 @@ class Element {
 }
 function elements(n) { return [n, ...n.children.flatMap(elements)]; }
 const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(setImmediate); };
-function ui({ delivery = null, stale = false, helper = true, helperVersion = '0.3.1', failAck = false, loadError = false } = {}) {
+function ui({ delivery = null, stale = false, helper = true, helperVersion = '0.3.1', helperOrigin = 'http://localhost:8000', failAck = false, loadError = false } = {}) {
   const host = new Element('div'), title = new Element('input'); title.value = '原始审核文章标题';
   let displayedTitleLength = title.value.length;
   const requests = [], posts = [], listeners = new Set();
@@ -20,7 +20,7 @@ function ui({ delivery = null, stale = false, helper = true, helperVersion = '0.
     addEventListener(type, cb) { listeners.add(cb); }, removeEventListener(type, cb) { listeners.delete(cb); },
     postMessage(message) {
       posts.push(message);
-      if (message.type === 'PROBE' && helper) queueMicrotask(() => dispatch({ type: 'PROBE_RESULT', requestId: message.requestId, version: helperVersion }));
+      if (message.type === 'PROBE' && helper) queueMicrotask(() => dispatch({ type: 'PROBE_RESULT', requestId: message.requestId, version: helperVersion, instanceOrigin: helperOrigin }));
       if (message.type === 'START') queueMicrotask(() => dispatch({ type: 'STAGE', requestId: message.requestId, stageId: 'stage-id', data: {
         stage: 'creating', delivery_id: 20, token: message.payload.token, uid: '1234567890' } }));
       if (message.type === 'STAGE_ACK') queueMicrotask(() => dispatch({ type: 'RESULT', requestId: posts.find(p => p.type === 'START').requestId, ok: message.ok, code: message.ok ? 'draft_saved' : 'receipt_not_confirmed' }));
@@ -64,6 +64,10 @@ test('a server-rejected stage is NACKed to the component and cannot show a saved
 test('0.3.0 is rejected before any reservation after the live readback compatibility fix', async () => {
   const h = ui({ helperVersion: '0.3.0' }); await settle(); await h.button().events.click();
   assert.equal(h.requests.length, 0); assert.match(h.message(), /更新到 0\.3\.1/);
+});
+test('mismatched instance origin is rejected before any server reservation', async () => {
+  const h = ui({ helperVersion: '0.5.0', helperOrigin: 'http://other.localhost:9999' }); await settle(); await h.button().events.click();
+  assert.equal(h.requests.length, 0); assert.match(h.message(), /实例地址与当前页面不一致/);
 });
 test('unknown creation blocks another write while a known ID exposes only verification and its editor link', async () => {
   const unknown = ui({ delivery: { status: 'unknown', publication_title: '短标题', article_version: 1 } }); await settle();

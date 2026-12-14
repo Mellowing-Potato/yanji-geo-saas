@@ -52,34 +52,33 @@
     } finally { clearTimeout(timer); }
   }
   async function transferImages(html, uid) {
+    const imageBoundary = globalThis.YANJI_IMAGE_BOUNDARY;
+    if (!imageBoundary || typeof imageBoundary.inspectHtmlImages !== 'function') fail('image_transfer_failed');
     const dom = documentOf(html);
-    if (dom.querySelector('script,iframe,object,embed,form,input,svg')) fail('unsupported_content');
-    const images = [...dom.querySelectorAll('img')];
-    if (images.length > 20) fail('too_many_images');
+    const inspection = imageBoundary.inspectHtmlImages(dom, { maxImages: 20, allowedHostSuffixes: ['sinaimg.cn'] });
+    if (!inspection.ok) fail(inspection.code);
     const mapped = new Map();
-    for (const img of images) {
-      const src = img.getAttribute('src');
-      if (imageId(src)) { img.src = new URL(src).href; continue; }
-      let u;
-      try { u = new URL(src); } catch { fail('image_transfer_failed'); }
-      if (u.protocol !== 'https:' || u.username || u.password || u.href.length > 2048
-        || /^(localhost|127\.|0\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|\[)/i.test(u.hostname)) fail('image_transfer_failed');
-      if (!mapped.has(u.href)) {
-        await api('plugins/asyncuploadimg', uid, { 'urls[0]': u.href });
+    for (const item of inspection.images) {
+      if (item.alreadyHosted && imageId(item.url)) {
+        item.node.src = item.url;
+        continue;
+      }
+      if (!mapped.has(item.url)) {
+        await api('plugins/asyncuploadimg', uid, { 'urls[0]': item.url });
         let pid;
         for (let i = 0; i < 30; i++) {
           await delay(1000);
-          const rows = await api('plugins/asyncimginfo', uid, { 'urls[0]': u.href });
+          const rows = await api('plugins/asyncimginfo', uid, { 'urls[0]': item.url });
           const row = Array.isArray(rows) ? rows[0] : null;
           if (row && Number(row.task_status_code) === 2) fail('image_transfer_failed');
           if (row && Number(row.task_status_code) === 1 && /^[a-zA-Z0-9]+$/.test(row.pid || '')) { pid = row.pid; break; }
         }
         if (!pid) fail('image_transfer_failed');
-        mapped.set(u.href, 'https://wx3.sinaimg.cn/large/' + pid + '.jpg');
+        mapped.set(item.url, 'https://wx3.sinaimg.cn/large/' + pid + '.jpg');
       }
-      img.src = mapped.get(u.href);
+      item.node.src = mapped.get(item.url);
     }
-    return { html: dom.body.innerHTML, images: images.map(img => img.src) };
+    return { html: dom.body.innerHTML, images: inspection.images.map(item => item.node.src) };
   }
   async function stage(payload, name, data = {}) {
     const response = await chrome.runtime.sendMessage({ type: 'YANJI_WEIBO_PROGRESS',

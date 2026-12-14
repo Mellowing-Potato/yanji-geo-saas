@@ -223,13 +223,15 @@
       });
       plain.catch(function () {});
       try {
-        if (!navigator.clipboard) throw new Error('此浏览器不能复制，请下载发布准备包。');
+        var hasWriteText = !!navigator.clipboard && typeof navigator.clipboard.writeText === 'function';
+        var hasRichWrite = !!navigator.clipboard && typeof navigator.clipboard.write === 'function' && typeof ClipboardItem === 'function';
+        if (!navigator.clipboard) throw new Error('此浏览器不能复制，请手动复制或下载发布准备包。');
         var operation;
-        if (!html && navigator.clipboard.writeText) {
+        if (!html && hasWriteText) {
           // Keep text-only copies on the standard text path; reserve ClipboardItem
           // for rich HTML and preserve its click-gesture behavior below.
           operation = dataPromise.then(function (data) { return navigator.clipboard.writeText(kind === 'title' ? data.title : data.plain_text); });
-        } else if (typeof ClipboardItem === 'function' && navigator.clipboard.write) {
+        } else if (hasRichWrite) {
           var items = { 'text/plain': plain };
           if (html) {
             var rich = dataPromise.then(function (data) {
@@ -241,16 +243,16 @@
           }
           operation = navigator.clipboard.write([new ClipboardItem(items)]);
         } else {
-          if (html) throw new Error('此浏览器不能复制富文本，请下载发布准备包。');
-          operation = dataPromise.then(function (data) { return navigator.clipboard.writeText(kind === 'title' ? data.title : data.plain_text); });
+          if (html) throw new Error('此浏览器不能复制富文本，请手动复制或下载发布准备包。');
+          throw new Error('此浏览器不能自动复制，请手动复制或下载发布准备包。');
         }
         Promise.all([operation, dataPromise]).then(function () {
           if (request === generation) tell('已复制' + (html ? '公众号排版正文' : kind === 'title' ? '标题' : '正文') + '，请到目标平台粘贴。');
-        }).catch(function (error) { if (request === generation) tell(error.message || '复制失败，请下载发布准备包。', true); });
+        }).catch(function (error) { if (request === generation) tell(error.message || '复制失败，请手动复制或下载发布准备包。', true); });
       } catch (error) {
         dataPromise.catch(function () {});
         plain.catch(function () {});
-        tell(error.message || '复制失败，请下载发布准备包。', true);
+        tell(error.message || '复制失败，请手动复制或下载发布准备包。', true);
       }
     }
 

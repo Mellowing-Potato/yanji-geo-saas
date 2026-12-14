@@ -211,6 +211,17 @@ test('不支持富文本剪贴板时显示下载替代，不谎报复制成功',
   assert.match(h.status(), /不能复制富文本.*下载发布准备包/);
 });
 
+test('剪贴板对象缺少 writeText 与 write 方法时不抛出未处理异常，也不误报成功', async () => {
+  const h = harness('xiaohongshu');
+  h.context.navigator.clipboard = {};
+  await h.find('准备发布内容').click();
+  await h.find('复制正文').click();
+  await settle();
+  assert.equal(h.copied.length, 0);
+  assert.doesNotMatch(h.status(), /已复制/);
+  assert.match(h.status(), /手动复制/);
+});
+
 test('页面切换后的迟到准备响应不会写剪贴板或更新新页面', async () => {
   const h = harness();
   await h.find('准备发布内容').click();
