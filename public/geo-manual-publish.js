@@ -300,6 +300,9 @@
         if (platformDraftSupported) {
           html += '<div class="detail-block" id="platformDraftHost"></div>';
         }
+        if (window.GEO_BROWSER_DRAFTS && window.GEO_BROWSER_DRAFTS.isSupported(p.platform, p.type)) {
+          html += '<div id="browserDraftHost"></div>';
+        }
         if (p.draft_url) {
           var draftStale = p.draft_content_fingerprint !== p.content_fingerprint;
           html += '<div class="detail-block"><div class="k">知乎草稿</div><div class="v"><a href="' + esc(p.draft_url) + '" target="_blank" rel="noopener">打开草稿编辑页</a> · ' +
@@ -378,6 +381,11 @@
               detailLoadingId = null;
               showDetail(id);
             }
+          });
+        }
+        if (window.GEO_BROWSER_DRAFTS && $('#browserDraftHost')) {
+          window.GEO_BROWSER_DRAFTS.mount({
+            host: $('#browserDraftHost'), publication: p, canTransition: j.can_transition, apiPost: apiPost, apiGet: apiGet
           });
         }
         var et = $('#editToggle');
