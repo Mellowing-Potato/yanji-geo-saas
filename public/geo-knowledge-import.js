@@ -6,13 +6,29 @@
     pendingIdempotencyRequest, clearPendingIdempotencyRequest, retainPendingIdempotencyRequest } = GEO;
 
   const kbImportBusy = new Set();
+  let lastUploadedFile = { scope: null, name: "" };
 
   function kbImportScope() {
     return JSON.stringify([state.session?.tenant?.id, state.session?.user?.id,
       tenantSubdomain(), state.selectedProject?.id, state.selectedKbId]);
   }
 
+  function clearLastKbUpload() {
+    lastUploadedFile = { scope: null, name: "" };
+  }
+
+  function emptyKbUploadMessage() {
+    if (lastUploadedFile.scope === kbImportScope() && lastUploadedFile.name) {
+      return {
+        text: `「${lastUploadedFile.name}」已上传并保存在下方文档列表；如需继续上传其他文档，请先点击「选择文件」。`,
+        variant: "neutral",
+      };
+    }
+    return { text: "请先点击「选择文件」，再上传文档。", variant: "warning" };
+  }
+
   function refreshKbImportButtons() {
+    if (lastUploadedFile.scope && lastUploadedFile.scope !== kbImportScope()) clearLastKbUpload();
     for (const [action, form] of [["upload", elements.kbUploadForm], ["url", elements.kbIngestUrlForm]]) {
       const button = form?.querySelector('button[type="submit"]');
       if (button) button.disabled = kbImportBusy.has(`${kbImportScope()}:${action}`);
@@ -38,7 +54,7 @@
     return { name: file.name, size: file.size, type: file.type, digest };
   }
 
-  async function submitKbImport({ action, path, payload, file, form, message, success, stillSameInput, loadDocuments, pollDocuments }) {
+  async function submitKbImport({ action, path, payload, file, form, message, success, stillSameInput, loadDocuments, pollDocuments, onSuccess }) {
     const scope = kbImportScope();
     const kbId = state.selectedKbId;
     const busyKey = `${scope}:${action}`;
@@ -68,10 +84,15 @@
       }
       if (scope !== kbImportScope()) return;
       clearPendingIdempotencyRequest(pendingRequest);
+      if (action === "upload" && file?.name) lastUploadedFile = { scope, name: file.name };
+      if (typeof onSuccess === "function") onSuccess(result);
       setMessage(message, success, "success");
       if (form && stillSameInput()) form.reset();
       await loadDocuments(kbId);
-      if (scope === kbImportScope()) pollDocuments(message);
+      if (scope === kbImportScope()) {
+        if (typeof GEO.loadKnowledgeStats === "function") GEO.loadKnowledgeStats();
+        pollDocuments(message);
+      }
     } catch (error) {
       const uncertain = retainPendingIdempotencyRequest(error) || Number(error?.status) === 409
         || error?.body?.action === "knowledge_ingestion_result_unknown";
@@ -85,5 +106,5 @@
     }
   }
 
-  Object.assign(GEO, { refreshKbImportButtons, submitKbImport });
+  Object.assign(GEO, { refreshKbImportButtons, submitKbImport, clearLastKbUpload, emptyKbUploadMessage });
 })();

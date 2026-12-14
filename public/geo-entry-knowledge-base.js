@@ -506,6 +506,7 @@
     const message = elements.kbUploadForm?.querySelector("#kbUploadMessage");
     if (!message) return;
     const file = event.currentTarget?.files?.[0];
+    if (file) GEO.clearLastKbUpload?.();
     if (!file) { setMessage(message, ""); return; }
     const sizeError = kbUploadSizeError(file);
     setMessage(message, sizeError || "", sizeError ? "danger" : "neutral");
@@ -517,7 +518,7 @@
     const form = event.currentTarget;
     const message = form.querySelector("#kbUploadMessage");
     const fileInput = form.querySelector('input[type="file"]');
-    if (!fileInput?.files?.[0]) { setMessage(message, "请选择文件。", "danger"); return; }
+    if (!fileInput?.files?.[0]) { const hint = GEO.emptyKbUploadMessage?.() || { text: "请先选择要上传的文件。", variant: "warning" }; setMessage(message, hint.text, hint.variant); return; }
     // 超限的直接在本地拒掉，不发请求：服务端是 FrankenPHP 普通模式（单进程多线程），
     // 一个十几 MB 的上传会把并发线程占住、其他请求被排到后面（实测轻请求要等 3 秒以上）。
     const sizeError = kbUploadSizeError(fileInput.files[0]);
@@ -528,7 +529,7 @@
     const file = fileInput.files[0];
     await GEO.submitKbImport({ loadDocuments: (kbId) => loadKbDocuments(kbId, 1), pollDocuments: pollKbDocuments, action: "upload", path: "documents", payload: { project_id: projectId }, file,
       form, message, stillSameInput: () => fileInput.files[0] === file,
-      success: "文档已上传，正在后台解析，完成后这里会告诉你结果。" });
+      success: `「${file.name}」已上传并加入下方文档列表，正在后台解析，完成后这里会告诉你结果。` });
   }
 
   async function ingestKbUrl(event) {
