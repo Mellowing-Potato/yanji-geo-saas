@@ -44,7 +44,8 @@
 按国产 AI 搜索（豆包 / 元宝 / DeepSeek / 通义 / Kimi / 文心）常引用的开放信源排序。浏览器助手始终只保存草稿，公开发布由使用者完成；任何渠道适配在真实账号逐个实测前不写成可用。
 
 - [ ] **PUB-01 发布底座**：分三步提交。
-  - [ ] **PUB-01a 平台注册表与公开链接校验**：在 `PublicationPlatform` 与 `ManualPublicationAccount::PLATFORMS` 增加今日头条、百家号、搜狐号、网易号、CSDN、稀土掘金、腾讯云开发者社区；为每个新平台固定公开文章链接格式，拒绝编辑器、后台、主页和带会话参数的地址；用固定测试锁定前后端与语言包三处平台清单一致。仅支持人工发布记录与回链登记，不代表自动发布。
+  - [x] **PUB-01a 平台注册表与公开链接校验**：在 `PublicationPlatform` 与 `ManualPublicationAccount::PLATFORMS` 增加今日头条、百家号、搜狐号、网易号、CSDN、稀土掘金、腾讯云开发者社区；为每个新平台固定公开文章链接格式，拒绝编辑器、后台、主页和带会话参数的地址；用固定测试锁定前后端与语言包三处平台清单一致。仅支持人工发布记录与回链登记，不代表自动发布。
+    - 已随 PR #82（`0a496fd`）合入 `main` 并通过双架构 `Tests`（`#49044099746`）；7 个新增平台真实账号公开链接格式实测与桌面浏览器手工点击待验收。
   - [ ] **PUB-01b 按平台一键复制**：发布单按目标平台生成可直接粘贴的格式（公众号内联样式 HTML、头条/百家号/搜狐号/网易号通用富文本、CSDN/掘金/腾讯云社区原生 Markdown），剪贴板接口缺失或被拒时提示手动复制，不误报成功。
   - [ ] **PUB-01c 浏览器助手适配器框架**：把知乎、微博两个现有脚本收敛为共用实例绑定、版本校验与草稿回执的适配器结构，补齐带图草稿的图片处理边界；不新增平台、不改变“只保存草稿”的约束。
 - [ ] **PUB-02 第一批图文渠道草稿助手**：今日头条、微信公众号（浏览器草稿，与现有官方接口并存）、搜狐号、网易号、百家号；每个平台需真实账号验收后才勾选。
@@ -62,6 +63,8 @@
 - [ ] **P1/P7 发布验收**：已完成无 Mercure/Vulcain Web 运行时自建（macOS arm64、Linux aarch64/x86_64、Windows x64，Brotli 升至 1.2.1）、14 项 C 依赖 CVE 核对、随包 Python/字体审计及发布工作流（`.github/workflows/release.yml`）全绿发行 `v0.1.0`（四平台原生冷安装验收含 `linux-x86_64` 均已通过）；Intel Mac (`macos-x64`) 不纳入首批范围；剩余 Windows 本机桌面浏览器手工复核。
 
 ## 等待维护者实测
+
+- [ ] **v0.4.2 自托管品牌与 Logo 自定义、全链路石白深松阅读/交付统一、便携 CLI 升级与 R12 修复（v0.4.2 准备中，未发布，正式下载入口保留在 v0.4.1）**：汇合 `442161f`（实例/工作区自定义 Logo 与品牌名，含新迁移、`BrandingService` 魔数/MIME 校验与租户隔离）、`176a91b`..`de80078`（阅读面字阶与正体中文 `em`、纯白出版物风格公众号/周期战报、10 份 `skill-overlays/` 报告渲染器统一深松 `#2D5F4C`、便携 CLI `yanji help / status / doctor` 升级及 `README`/`AGENTS.md` 收口）、PR #80（`laravel/pint` `v1.32.3` 修复 `GHSA-x3fj-vxgr-g763`）、PR #81（R12 官网体检下载缺失接口诚实失败修复与原生回退）及 PR #82（`PUB-01a` 国内 7 平台登记与公开链接校验底座）。`442161f` 已通过 `origin/main` 双架构 `Tests`（[#49115350951](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49115350951)），`de80078` 已通过双架构 `Tests`（[#49108702670](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49108702670)）与 3/3 `Portable Runtime Verification`（[#49108702672](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49108702672)），`portable/release-pin.json` 与在线下载入口仍保留在已发布的 `v0.4.1`。**尚未执行：** `v0.4.2` 正式打标发布与 12 项发行流全量验收、便携版跨版本升级保留自定义 Logo 现场复验、新版阅读/导出/10 份技能报告的桌面浏览器与 PDF 阅读器目视抽检、7 个新增平台真实账号链接格式核对，以及既有待验收的 OpenAI 真实联网调用、真实 Webhook 投递、跨天定时巡检、Linux amd64 Docker 手工流程与 Windows 本机桌面浏览器核验；不因自动化 CI 通过而勾选本项。
 
 - [ ] **v0.4.1 端到端实机 QA 阻断修复补丁版（v0.4.1 已发布，剩余跨平台桌面、OpenAI 与 Webhook 实测见下）**：汇合 PR #76（`1ab6ef5`）修复的 `v0.4.0` 桌面实机端到端 QA 9 项缺陷（事实卡文档下拉框刷新、`apiWithSessionRetry` 纯对象 JSON 序列化、复选框样式、事实卡导出 `GEO.authHeaders`、官网体检 4 项下载参数顺序、GEO-08/08B `window.GEO` 命名空间绑定、PHP 8.5 `parse_url()` 中文路径/全角标点周期战报 500、Markdown 加粗链接主机名清洗及解释型文章纯 Markdown 兜底核心回答校验）。构建源 `833a7aec15bc523e2da42f8953b941109d1e74d1`，清单 SHA-256 `e361f7ad7a3bad640cc347450de7455bf32f6013ec3e46611d4e8713b6032e94`；[发行流 #48941491854](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/48941491854) 全部 **12 项任务通过**（含双架构测试/审计、四平台便携打包与冷装验收、双架构镜像、17 项正式资产及 macOS/Windows 各两项公开标准安装入口验收），`portable/release-pin.json` 与文档摘要已切换至 `v0.4.1`；macOS Apple Silicon 本机独立桌面浏览器（`1440×900`）已完成 9 步端到端 GEO 闭环实测与 9 处修复前后复验。**尚未执行：** OpenAI 真实付费联网调用、真实飞书/钉钉/企业微信 Webhook 投递、跨天定时自动巡检，以及既有待验收的 Linux amd64 Docker 手工流程与 Windows 本机桌面浏览器核验；不因正式发布、自动化 CI 或 macOS 单机实测通过而勾选本项，待维护者完成剩余现场实测后关闭。
 

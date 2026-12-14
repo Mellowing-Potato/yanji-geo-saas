@@ -1,5 +1,26 @@
 # 版本变化
 
+## v0.4.2（2026-12-14，目标版本准备中，尚未打标发布）— 自托管品牌与 Logo 自定义、全链路石白深松阅读与交付统一、便携 CLI 升级、R12 修复与国内 7 平台登记底座
+
+> 本节为目标版本 `v0.4.2` 的发布前准备记录；正式版本标签、四平台免 Docker 便携包与双架构 Docker 镜像尚未发布，`portable/release-pin.json` 与文档下载入口仍保留在已发布的 **`v0.4.1`**，待正式发行流全绿并通过校验后再统一切换。
+
+- **自托管与便携实例自定义品牌与 Logo（`442161f`）**：新增 `2026_12_13_000001_add_branding_columns_to_instance_and_tenants` 迁移与 `BrandingService`，支持实例级与工作区级自定义品牌名和 Logo（仅允许 PNG/WebP/JPG、≤ 2 MB，经 `finfo` MIME 与 `getimagesizefromstring` 魔数/尺寸校验，严格拒绝 SVG 与伪造文件），文件存于 `Storage::disk('local')`（随便携备份/恢复与跨版本升级保留），内部路径对序列化隐藏；新增租户品牌 API、平台审计实例品牌 API、公开实例 Logo 只读路由（`nosniff`）、顶栏快捷入口与个人设置表单（`public/geo-branding.js`）及 `CustomBrandingTest` / `branding-client.test.mjs` 回归测试。
+- **全链路阅读排版、对外交付物与 10 份技能报告统一「石白 + 深松 `#2D5F4C`」（`176a91b`、`4663478`、`464b245`、`46104c6`、`de80078`）**：
+  - 修复工作台阅读区 `h2/h3/h4` 字阶折叠与 `font-synthesis: none` 下中文 `<em>` 隐身缺陷，新增 `--md-type-article-h2` 与纯 `ease-out` 动效令牌，清除 `transition: all` / `ease-in-out` / 弹性过冲与装饰性粗左边框，将 `geo-login.css` 与 `geo-reading.css` 纳入 `scripts/ui-component-audit.mjs` 静态门禁，统一顶栏 `20×20` 图标；
+  - `WeChatArticleExporter` 清理旧 Tailwind 亮蓝与冷灰、改为正体中文 `<em>` 与三线表；`ClientPeriodicReportExporter` 升级为纯白纸出版物风格、三线表与安全 A4 打印断页；
+  - 新增 `skill-overlays/report_theme.py` 单一事实源，将全部 10 份技能覆盖层报告渲染脚本（含旧版松墨青禾 `render_panorama.py` 与 9 份 Kami 脚本）统一收口至言及石白深松色板、中文微字距/标点悬挂、三线表与无 `rgba()` 打印安全规则（完整保留 `html_kami_fonts_packaged`、`subset_fonts` 与 `_normalize_pairs` 外部契约）；
+  - 精简重构中英文 `README` 与 `AGENTS.md`（历史提交证据归档至 `docs/incidents.md`），新增 `tests/js/reading-and-delivery-craft.test.mjs`、`tests/python/test_skill_overlays_brand_theme.py` 与宿主机 `scripts/checks/test_docs_craft.py` 守门测试。
+- **便携版 CLI 交互体验升级（`208293b`）**：新增 `portable/src/CliOutput.php` 并接入 `portable/yanji.php`：`yanji help` 保留首行 `yanji start | stop ...` 概要契约并按功能分组对齐（纯几何符号、无 Emoji）；`yanji status` 与 `yanji doctor` 新增 `--json` / `--pretty` 互斥开关，非 TTY 管道与 `--json` 严格输出纯 JSON，交互式 TTY 或 `--pretty` 渲染可读终端视图并遵循 `NO_COLOR`、`TERM=dumb` 与 Windows VT100 检测。
+- **缺陷修复、依赖安全与国内发布底座一期（PR #79 `92ee518`、PR #80 `87d7647`、PR #81 `3ebdf31`、PR #82 `0a496fd`）**：
+  - 修复 R12 官网技术体检在 `GEO.downloadBlob` 与 `GEO.downloadText` 均缺失时跳过下载却误报成功的缺陷，补充原生 `URL.createObjectURL` 回退与双守卫回归测试；
+  - 升级 `laravel/pint` 至 `v1.32.3` 修复 `GHSA-x3fj-vxgr-g763`；
+  - 落地 `PUB-01a`：在 `PublicationPlatform` 与 `ManualPublicationAccount::PLATFORMS` 新增今日头条、百家号、搜狐号、网易号、CSDN、稀土掘金、腾讯云开发者社区及严格公开文章 URL 校验规则（仅支持人工发布记录与回链登记，不代表自动发布）；
+  - 合并沉淀 PR #53 与 `v0.4.1` 实机 QA 复盘经验至 `LESSONS.md` 与 `AGENTS.md`。
+
+**本轮准备阶段已跑：** `442161f` 已通过 `origin/main` 双架构 `Tests`（[#49115350951](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49115350951)），`de80078` 已通过双架构 `Tests`（[#49108702670](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49108702670)）与 3/3 `Portable Runtime Verification`（[#49108702672](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49108702672)）；本准备分支将在合入前完整复跑双架构 `Tests` 与 `Portable Runtime Verification`（覆盖 `442161f` 新迁移与 `VERSION=0.4.2`）。
+
+**未跑 / 待验收：** `v0.4.2` 正式打标发布与 12 项发行流验收（含 `macos-arm64` 便携包及四项公开标准安装入口）；便携版跨版本升级保留自定义 Logo 实机复验；新版公众号/周期战报/10 份技能报告与深松阅读排版在真实桌面浏览器及 PDF 阅读器的目视抽检；7 个新增国内平台真实账号公开链接格式核对；以及既有待验收的 OpenAI 真实联网调用、真实 Webhook 投递、跨天定时巡检、Linux amd64 Docker 手工流程与 Windows 本机桌面浏览器核验。
+
 ## v0.4.1（2026-12-12，已发布）— `v0.4.0` 端到端实机 QA 阻断修复补丁版
 
 已通过 [GitHub Release v0.4.1](https://github.com/Mellowing-Potato/yanji-geo-saas/releases/tag/v0.4.1) 正式发布，对应构建源 `833a7aec15bc523e2da42f8953b941109d1e74d1`，统一 `SHA256SUMS` 摘要为 `e361f7ad7a3bad640cc347450de7455bf32f6013ec3e46611d4e8713b6032e94`；`v0.4.0`、`v0.3.1`、`v0.3.0`、`v0.2.0`、`v0.1.3`、`v0.1.2`、`v0.1.1` 与 `v0.1.0` 的历史标签与资产保持不变。
