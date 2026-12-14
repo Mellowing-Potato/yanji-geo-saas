@@ -24,6 +24,13 @@ class DocsCraftTest(unittest.TestCase):
         self.assertIn("Seen 7×", incidents)
         self.assertIn("17c33ea", incidents)
 
+    def test_install_agent_doc_explains_control_json_and_windows_access_denied_guardrails(self) -> None:
+        doc = (ROOT / "docs/INSTALL-AGENT.md").read_text(encoding="utf-8")
+        self.assertIn("run/control.json", doc)
+        self.assertIn("YANJI_INSTANCE_ID", doc)
+        self.assertIn("内部控制 RPC 端口", doc)
+        self.assertIn("Access is denied.", doc)
+
 
 if __name__ == "__main__":
     unittest.main()

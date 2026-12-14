@@ -59,6 +59,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\install-local.ps1 -Manifes
 
 已发布的旧程序没有 `onboarding` 或 `entry` 时，明确说明该能力不可用，使用它已有的 `status`、`open` 和对应版本文档完成可验证的步骤。不要编造 JSON、临时改源码或将尚未发布的源码能力写成正式下载包已有能力。
 
+### 排障红线：勿误判内部控制文件（`run/control.json`）
+
+协助排查启动或升级异常时，务必区分以下几组完全不同的内部字段，**严禁手工修改 `run/control.json`、`.env`、`current-release.txt` 或绕过官方命令盲目结束进程**：
+
+- **`run/control.json` 的 `instance` 与 `.env` 的 `YANJI_INSTANCE_ID` 无关**：`control.json` 的 `instance` 是实例目录物理路径的 64 位 SHA-256 哈希；`.env` 的 `YANJI_INSTANCE_ID` 是 32 位数据库与 `APP_KEY` 绑定标识。两者设计上绝不会相等，不得据此判定“实例配置不一致”。
+- **`run/control.json` 的 `port` 不是网页端口（`8000`）**：`control.json` 的 `port` 是托管器通过 `127.0.0.1:0` 动态申请的本地内部控制 RPC 端口（例如 `60868`）；网页服务端口记录在 `instance.json` 中（默认 `8000`）。两者绝不会相等，不得据此判定“端口冲突”或手动清理进程。
+- **Windows 升级/启动报 `Access is denied.`**：若日志（如 `logs/scheduler.log`）出现 `Access is denied.` / 拒绝访问，常见原因是安全软件、Windows Defender 或智能体沙箱拦截了新解压的未签名便携程序。应提醒用户在安全软件放行 `%LOCALAPPDATA%\Yanji\program` 后，在普通本机 PowerShell 重新执行官方标准安装入口，不要在沙箱内反复手工改造实例文件。
+
 Docker 和传统账号模式继续使用管理员登录。它们不因智能体安装而切换为免账号实例；本页的本机双击入口约定不扩展为服务器匿名登录。
 
 ## `onboarding` 的非凭据 JSON 契约

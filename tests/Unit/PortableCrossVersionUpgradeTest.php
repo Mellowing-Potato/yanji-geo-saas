@@ -237,12 +237,12 @@ if (\$cmd === 'yanji:desktop-launch') {
     exit(0);
 }
 
-if (\$cmd === 'yanji:worker' || \$cmd === 'schedule:work') {
+if (\$cmd === 'yanji:worker' || \$cmd === 'schedule:work' || \$cmd === 'yanji:scheduler') {
     pcntl_async_signals(true);
     \$stop = false;
     pcntl_signal(SIGTERM, static function () use (&\$stop): void { \$stop = true; });
     pcntl_signal(SIGINT, static function () use (&\$stop): void { \$stop = true; });
-    \$workerId = \$cmd === 'schedule:work' ? 'scheduler' : 'portable-worker';
+    \$workerId = (\$cmd === 'schedule:work' || \$cmd === 'yanji:scheduler') ? 'scheduler' : 'portable-worker';
     \$gen = (string) getenv('YANJI_SERVICE_GENERATION');
     \$stopFile = (string) getenv('YANJI_STOP_FILE');
     \$pid = getmypid();

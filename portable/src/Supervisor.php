@@ -44,14 +44,12 @@ final class Supervisor
             return null;
         }
         try {
-            stream_set_timeout($socket, 3);
-            fwrite($socket, json_encode(['action' => $action, 'instance' => hash('sha256', $this->instance->root)], JSON_THROW_ON_ERROR)."\n");
+            stream_set_timeout($socket, 5);
+            $identity = hash('sha256', $this->instance->root);
+            fwrite($socket, json_encode(['action' => $action, 'instance' => $identity], JSON_THROW_ON_ERROR)."\n");
             $line = fgets($socket, 16384);
-            $reply = $line === false ? null : json_decode($line, true);
-            if (!is_array($reply) || isset($reply['error']) || ($reply['instance'] ?? '') !== hash('sha256', $this->instance->root)) {
-                throw new RuntimeException('管理端点未确认本实例身份。');
-            }
-            return $reply;
+            $timedOut = (bool) (stream_get_meta_data($socket)['timed_out'] ?? false);
+            return self::classifyControlReply($action, $identity, $line === false ? null : $line, $timedOut);
         } finally {
             fclose($socket);
         }
@@ -78,7 +76,7 @@ final class Supervisor
         $identity = hash('sha256', $this->instance->root);
         if (!is_int($port) || $port < 1 || $port > 65535 || !is_string($token) || strlen($token) !== 64
             || ($info['instance'] ?? null) !== $identity) {
-            throw new RuntimeException('管理端点配置损坏或不属于本实例。');
+            throw new RuntimeException('管理端点配置损坏或不属于本实例（control.json 的 instance 为实例目录路径 SHA-256，与 .env 中的 YANJI_INSTANCE_ID 无关；port 为托管器内部控制端口，非网页端口）。');
         }
         $socket = @stream_socket_client('tcp://127.0.0.1:'.$port, $errno, $message, 1.0);
         if (!$socket) {
@@ -88,17 +86,44 @@ final class Supervisor
             stream_set_timeout($socket, 10);
             fwrite($socket, json_encode(['action' => $action, 'instance' => $identity, 'token' => $token], JSON_THROW_ON_ERROR)."\n");
             $line = fgets($socket, 16384);
-            if ($line === false && $action === 'status' && (stream_get_meta_data($socket)['timed_out'] ?? false)) {
-                return null;
-            }
-            $reply = $line === false ? null : json_decode($line, true);
-            if (!is_array($reply) || isset($reply['error']) || ($reply['instance'] ?? '') !== $identity) {
-                throw new RuntimeException('管理端点未确认本实例身份。');
-            }
-            return $reply;
+            $timedOut = (bool) (stream_get_meta_data($socket)['timed_out'] ?? false);
+            return self::classifyControlReply($action, $identity, $line === false ? null : $line, $timedOut, $port);
         } finally {
             fclose($socket);
         }
+    }
+
+    /**
+     * 区分控制端点超时/断连与真实身份不匹配，避免将连接超时误报为实例身份冲突。
+     */
+    public static function classifyControlReply(
+        string $action,
+        string $expectedIdentity,
+        ?string $line,
+        bool $timedOut,
+        ?int $controlPort = null,
+    ): ?array {
+        $portNote = $controlPort !== null ? '（内部控制端口 '.$controlPort.'，非网页端口）' : '';
+        if ($line === null) {
+            if ($timedOut && $action === 'status') {
+                return null;
+            }
+            if ($timedOut) {
+                throw new RuntimeException('等待托管器响应 '.$action.' 超时'.$portNote.'，请稍后重试或运行 yanji doctor。');
+            }
+            return null;
+        }
+        $reply = json_decode($line, true);
+        if (!is_array($reply)) {
+            throw new RuntimeException('托管器返回了无效控制响应'.$portNote.'，请运行 yanji doctor。');
+        }
+        if (($reply['error'] ?? null) === 'identity' || ($reply['instance'] ?? '') !== $expectedIdentity) {
+            throw new RuntimeException('管理端点未确认本实例路径身份（control.json 的 instance 为实例目录路径 SHA-256，与 .env 中的 YANJI_INSTANCE_ID 无关）。');
+        }
+        if (isset($reply['error'])) {
+            throw new RuntimeException('管理端点返回控制错误：'.(string) $reply['error']);
+        }
+        return $reply;
     }
 
     public function start(): array
@@ -171,16 +196,20 @@ final class Supervisor
         }
         $started = microtime(true);
         $lastProgress = $started;
-        fwrite(STDERR, "正在启动服务（Web、队列、调度器），首次等待调度器心跳最多约 60 秒...\n");
+        $lastStatus = null;
+        fwrite(STDERR, "正在启动服务（Web、队列、调度器），请稍候...\n");
         $deadline = $started + 85;
         do {
             $status = $this->request('status');
+            if ($status !== null) {
+                $lastStatus = $status;
+            }
             if ($status !== null && $status['ready']) {
                 return $status;
             }
             if (isset($pid)) {
                 if (!Platform::isProcessAlive($pid)) {
-                    throw new RuntimeException('后台服务启动失败，本次子进程已收回。请运行 yanji doctor。');
+                    throw new RuntimeException('后台服务启动失败，本次子进程已收回。请运行 yanji doctor。'.$this->failureDiagnosticHint($lastStatus));
                 }
             }
             $now = microtime(true);
@@ -193,7 +222,7 @@ final class Supervisor
         if ($existing === null) {
             $this->stop();
         }
-        throw new RuntimeException('等待 Web 或后台心跳超时，请运行 yanji doctor。');
+        throw new RuntimeException('等待 Web 或后台心跳超时，请运行 yanji doctor。'.$this->failureDiagnosticHint($lastStatus));
     }
 
     public static function formatWaitProgress(int $elapsedSeconds, ?array $status): string
@@ -208,6 +237,102 @@ final class Supervisor
         }
         $detail = $pending ? '，等待：'.implode('、', $pending) : '';
         return "仍在等待服务就绪（已等待 {$elapsedSeconds} 秒{$detail}）...";
+    }
+
+    private function failureDiagnosticHint(?array $status): string
+    {
+        $unhealthy = [];
+        if (is_array($status['services'] ?? null)) {
+            foreach (['web', 'worker', 'scheduler'] as $role) {
+                if (!($status['services'][$role]['healthy'] ?? false)) {
+                    $unhealthy[] = $role;
+                }
+            }
+        }
+        $logRoles = $unhealthy !== [] ? [...$unhealthy, 'manager-err'] : ['manager-err', 'scheduler', 'worker', 'web'];
+        $excerpts = [];
+        foreach (array_unique($logRoles) as $role) {
+            $tail = $this->readSanitizedLogTail($this->instance->root.'/logs/'.$role.'.log');
+            if ($tail !== '') {
+                $excerpts[$role] = $tail;
+            }
+        }
+        return self::formatFailureDiagnostic($unhealthy, $excerpts, Platform::isWindows());
+    }
+
+    /**
+     * @param list<string> $unhealthyRoles
+     * @param array<string, string> $logExcerpts
+     */
+    public static function formatFailureDiagnostic(array $unhealthyRoles, array $logExcerpts, bool $isWindows): string
+    {
+        $labels = ['web' => 'Web', 'worker' => '队列', 'scheduler' => '调度器', 'manager-err' => '托管器'];
+        $parts = [];
+        if ($unhealthyRoles !== []) {
+            $names = array_map(static fn (string $r): string => $labels[$r] ?? $r, $unhealthyRoles);
+            $parts[] = '未就绪服务：'.implode('、', $names);
+        }
+        $sawAccessDenied = false;
+        foreach ($logExcerpts as $role => $excerpt) {
+            $clean = self::sanitizeDiagnosticExcerpt($excerpt);
+            if ($clean === '') {
+                continue;
+            }
+            if (stripos($clean, 'Access is denied') !== false || str_contains($clean, '拒绝访问')) {
+                $sawAccessDenied = true;
+            }
+            $parts[] = ($labels[$role] ?? $role).'日志：'.$clean;
+            if (count($parts) >= 3) {
+                break;
+            }
+        }
+        if ($isWindows && $sawAccessDenied) {
+            $parts[] = '提示：Windows 日志出现拒绝访问，常见原因是安全软件/Defender 或沙箱拦截了新解压的便携程序，请在安全软件放行程序目录后于普通 PowerShell 重试官方安装命令。';
+        }
+        return $parts === [] ? '' : '（'.implode('；', $parts).'）';
+    }
+
+    private function readSanitizedLogTail(string $path): string
+    {
+        if (!is_file($path) || is_link($path)) {
+            return '';
+        }
+        $size = @filesize($path);
+        if (!is_int($size) || $size <= 0) {
+            return '';
+        }
+        $handle = @fopen($path, 'rb');
+        if (!is_resource($handle)) {
+            return '';
+        }
+        try {
+            if ($size > 4096) {
+                fseek($handle, $size - 4096);
+            }
+            $raw = (string) fread($handle, 4096);
+        } finally {
+            fclose($handle);
+        }
+        $lines = array_values(array_filter(
+            array_map('trim', preg_split('/\r\n|\r|\n/', $raw) ?: []),
+            static fn (string $line): bool => $line !== '',
+        ));
+        if ($lines === []) {
+            return '';
+        }
+        return self::sanitizeDiagnosticExcerpt(implode(' | ', array_slice($lines, -2)));
+    }
+
+    public static function sanitizeDiagnosticExcerpt(string $text): string
+    {
+        $clean = preg_replace('/[\x00-\x1f\x7f]+/', ' ', $text) ?? '';
+        $clean = preg_replace('/\b(?:Bearer\s+[A-Za-z0-9._\-]+|sk-[A-Za-z0-9_\-]{12,}|base64:[A-Za-z0-9+\/=]{16,})\b/i', '[REDACTED]', $clean) ?? $clean;
+        $clean = preg_replace('/\b(APP_KEY|TOKEN|SECRET|PASSWORD|API_KEY)\s*=\s*\S+/i', '$1=[REDACTED]', $clean) ?? $clean;
+        $clean = trim(preg_replace('/\s+/', ' ', $clean) ?? '');
+        if (mb_strlen($clean) > 220) {
+            $clean = mb_substr($clean, 0, 217).'...';
+        }
+        return $clean;
     }
 
     public function stop(): void
@@ -452,7 +577,7 @@ final class Supervisor
         $cmd = match ($role) {
             'web' => [Platform::webBinary($release), 'run', '--adapter', 'caddyfile', '--config', $release.'/app/portable/Caddyfile'],
             'worker' => [$php, ...$phpArgs, $release.'/app/artisan', 'yanji:worker', '--no-interaction'],
-            'scheduler' => [$php, ...$phpArgs, $release.'/app/artisan', 'schedule:work', '--no-interaction'],
+            'scheduler' => [$php, ...$phpArgs, $release.'/app/artisan', 'yanji:scheduler', '--no-interaction'],
         };
         $generation = bin2hex(random_bytes(16));
         $env = ['YANJI_SERVICE_GENERATION' => $generation];
@@ -460,6 +585,7 @@ final class Supervisor
             $env['YANJI_WORKER_GENERATION'] = $generation;
         }
         $log = $this->instance->root.'/logs/'.$role.'.log';
+        $since = time();
         $proc = proc_open(
             $cmd,
             [0 => ['file', 'NUL', 'r'], 1 => ['file', $log, 'a'], 2 => ['file', $log, 'a']],
@@ -472,7 +598,7 @@ final class Supervisor
             throw new RuntimeException('无法在 Windows 上创建服务子进程：'.$role);
         }
         $info = proc_get_status($proc);
-        $this->children[$role] = ['proc' => $proc, 'pid' => (int) $info['pid'], 'since' => time(), 'generation' => $generation];
+        $this->children[$role] = ['proc' => $proc, 'pid' => (int) $info['pid'], 'since' => $since, 'generation' => $generation];
         $this->event($role, 'started');
     }
 
@@ -539,9 +665,10 @@ final class Supervisor
         $cmd = match ($role) {
             'web' => [$release.'/runtime/bin/frankenphp', 'run', '--adapter', 'caddyfile', '--config', $release.'/app/portable/Caddyfile'],
             'worker' => [$release.'/runtime/bin/php', $release.'/app/artisan', 'yanji:worker', '--no-interaction'],
-            'scheduler' => [$release.'/runtime/bin/php', $release.'/app/artisan', 'schedule:work', '--no-interaction'],
+            'scheduler' => [$release.'/runtime/bin/php', $release.'/app/artisan', 'yanji:scheduler', '--no-interaction'],
         };
         $generation = bin2hex(random_bytes(16));
+        $since = time();
         $pid = pcntl_fork();
         if ($pid < 0) {
             throw new RuntimeException('无法创建服务子进程。');
@@ -570,7 +697,7 @@ final class Supervisor
             pcntl_waitpid($pid, $status);
             throw new RuntimeException('无法确认子进程归属。');
         }
-        $this->children[$role] = ['pid' => $pid, 'since' => time(), 'generation' => $generation];
+        $this->children[$role] = ['pid' => $pid, 'since' => $since, 'generation' => $generation];
         $this->event($role, 'started');
     }
 
