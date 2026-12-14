@@ -26,6 +26,7 @@
     $('backToLogin').hidden = mode === 'login';
     $('forgotPassword').hidden = mode !== 'login';
     if ($('registerAccount')) $('registerAccount').hidden = mode !== 'login';
+    if ($('loginAccessHint')) $('loginAccessHint').hidden = mode !== 'login';
   }
   document.querySelectorAll('[data-mode]').forEach(button => button.addEventListener('click', () => {
     if (busy) return;
