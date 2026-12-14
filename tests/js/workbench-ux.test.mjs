@@ -213,6 +213,22 @@ test('running skill with prepared checkpoint shows normal progress instead of al
   });
   assert.match(runningText, /模型正在思考并生成结果/);
   assert.doesNotMatch(runningText, /原模型请求待核验/);
+  assert.doesNotMatch(runningText, /已记录 0 次模型调用/);
+  assert.doesNotMatch(runningText, /0 tokens/);
+
+  const runningNoStageZero = billingLine({
+    status: 'running',
+    token_usage: 0,
+    billing: { model_call_count: 0, recovery_stage: '' },
+  });
+  assert.equal(runningNoStageZero, '');
+
+  const runningWithCalls = billingLine({
+    status: 'running',
+    token_usage: 1200,
+    billing: { model_call_count: 1, recovery_stage: 'model_attempt_prepared' },
+  });
+  assert.match(runningWithCalls, /已记录 1 次模型调用 · 1200 tokens/);
 
   const unknownText = billingLine({
     status: 'failed',
@@ -220,6 +236,7 @@ test('running skill with prepared checkpoint shows normal progress instead of al
     billing: { model_call_count: 1, recovery_stage: 'model_attempt_unknown' },
   });
   assert.match(unknownText, /原模型请求待核验/);
+  assert.match(unknownText, /已记录 1 次模型调用/);
 });
 
 test('localizeExecutionError translates legacy English skill fallback strings and wires into geo-entry-skills.js', () => {
