@@ -5,6 +5,8 @@
     wrong_account: '微博登录账号与发布单不同，请切换账号后重试。',
     login_required: '请在新开的微博文章编辑器登录发布单账号，再回言及重试。',
     image_transfer_failed: '正文图片转存失败，已停止创建草稿，请检查图片地址。',
+    too_many_images: '正文图片超过上限（最多 20 张），已停止创建草稿。',
+    unsupported_content: '正文包含不受支持的嵌入标签，已停止创建草稿。',
     readback_mismatch: '微博草稿已打开，但标题、正文、链接或图片尚未核对一致，请检查草稿后重新核对。',
     already_running: '这张发布单已有任务运行，请等待当前任务结果。',
     receipt_not_confirmed: '言及未能确认发送步骤，已停止后续写入，请刷新核对已有草稿。',
@@ -56,6 +58,10 @@
         function listener(e) {
           if (e.source !== window || e.origin !== location.origin || e.data?.channel !== channel || e.data.type !== 'PROBE_RESULT' || e.data.requestId !== id) return;
           clearTimeout(timer); window.removeEventListener('message', listener);
+          if (e.data.instanceOrigin && e.data.instanceOrigin !== location.origin) {
+            reject(new Error('草稿助手绑定的实例地址与当前页面不一致，请下载当前实例的专属安装包。'));
+            return;
+          }
           var v = String(e.data.version || '').split('.').map(Number);
           if (v.length >= 3 && (v[0] > 0 || (v[0] === 0 && (v[1] > 3 || (v[1] === 3 && v[2] >= 1))))) resolve();
           else reject(new Error('草稿助手版本过旧，请更新到 0.3.1 或更新版本。'));

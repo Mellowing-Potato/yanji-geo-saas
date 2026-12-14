@@ -6,6 +6,7 @@ import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+const imageBoundarySource = fs.readFileSync(path.resolve(here, '../../browser-extension/src/image-boundary.js'), 'utf8');
 const source = fs.readFileSync(path.resolve(here, '../../browser-extension/src/zhihu-article.js'), 'utf8');
 
 async function runEditor({ profile = 'test-author', expected = 'test-author', pathname = '/write',
@@ -134,7 +135,9 @@ async function runEditor({ profile = 'test-author', expected = 'test-author', pa
       sendMessage() { return Promise.resolve(); },
     } },
   };
-  vm.runInNewContext(source, context);
+  const vmContext = vm.createContext(context);
+  vm.runInContext(imageBoundarySource, vmContext);
+  vm.runInContext(source, vmContext);
   const result = await new Promise((resolve) => handler({
     type: 'YANJI_FILL_DRAFT',
     payload: {

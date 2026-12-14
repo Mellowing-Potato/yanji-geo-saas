@@ -28,8 +28,9 @@ function worker() {
       onRemoved: { addListener() {} }
     }, runtime: { onMessage: { addListener(callback) { listener = callback; } } }
   };
-  const context = vm.createContext({ chrome, URL, Date, Set, Object, YANJI_INSTANCE: { origin: 'http://localhost:8000', id: 'test-instance' } });
+  const context = vm.createContext({ chrome, URL, Date, Set, Map, Object, YANJI_INSTANCE: { origin: 'http://localhost:8000', id: 'test-instance', version: '0.5.0' } });
   vm.runInContext(read('browser-extension/src/instance-runtime.js'), context);
+  vm.runInContext(read('browser-extension/src/adapter-framework.js'), context);
   vm.runInContext(read('browser-extension/src/weibo-worker.js'), context);
   return { stored, messages, opened, updated, reloaded, rejectAck() { ack = false; },
     send(message, sender = sourceSender) { return new Promise(resolve => listener(message, sender, resolve)); } };
@@ -92,14 +93,14 @@ async function article({ uid = '1234567890', ack = true, rejectCreate = false, v
     querySelectorAll(selector) { return selector === '.name a[href]' ? [{ href: 'https://weibo.com/u/' + uid }] : []; },
     querySelector(selector) { return selector.startsWith('textarea') ? { value: payload.title } : body; }
   };
-  const chrome = { runtime: { getManifest() { return { version: '0.4.0' }; },
+  const chrome = { runtime: { getManifest() { return { version: '0.5.0' }; },
     onMessage: { addListener(callback) { listener = callback; } }, async sendMessage(message) {
       if (message.type === 'YANJI_WEIBO_PROGRESS') { stages.push(message.data); return { ok: ack }; }
       if (message.type === 'YANJI_WEIBO_FINISH') finish(message.result);
       if (message.type === 'YANJI_WEIBO_REOPEN') finish({ reopened: true });
       return { ok: true };
     } } };
-  vm.runInNewContext(read('browser-extension/src/weibo-article.js'), {
+  const articleContext = vm.createContext({
     chrome, document, location: { origin: 'https://card.weibo.com', pathname: '/article/v5/editor', hash: '#/draft/987654' },
     DOMParser: class { parseFromString() { return parsed(); } }, URL, URLSearchParams, TextEncoder,
     crypto: webcrypto, btoa, AbortController, Uint8Array,
@@ -110,6 +111,8 @@ async function article({ uid = '1234567890', ack = true, rejectCreate = false, v
       return { ok: true, async json() { return { code: 100000, data: imageFailure ? [{ task_status_code: 2 }] : { id: '987654' } }; } };
     }
   });
+  vm.runInContext(read('browser-extension/src/image-boundary.js'), articleContext);
+  vm.runInContext(read('browser-extension/src/weibo-article.js'), articleContext);
   listener({ type: 'YANJI_WEIBO_RUN', payload }, {}, () => {});
   return { result: await finished, requests, stages };
 }
@@ -159,7 +162,8 @@ test('ProseMirror source-less separators are not article pictures; unmarked brok
 
 test('normally distributed manifest includes both adapters with storage-only permissions', () => {
   const m = JSON.parse(read('browser-extension/manifest.json'));
-  assert.equal(m.version, '0.4.0'); assert.deepEqual(m.permissions, ['storage']);
+  assert.equal(m.version, '0.5.0'); assert.deepEqual(m.permissions, ['storage']);
+  assert.equal(m.content_scripts.length, 3, 'no new platforms added in PUB-01c');
   assert.ok(m.content_scripts.some(s => s.matches.includes('https://card.weibo.com/article/v5/editor*')));
-  assert.equal(read('browser-extension/src/publishing-worker.js').trim(), "importScripts('instance-config.js', 'instance-runtime.js', 'service-worker.js', 'weibo-worker.js');");
+  assert.equal(read('browser-extension/src/publishing-worker.js').trim(), "importScripts('instance-config.js', 'instance-runtime.js', 'adapter-framework.js', 'service-worker.js', 'weibo-worker.js');");
 });

@@ -11,12 +11,13 @@ function bridge({ origin = 'http://yanji.localhost:18765', configured = true } =
   const requests = [], posts = [], windowHandlers = [], runtimeHandlers = [];
   const window = { addEventListener(type, listener) { assert.equal(type, 'message'); windowHandlers.push(listener); },
     postMessage(message, target) { posts.push({ message, target }); } };
-  const chrome = { runtime: { id: 'test-extension', getManifest: () => ({ version: '0.4.0' }),
+  const chrome = { runtime: { id: 'test-extension', getManifest: () => ({ version: '0.5.0' }),
     onMessage: { addListener(listener) { runtimeHandlers.push(listener); } },
     async sendMessage(message) { requests.push(message); return { ok: true }; } } };
-  const context = vm.createContext({ window, location, chrome, URL, Map, crypto: webcrypto, setTimeout, clearTimeout,
-    YANJI_INSTANCE: { origin: configured ? origin : null, id: configured ? 'instance-a' : null } });
+  const context = vm.createContext({ window, location, chrome, URL, Map, Set, crypto: webcrypto, setTimeout, clearTimeout,
+    YANJI_INSTANCE: { origin: configured ? origin : null, id: configured ? 'instance-a' : null, version: '0.5.0' } });
   vm.runInContext(read('instance-runtime.js'), context);
+  vm.runInContext(read('adapter-framework.js'), context);
   vm.runInContext(read('yanji-bridge.js'), context);
   vm.runInContext(read('weibo-bridge.js'), context);
   return { location, requests, posts, windowHandlers, runtimeHandlers,
@@ -65,4 +66,31 @@ test('page requests stop after same-document navigation outside the publishing p
   h.location.href = stamp.sourceOrigin + '/elsewhere';
   h.page(message);
   assert.equal(h.requests.length, 1);
+});
+
+test('both zhihu and weibo bridges support shared version/instance PROBE and emit draft-only receipts', () => {
+  const h = bridge();
+  for (const [channel, platform] of [['yanji-zhihu-draft', 'zhihu'], ['yanji-weibo-draft', 'weibo']]) {
+    const requestId = 'probe-request-1234567890-' + platform;
+    h.page({ channel, type: 'PROBE', requestId });
+    const reply = h.posts.find(p => p.message.type === 'PROBE_RESULT' && p.message.requestId === requestId);
+    assert.ok(reply, `PROBE_RESULT missing for ${platform}`);
+    assert.equal(reply.message.platform, platform);
+    assert.equal(reply.message.version, '0.5.0');
+    assert.equal(reply.message.instanceOrigin, stamp.sourceOrigin);
+    assert.equal(reply.message.draftOnly, true);
+  }
+  h.runtime({ ...stamp, type: 'YANJI_DRAFT_RESULT', requestId: 'receipt-zhihu-1234567890', result: { ok: true, saved: true, draftUrl: 'https://zhuanlan.zhihu.com/p/123/edit', manualImages: 2, imageCount: 2 } });
+  const zhihuReceipt = h.posts.find(p => p.message.requestId === 'receipt-zhihu-1234567890').message;
+  assert.equal(zhihuReceipt.published, false);
+  assert.equal(zhihuReceipt.helperVersion, '0.5.0');
+  assert.equal(zhihuReceipt.instanceOrigin, stamp.sourceOrigin);
+  assert.equal(zhihuReceipt.manualImages, 2);
+
+  h.runtime({ ...stamp, type: 'YANJI_WEIBO_RESULT', requestId: 'receipt-weibo-1234567890', result: { ok: true, draftId: '456' } });
+  const weiboReceipt = h.posts.find(p => p.message.requestId === 'receipt-weibo-1234567890').message;
+  assert.equal(weiboReceipt.published, false);
+  assert.equal(weiboReceipt.helperVersion, '0.5.0');
+  assert.equal(weiboReceipt.instanceOrigin, stamp.sourceOrigin);
+  assert.equal(weiboReceipt.draftId, '456');
 });

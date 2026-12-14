@@ -42,9 +42,10 @@ function workerHarness({ origin = 'http://localhost:8000', instanceId = 'test-in
     },
     runtime: { onMessage: { addListener(callback) { handler = callback; } } },
   };
-  const context = vm.createContext({ chrome, URL, Set, Object });
-  context.YANJI_INSTANCE = { origin, id: instanceId };
+  const context = vm.createContext({ chrome, URL, Set, Map, Object, Date });
+  context.YANJI_INSTANCE = { origin, id: instanceId, version: '0.5.0' };
   vm.runInContext(fs.readFileSync(path.resolve(here, '../../browser-extension/src/instance-runtime.js'), 'utf8'), context);
+  vm.runInContext(fs.readFileSync(path.resolve(here, '../../browser-extension/src/adapter-framework.js'), 'utf8'), context);
   vm.runInContext(source, context);
   return {
     opened, messages, stored, probes,

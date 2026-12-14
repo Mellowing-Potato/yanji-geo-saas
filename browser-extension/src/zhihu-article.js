@@ -113,28 +113,44 @@
 
   async function fill(payload) {
     if (document.querySelector('iframe[src*="captcha"], [class*="Captcha"], [class*="captcha"]')) {
-      return { ok: false, code: 'human_verification_required' };
+      return { ok: false, code: 'human_verification_required', published: false };
+    }
+    const imageBoundary = globalThis.YANJI_IMAGE_BOUNDARY;
+    if (!imageBoundary || typeof imageBoundary.preparePlainTextWithImages !== 'function') {
+      return { ok: false, code: 'extension_error', published: false };
     }
     const expectedProfile = canonicalProfile(payload.profileUrl);
-    if (! expectedProfile) return { ok: false, code: 'invalid_payload' };
+    if (! expectedProfile) return { ok: false, code: 'invalid_payload', published: false };
+    const imageCheck = imageBoundary.preparePlainTextWithImages(payload.body, { maxImages: 20 });
+    if (!imageCheck.ok) {
+      return { ok: false, code: imageCheck.code, published: false, imagePolicy: 'manual_placeholder' };
+    }
+    const preparedBody = imageCheck.body;
+    const imageMeta = {
+      published: false,
+      imagePolicy: imageCheck.imagePolicy,
+      imageCount: imageCheck.imageCount,
+      manualImages: imageCheck.manualImages,
+      transferredImages: imageCheck.transferredImages,
+    };
     const identity = await observedProfile(expectedProfile);
     const currentProfile = identity.profile;
-    if (! identity.stable) return { ok: false, code: 'account_not_ready',
+    if (! identity.stable) return { ok: false, code: 'account_not_ready', ...imageMeta,
       identityStage: identity.menuSeen ? 'profile_changing' : 'profile_menu_unavailable' };
     if (currentProfile !== expectedProfile) {
-      return { ok: false, code: 'account_mismatch', expectedProfile, currentProfile };
+      return { ok: false, code: 'account_mismatch', expectedProfile, currentProfile, ...imageMeta };
     }
     const title = await waitFor('textarea[placeholder*="标题"]');
     const editor = await waitFor('.public-DraftEditor-content[contenteditable="true"]');
-    if (! title || ! editor) return { ok: false, code: 'editor_not_found' };
+    if (! title || ! editor) return { ok: false, code: 'editor_not_found', ...imageMeta };
     if ((title.value.trim() || editor.textContent.trim()) && ! payload.replaceExisting) {
-      return { ok: false, code: 'editor_not_empty' };
+      return { ok: false, code: 'editor_not_empty', ...imageMeta };
     }
     if (payload.draftUrl && draftUrl() !== payload.draftUrl) {
-      return { ok: false, code: 'wrong_draft' };
+      return { ok: false, code: 'wrong_draft', ...imageMeta };
     }
 
-    const expectedText = payload.body.replace(/[\s\u200b]+/g, '');
+    const expectedText = preparedBody.replace(/[\s\u200b]+/g, '');
     const contentMatches = () => title.value === payload.title
       && contentWithLinkTargets(editor)?.replace(/[\s\u200b]+/g, '') === expectedText;
     const savedTip = () => document.querySelector('.DraftStatusTip');
@@ -151,12 +167,12 @@
         } else stableSince = null;
         await pause(150);
       }
-      if (draftUrl() !== payload.draftUrl) return { ok: false, code: 'wrong_draft' };
+      if (draftUrl() !== payload.draftUrl) return { ok: false, code: 'wrong_draft', ...imageMeta };
       if (contentMatches() && showsSaved() && stableSince !== null && Date.now() - stableSince >= 750) {
-        return { ok: true, code: 'draft_unchanged', saved: true, draftUrl: draftUrl() };
+        return { ok: true, code: 'draft_unchanged', saved: true, draftUrl: draftUrl(), ...imageMeta };
       }
       if (!showsSaved()) {
-        return { ok: false, code: 'save_not_ready' };
+        return { ok: false, code: 'save_not_ready', ...imageMeta };
       }
     }
     const startedOnWrite = location.pathname === '/write';
@@ -177,11 +193,11 @@
 
     try {
       const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
-      if (! setter) return { ok: false, code: 'insert_failed' };
+      if (! setter) return { ok: false, code: 'insert_failed', ...imageMeta };
       setter.call(title, payload.title);
       title.dispatchEvent(new Event('input', { bubbles: true }));
       bodyEditStarted = true;
-      if (! await insertBody(editor, payload.body)) return { ok: false, code: 'insert_failed' };
+      if (! await insertBody(editor, preparedBody)) return { ok: false, code: 'insert_failed', ...imageMeta };
 
       const insertedAt = Date.now();
       const deadline = insertedAt + 60000;
@@ -193,13 +209,13 @@
           && showsSaved()
           && (sawSaving || (startedOnWrite && !!draftUrl()));
         if (contentMatches() && saved) {
-          return { ok: true, code: 'draft_saved', saved: true, draftUrl: draftUrl() };
+          return { ok: true, code: 'draft_saved', saved: true, draftUrl: draftUrl(), ...imageMeta };
         }
       }
       if (!contentMatches()) {
-        return { ok: false, code: 'content_mismatch' };
+        return { ok: false, code: 'content_mismatch', ...imageMeta };
       }
-      return { ok: true, code: 'filled_unconfirmed', saved: false, draftUrl: draftUrl(),
+      return { ok: true, code: 'filled_unconfirmed', saved: false, draftUrl: draftUrl(), ...imageMeta,
         saveStage: !showsSaved() ? 'platform_not_saved' : 'transition_not_observed' };
     } finally {
       observer.disconnect();

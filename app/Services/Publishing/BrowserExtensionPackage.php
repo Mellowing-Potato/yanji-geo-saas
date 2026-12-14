@@ -63,7 +63,7 @@ final class BrowserExtensionPackage
                 throw new RuntimeException('无法生成浏览器助手安装包。');
             }
             // A fixed file list keeps local artifacts and tenant data out of the download.
-            foreach (['manifest.json', 'README.md', 'LICENSE', 'NOTICE', 'src/instance-config.js', 'src/instance-runtime.js', 'src/yanji-bridge.js', 'src/service-worker.js', 'src/zhihu-article.js',
+            foreach (['manifest.json', 'README.md', 'LICENSE', 'NOTICE', 'src/instance-config.js', 'src/instance-runtime.js', 'src/adapter-framework.js', 'src/image-boundary.js', 'src/yanji-bridge.js', 'src/service-worker.js', 'src/zhihu-article.js',
                 'src/publishing-worker.js', 'src/weibo-worker.js', 'src/weibo-bridge.js', 'src/weibo-article.js'] as $file) {
                 $source = base_path('browser-extension/'.$file);
                 if (! is_file($source) || ! is_readable($source)) {
