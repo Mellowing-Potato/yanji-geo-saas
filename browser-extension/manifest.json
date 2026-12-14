@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "言及 · 发布草稿助手",
-  "description": "将言及发布单保存到知乎或微博文章草稿；公开发布由用户完成。",
-  "version": "0.5.0",
+  "description": "将言及发布单保存到目标平台文章草稿；公开发布由用户完成。",
+  "version": "0.6.0",
   "minimum_chrome_version": "116",
   "incognito": "not_allowed",
   "permissions": [
@@ -20,8 +20,10 @@
         "src/instance-config.js",
         "src/instance-runtime.js",
         "src/adapter-framework.js",
+        "src/graphic-platforms.js",
         "src/yanji-bridge.js",
-        "src/weibo-bridge.js"
+        "src/weibo-bridge.js",
+        "src/graphic-bridge.js"
       ],
       "run_at": "document_idle"
     },
@@ -43,6 +45,22 @@
       "js": [
         "src/image-boundary.js",
         "src/weibo-article.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://mp.toutiao.com/profile_v4/graphic/publish*",
+        "https://mp.weixin.qq.com/cgi-bin/appmsg*",
+        "https://mp.weixin.qq.com/cgi-bin/home*",
+        "https://mp.sohu.com/mpfe/v4/contentManagement/news/addarticle*",
+        "https://mp.163.com/*",
+        "https://baijiahao.baidu.com/builder/rc/edit*"
+      ],
+      "js": [
+        "src/image-boundary.js",
+        "src/graphic-platforms.js",
+        "src/graphic-article.js"
       ],
       "run_at": "document_idle"
     }
