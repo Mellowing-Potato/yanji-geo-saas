@@ -1567,7 +1567,7 @@
       article_body_complete_length: "可发布正文长度不足",
       publishable_article_2000_to_4000_chars: "可发布正文不在 2000-4000 字范围内",
       publishable_article_available: "没有取得完整的可发布正文",
-      publishable_article_matches_review: "最终正文尚未完成对应的质量检查",
+      publishable_article_matches_review: "最终正文尚未完成对应的质量检查", core_answer_80_to_120_chars: "首段核心回答不在 80-120 字范围内",
       required_sections_present: "必需章节未全部生成",
       "required sections present": "必需章节未全部生成",
       "必需章节完整": "必需章节未全部生成",

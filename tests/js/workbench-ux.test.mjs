@@ -237,6 +237,8 @@ test('running skill with prepared checkpoint shows normal progress instead of al
   });
   assert.match(unknownText, /原模型请求待核验/);
   assert.match(unknownText, /已记录 1 次模型调用/);
+
+  assert.match(skillsScript, /core_answer_80_to_120_chars:\s*"首段核心回答不在 80-120 字范围内"/);
 });
 
 test('localizeExecutionError translates legacy English skill fallback strings and wires into geo-entry-skills.js', () => {
