@@ -18,4 +18,15 @@ final class ExecutionTimeLimit
             set_time_limit($previous);
         }
     }
+
+    /** Raise a bounded PHP timer when a call's HTTP timeout exceeds it, without shortening CLI or higher limits. */
+    public static function ensureAtLeast(int $seconds, callable $callback): mixed
+    {
+        $previous = (int) ini_get('max_execution_time');
+        if ($seconds <= 0 || $previous <= 0 || $previous >= $seconds) {
+            return $callback();
+        }
+
+        return self::scoped($seconds, $callback);
+    }
 }
