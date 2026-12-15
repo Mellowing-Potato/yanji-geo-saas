@@ -273,9 +273,13 @@ class DocumentIngestionService
     }
 
     /** 把内部 reasonCode 翻成用户看得懂的话，不把安全细节漏给前端。 */
-    private function outboundFailureMessage(string $reasonCode): string
+    private function outboundFailureMessage(OutboundRequestBlockedException $exception): string
     {
-        return match ($reasonCode) {
+        if ($exception->proxyFakeIp) {
+            return $exception->proxyFakeIpWebHint();
+        }
+
+        return match ($exception->reasonCode) {
             // 文案必须带「内网地址」四个字：KnowledgeIngestReviewFixesTest 以此断言
             // 「拦下时要说清为什么、不许回请重试」。措辞上兼顾保留段/CGNAT 等非严格内网的情况。
             //
@@ -303,7 +307,7 @@ class DocumentIngestionService
         try {
             $this->safeOutbound()->resolveTarget($url);
         } catch (OutboundRequestBlockedException $e) {
-            throw new IngestionFailure($this->outboundFailureMessage($e->reasonCode));
+            throw new IngestionFailure($this->outboundFailureMessage($e));
         } catch (OutboundRequestFailedException) {
             throw new IngestionFailure('域名解析不到，请确认这个网址在公网上可以打开。');
         }
@@ -362,7 +366,7 @@ class DocumentIngestionService
                 maxRedirects: 3,
             );
         } catch (OutboundRequestBlockedException $e) {
-            throw new IngestionFailure($this->outboundFailureMessage($e->reasonCode));
+            throw new IngestionFailure($this->outboundFailureMessage($e));
         } catch (OutboundRequestFailedException) {
             throw new IngestionFailure('抓取这个网页失败：连不上这个网址，请确认它在公网上可以正常打开。');
         }

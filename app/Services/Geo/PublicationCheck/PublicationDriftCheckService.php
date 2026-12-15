@@ -1339,6 +1339,14 @@ final class PublicationDriftCheckService
             );
         }
 
+        if ($exception->proxyFakeIp) {
+            return new PublicationCheckBlockedException(
+                'private_address',
+                $exception->proxyFakeIpWebHint(),
+                $reason,
+            );
+        }
+
         return match ($reason) {
             'unsafe_address', 'ambiguous_ip', 'mapped_address', 'magpie_target_reserved', 'invalid_address' => new PublicationCheckBlockedException(
                 'private_address',
