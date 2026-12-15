@@ -287,3 +287,47 @@ test('portable desktop mode hides multi-tenant platformAdminSection while server
   assert.match(navSrc, /var showPlatformAdmin = user\.role === 'platform_admin' && sidebar\.dataset\.desktopMode !== 'true';/);
   assert.match(sidebarBlade, /data-desktop-mode=/);
 });
+
+test('clicking anywhere on date or datetime-local inputs invokes showPicker safely across workbench pages', () => {
+  const navSrc = readFileSync(new URL('../../public/geo-page-navigation.js', import.meta.url), 'utf8');
+  const listeners = new Map();
+  const doc = {
+    getElementById: () => null,
+    querySelectorAll: () => [],
+    addEventListener(type, fn) { listeners.set(type, fn); },
+  };
+  vm.runInNewContext(navSrc, {
+    document: doc,
+    window: { location: { search: '', pathname: '/manual-publish', origin: 'http://127.0.0.1:8010' }, addEventListener() {} },
+    localStorage: { getItem: () => null, setItem() {} },
+    URLSearchParams,
+    Number,
+    String,
+    JSON,
+  });
+  const onClick = listeners.get('click');
+  assert.equal(typeof onClick, 'function', 'geo-page-navigation.js must register a delegated click listener for date pickers');
+
+  let datetimeOpened = 0;
+  onClick({ target: { tagName: 'INPUT', type: 'datetime-local', disabled: false, readOnly: false, showPicker() { datetimeOpened++; } } });
+  assert.equal(datetimeOpened, 1);
+
+  let dateOpened = 0;
+  onClick({ target: { tagName: 'INPUT', type: 'date', disabled: false, readOnly: false, showPicker() { dateOpened++; } } });
+  assert.equal(dateOpened, 1);
+
+  let textOpened = 0;
+  onClick({ target: { tagName: 'INPUT', type: 'text', disabled: false, readOnly: false, showPicker() { textOpened++; } } });
+  assert.equal(textOpened, 0);
+
+  let disabledOpened = 0;
+  onClick({ target: { tagName: 'INPUT', type: 'datetime-local', disabled: true, readOnly: false, showPicker() { disabledOpened++; } } });
+  onClick({ target: { tagName: 'INPUT', type: 'date', disabled: false, readOnly: true, showPicker() { disabledOpened++; } } });
+  assert.equal(disabledOpened, 0);
+
+  // Unsupported browser (missing showPicker) or NotAllowedError must not throw.
+  assert.doesNotThrow(() => {
+    onClick({ target: { tagName: 'INPUT', type: 'datetime-local', disabled: false, readOnly: false } });
+    onClick({ target: { tagName: 'INPUT', type: 'datetime-local', disabled: false, readOnly: false, showPicker() { throw new Error('NotAllowedError'); } } });
+  });
+});
