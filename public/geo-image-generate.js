@@ -17,6 +17,7 @@
 
   const panel = document.getElementById("matImageGeneratePanel");
   const openBtn = document.getElementById("matImageGenerateButton");
+  const emptyOpenBtn = document.getElementById("matEmptyImageGenerateButton");
   const cancelBtn = document.getElementById("matCancelImageGenerateButton");
   const form = document.getElementById("matImageGenerateForm");
   const submitBtn = document.getElementById("matImageGenerateSubmit");
@@ -318,6 +319,7 @@
   function syncImageGenerateAvailability() {
     const isImageTab = state.materialsType === "image";
     if (openBtn) openBtn.hidden = !isImageTab;
+    if (emptyOpenBtn) emptyOpenBtn.hidden = !isImageTab;
     if (!isImageTab && !panel.hidden) panel.hidden = true;
   }
 
@@ -334,6 +336,7 @@
   });
 
   openBtn?.addEventListener("click", () => togglePanel());
+  emptyOpenBtn?.addEventListener("click", () => togglePanel(true));
   cancelBtn?.addEventListener("click", () => togglePanel(false));
   document.getElementById("matAddButton")?.addEventListener("click", () => togglePanel(false));
   document.getElementById("matGenerateButton")?.addEventListener("click", () => togglePanel(false));
@@ -341,6 +344,7 @@
     tab.addEventListener("click", () => {
       const targetTab = tab.dataset?.matTab;
       if (openBtn) openBtn.hidden = targetTab !== "image";
+      if (emptyOpenBtn) emptyOpenBtn.hidden = targetTab !== "image";
       if (targetTab !== "image") togglePanel(false);
     });
   });

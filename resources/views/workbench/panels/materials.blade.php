@@ -3,8 +3,8 @@
                         <h1>素材</h1>
                         <span class="vt-sub">管理标题、关键词、图片与作者，供内容生成时选用。</span>
                         <span class="spacer"></span>
-                        <button class="md-btn md-btn--ghost" id="matGenerateButton" type="button" hidden>批量生成标题</button>
-                        <button class="md-btn md-btn--ghost" id="matImageGenerateButton" type="button" hidden>AI 生成配图</button>
+                        <button class="md-btn md-btn--secondary" id="matGenerateButton" type="button" hidden>批量生成标题</button>
+                        <button class="md-btn md-btn--secondary" id="matImageGenerateButton" type="button" hidden>AI 生成配图</button>
                         <button class="md-btn md-btn--primary" id="matAddButton" type="button">＋ 新增</button>
                     </div>
                     <div class="md-panel mat-form-panel" id="matFormPanel" hidden>
@@ -112,6 +112,7 @@
                                 <div class="em-icon">✎</div>
                                 <div class="md-empty-title">素材还是空的</div>
                                 <p>点右上角「＋ 新增」把素材写进来；标题库可用「批量生成标题」，图片库可用「AI 生成配图」。</p>
+                                <button class="md-btn md-btn--secondary md-btn--sm" id="matEmptyImageGenerateButton" type="button" hidden>AI 生成配图</button>
                             </div>
                         </div>
                         <div data-state="error" hidden>

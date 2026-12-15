@@ -44,6 +44,8 @@ function createHarness() {
   panel.hidden = true;
   const openBtn = new FakeEl('button', 'matImageGenerateButton');
   openBtn.hidden = true;
+  const emptyOpenBtn = new FakeEl('button', 'matEmptyImageGenerateButton');
+  emptyOpenBtn.hidden = true;
   const cancelBtn = new FakeEl('button', 'matCancelImageGenerateButton');
   const submitBtn = new FakeEl('button', 'matImageGenerateSubmit');
   const statusEl = new FakeEl('p', 'matImageGenerateStatus');
@@ -64,6 +66,7 @@ function createHarness() {
   const nodes = {
     matImageGeneratePanel: panel,
     matImageGenerateButton: openBtn,
+    matEmptyImageGenerateButton: emptyOpenBtn,
     matCancelImageGenerateButton: cancelBtn,
     matImageGenerateForm: form,
     matImageGenerateSubmit: submitBtn,
@@ -134,9 +137,24 @@ function createHarness() {
 
 test('templates wire versioned geo-image-generate.js and materials image panel', () => {
   assert.match(welcomeBlade, /\/geo-image-generate\.js\?v=\{\{\s*\\App\\Support\\PublicAssetVersion::for\('geo-image-generate\.js'\)\s*\}\}/);
-  assert.match(materialsBlade, /id="matImageGenerateButton"/);
+  assert.match(materialsBlade, /class="md-btn md-btn--secondary"[^>]*id="matGenerateButton"/);
+  assert.match(materialsBlade, /class="md-btn md-btn--secondary"[^>]*id="matImageGenerateButton"/);
+  assert.match(materialsBlade, /class="md-btn md-btn--secondary md-btn--sm"[^>]*id="matEmptyImageGenerateButton"/);
   assert.match(materialsBlade, /id="matImageGeneratePanel"/);
   assert.match(materialsBlade, /id="matImageGenerateForm"/);
+});
+
+test('empty-state image generate CTA syncs with image tab visibility and opens generator panel', () => {
+  const h = createHarness();
+  assert.equal(h.nodes.matEmptyImageGenerateButton.hidden, false);
+  assert.equal(h.nodes.matImageGeneratePanel.hidden, true);
+  h.nodes.matEmptyImageGenerateButton.emit('click');
+  assert.equal(h.nodes.matImageGeneratePanel.hidden, false);
+
+  h.state.materialsType = 'title';
+  h.GEO.syncImageGenerateAvailability();
+  assert.equal(h.nodes.matEmptyImageGenerateButton.hidden, true);
+  assert.equal(h.nodes.matImageGeneratePanel.hidden, true);
 });
 
 test('double-click mutex prevents duplicate generation calls and renders authenticated blob preview', async () => {
