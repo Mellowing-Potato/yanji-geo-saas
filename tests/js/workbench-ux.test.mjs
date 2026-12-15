@@ -387,3 +387,84 @@ test('desktop single-user mode upgrades article submit button to one-click final
   assert.equal(reloaded, 1);
   assert.ok(toasts.some((t) => t.variant === 'success' && /确认定稿/.test(t.msg)));
 });
+
+test('quality-gate blocked execution offers non-charging concise-retry prefill and save-as-editable-draft recovery', async () => {
+  const { GEO, form, queryInput } = createHarness();
+  const apiCalls = [];
+  const messages = [];
+  let openedView = null;
+  GEO.api = async (path, opts) => {
+    apiCalls.push({ path, method: opts?.method || 'GET', body: opts?.body ? JSON.parse(opts.body) : null });
+    return { data: { id: 309, status: 'draft' } };
+  };
+  GEO.setMessage = (_el, text, variant) => { messages.push({ text, variant }); };
+  GEO.clToast = (text, variant) => { messages.push({ text, variant }); };
+  GEO.openWorkspaceView = (view) => { openedView = view; };
+  GEO.elements = { skillMessage: new FakeNode('p', 'skillMessage') };
+  GEO.skillExecutionText = (exec) => exec.result_text || '';
+
+  const container = new FakeNode('div', 'skillExecutionResult');
+  const nextCard = Object.assign(new FakeNode('div'), { className: 'skill-next-card' });
+  const actionsRow = Object.assign(new FakeNode('div'), { className: 'skill-next-actions' });
+  nextCard.appendChild(actionsRow);
+  container.appendChild(nextCard);
+
+  const execution = {
+    id: 501,
+    project_id: 1,
+    skill_id: 'yao-geo-explainer-builder',
+    skill_name: '解释型文章',
+    status: 'failed',
+    article_id: null,
+    result_text: '# 开源 GEO 工作台实战指南\n\n这是超过 4000 字的草稿正文。',
+    quality_report: {
+      passed: false,
+      checks: [
+        { name: 'publishable_article_2000_to_4000_chars', passed: false },
+        { name: 'core_answer_80_to_120_chars', passed: false },
+      ],
+    },
+  };
+
+  assert.equal(typeof GEO.enhanceQualityBlockedResult, 'function');
+  GEO.enhanceQualityBlockedResult(execution, container);
+
+  const buttons = actionsRow.querySelectorAll('button');
+  const prefillBtn = buttons.find((b) => b.dataset.qualityRecovery === 'prefill');
+  const saveDraftBtn = buttons.find((b) => b.dataset.qualityRecovery === 'save-draft');
+  assert.ok(prefillBtn, 'Must render concise-retry prefill button');
+  assert.ok(saveDraftBtn, 'Must render save-as-draft button for article skill with text');
+
+  // 1. Clicking prefill must expand optional details, prefill #skillBriefQuery, and make ZERO network calls
+  queryInput.value = '保留我原来的补充';
+  prefillBtn.listeners.get('click')?.();
+  assert.equal(apiCalls.length, 0, 'Prefill must never auto-submit or spend credits');
+  const details = form.querySelector('.skill-optional-details');
+  assert.equal(details.open, true);
+  assert.match(queryInput.value, /保留我原来的补充/);
+  assert.match(queryInput.value, /2200–3500 字/);
+  assert.match(queryInput.value, /80–120 字/);
+
+  // 2. Clicking save-as-draft saves strictly as draft (never approved/published)
+  await saveDraftBtn.listeners.get('click')?.();
+  assert.equal(apiCalls.length, 1);
+  assert.equal(apiCalls[0].path, '/api/v1/articles');
+  assert.equal(apiCalls[0].method, 'POST');
+  assert.equal(apiCalls[0].body.status, 'draft');
+  assert.equal(apiCalls[0].body.content_type, 'explainer');
+  assert.equal(apiCalls[0].body.title, '开源 GEO 工作台实战指南');
+
+  // Clicking the upgraded button opens content-library
+  await saveDraftBtn.listeners.get('click')?.();
+  assert.equal(openedView, 'content-library');
+
+  // Passed or billing_pending executions must NOT receive recovery buttons
+  const cleanActions = Object.assign(new FakeNode('div'), { className: 'skill-next-actions' });
+  const cleanCard = Object.assign(new FakeNode('div'), { className: 'skill-next-card' });
+  cleanCard.appendChild(cleanActions);
+  const cleanBox = new FakeNode('div', 'skillExecutionResult');
+  cleanBox.appendChild(cleanCard);
+  GEO.enhanceQualityBlockedResult({ ...execution, quality_report: { passed: true } }, cleanBox);
+  GEO.enhanceQualityBlockedResult({ ...execution, status: 'billing_pending' }, cleanBox);
+  assert.equal(cleanActions.querySelectorAll('button').length, 0);
+});
