@@ -46,6 +46,7 @@ class GraphicBrowserDraftController extends Controller
             'helper_version' => ['required_if:stage,saved', 'string', 'max:24'],
             'published' => ['sometimes', 'boolean'],
             'draft_label' => ['sometimes', 'nullable', 'string', 'max:120'],
+            'draft_url' => ['sometimes', 'nullable', 'string', 'max:500'],
         ]);
 
         return $this->run(fn () => $drafts->progress(

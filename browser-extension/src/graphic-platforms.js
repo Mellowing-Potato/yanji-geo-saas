@@ -127,6 +127,7 @@
       },
       titleSelectors: ['input.article-bar__title', 'input[placeholder*="标题"]', 'textarea[placeholder*="标题"]'],
       bodySelectors: ['.editor__inner[contenteditable="true"]', '.CodeMirror textarea', 'textarea.markdown-input'],
+      previewSelectors: ['.preview__inner', '.markdown_views', '.markdown-body'],
       accountSelectors: ['.user-name', '.csdn-profile-nickName'],
       draftButtonPattern: /^(?:保存草稿|存草稿)$/,
       savedTipPattern: /草稿已保存|已保存|保存成功/,
@@ -150,6 +151,7 @@
       },
       titleSelectors: ['input.title-input', 'input[placeholder*="标题"]'],
       bodySelectors: ['.CodeMirror textarea', '.bytemd-editor textarea', '[contenteditable="true"]'],
+      previewSelectors: ['.bytemd-preview .markdown-body', '.markdown-body'],
       accountSelectors: ['.user-name', '.avatar-wrapper'],
       draftButtonPattern: /^(?:保存草稿|存草稿)$/,
       savedTipPattern: /保存成功|已保存|草稿已保存|自动保存/,
@@ -172,6 +174,7 @@
       },
       titleSelectors: ['textarea[placeholder*="标题"]', 'input[placeholder*="标题"]'],
       bodySelectors: ['.CodeMirror textarea', '.qa-r-editor textarea', '[contenteditable="true"]'],
+      previewSelectors: ['.qa-r-editor .markdown-body', '.markdown-body'],
       accountSelectors: ['.user-name', '.cdc-header__user-name'],
       draftButtonPattern: /^(?:存草稿|保存草稿)$/,
       savedTipPattern: /草稿已保存|已保存|保存成功/,
@@ -238,6 +241,18 @@
     return spec.draftButtonPattern.test(clean);
   }
 
+  function sanitizeDraftUrl(rawUrl, spec) {
+    if (!spec || typeof rawUrl !== 'string' || !rawUrl.trim()) return null;
+    try {
+      const u = new URL(rawUrl);
+      if (u.protocol !== 'https:' || u.username || u.password) return null;
+      if (!spec.isEditorUrl(u.href)) return null;
+      return `${u.origin}${u.pathname}`;
+    } catch {
+      return null;
+    }
+  }
+
   globalThis.YANJI_GRAPHIC_PLATFORMS = Object.freeze({
     PLATFORMS,
     FORBIDDEN_PUBLISH_PATTERN,
@@ -245,5 +260,6 @@
     get: (key) => PLATFORMS[key] || null,
     matchPage,
     isSafeDraftButton,
+    sanitizeDraftUrl,
   });
 })();

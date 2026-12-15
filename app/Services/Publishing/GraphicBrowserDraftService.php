@@ -36,6 +36,7 @@ final class GraphicBrowserDraftService
         'toutiao' => [
             'label' => '今日头条',
             'editor_url' => 'https://mp.toutiao.com/profile_v4/graphic/publish',
+            'drafts_box_url' => 'https://mp.toutiao.com/profile_v4/graphic/articles',
             'title_limit' => 30,
             'mode' => 'rich_html',
             'requires_title' => true,
@@ -44,6 +45,7 @@ final class GraphicBrowserDraftService
         'wechat' => [
             'label' => '微信公众号',
             'editor_url' => 'https://mp.weixin.qq.com/',
+            'drafts_box_url' => 'https://mp.weixin.qq.com/',
             'title_limit' => 64,
             'mode' => 'rich_html',
             'requires_title' => true,
@@ -52,6 +54,7 @@ final class GraphicBrowserDraftService
         'sohu' => [
             'label' => '搜狐号',
             'editor_url' => 'https://mp.sohu.com/mpfe/v4/contentManagement/news/addarticle',
+            'drafts_box_url' => 'https://mp.sohu.com/mpfe/v4/contentManagement/news/list',
             'title_limit' => 64,
             'mode' => 'rich_html',
             'requires_title' => true,
@@ -60,6 +63,7 @@ final class GraphicBrowserDraftService
         'netease' => [
             'label' => '网易号',
             'editor_url' => 'https://mp.163.com/#/article-publish',
+            'drafts_box_url' => 'https://mp.163.com/',
             'title_limit' => 64,
             'mode' => 'rich_html',
             'requires_title' => true,
@@ -68,6 +72,7 @@ final class GraphicBrowserDraftService
         'baijiahao' => [
             'label' => '百家号',
             'editor_url' => 'https://baijiahao.baidu.com/builder/rc/edit?type=news',
+            'drafts_box_url' => 'https://baijiahao.baidu.com/builder/rc/content',
             'title_limit' => 64,
             'mode' => 'rich_html',
             'requires_title' => true,
@@ -76,6 +81,7 @@ final class GraphicBrowserDraftService
         'csdn' => [
             'label' => 'CSDN',
             'editor_url' => 'https://editor.csdn.net/md/',
+            'drafts_box_url' => 'https://mp.csdn.net/mp_blog/manage/article',
             'title_limit' => 100,
             'mode' => 'markdown',
             'requires_title' => true,
@@ -84,6 +90,7 @@ final class GraphicBrowserDraftService
         'juejin' => [
             'label' => '稀土掘金',
             'editor_url' => 'https://juejin.cn/editor/drafts/new?v=2',
+            'drafts_box_url' => 'https://juejin.cn/creator/content/drafts',
             'title_limit' => 100,
             'mode' => 'markdown',
             'requires_title' => true,
@@ -92,6 +99,7 @@ final class GraphicBrowserDraftService
         'tencent_cloud' => [
             'label' => '腾讯云开发者社区',
             'editor_url' => 'https://cloud.tencent.com/developer/article/write',
+            'drafts_box_url' => 'https://cloud.tencent.com/developer/creator/draft',
             'title_limit' => 100,
             'mode' => 'markdown',
             'requires_title' => true,
@@ -100,6 +108,7 @@ final class GraphicBrowserDraftService
         'xiaohongshu' => [
             'label' => '小红书图文笔记',
             'editor_url' => 'https://creator.xiaohongshu.com/publish/publish?from=menu&target=image',
+            'drafts_box_url' => 'https://creator.xiaohongshu.com/creator/notemanage',
             'title_limit' => 20,
             'body_limit' => 1000,
             'mode' => 'plain_text',
@@ -109,6 +118,7 @@ final class GraphicBrowserDraftService
         'zhihu_answer' => [
             'label' => '知乎回答',
             'editor_url' => null,
+            'drafts_box_url' => 'https://www.zhihu.com/creator/manage/creation/all',
             'title_limit' => 0,
             'mode' => 'plain_text',
             'requires_title' => false,
@@ -178,6 +188,7 @@ final class GraphicBrowserDraftService
             'mode' => $meta['mode'] ?? null,
             'requires_title' => (bool) ($meta['requires_title'] ?? true),
             'editor_url' => $editorUrl,
+            'drafts_box_url' => $meta['drafts_box_url'] ?? null,
             'title_limit' => $meta['title_limit'] ?? null,
             'body_limit' => $meta['body_limit'] ?? null,
             'min_helper_version' => $meta['min_helper_version'] ?? self::MIN_HELPER_VERSION,
@@ -199,6 +210,7 @@ final class GraphicBrowserDraftService
             $html = null;
             $markdown = null;
             $plainText = '';
+            $renderedTextHash = null;
             $imageCount = 0;
 
             if ($channel === 'zhihu_answer') {
@@ -232,6 +244,7 @@ final class GraphicBrowserDraftService
                     }
                     $plainText = $markdown;
                     $textHash = $this->normalizedTextHash($markdown);
+                    $renderedTextHash = $this->htmlTextHash($this->formatter->toGenericRichHtml($markdown));
                 } else {
                     $plainText = trim((string) ($formatted['plain_text'] ?? ''));
                     $bodyLimit = (int) ($meta['body_limit'] ?? 20000);
@@ -263,6 +276,7 @@ final class GraphicBrowserDraftService
                 'markdown' => $markdown,
                 'plain_text' => $plainText,
                 'text_hash' => $textHash,
+                'rendered_text_hash' => $renderedTextHash,
                 'image_count' => $imageCount,
                 'account_name' => $accountName,
                 'editor_url' => $editorUrl,
@@ -319,6 +333,7 @@ final class GraphicBrowserDraftService
                     'markdown' => $markdown,
                     'plainText' => $plainText,
                     'textHash' => $textHash,
+                    'renderedTextHash' => $renderedTextHash,
                     'imageCount' => $imageCount,
                     'editorUrl' => $editorUrl,
                     'expiresAt' => $delivery->expires_at->getTimestamp() * 1000,
@@ -353,6 +368,16 @@ final class GraphicBrowserDraftService
             if ($stage === 'error') {
                 $delivery->last_error = (string) ($data['code'] ?? 'helper_error');
                 $delivery->status = $delivery->status === 'prepared' ? 'failed' : 'unknown';
+                if ($delivery->status === 'unknown' && is_string($data['draft_url'] ?? null) && trim($data['draft_url']) !== '') {
+                    try {
+                        $safeUrl = $this->sanitizeDraftUrl($channel, $data['draft_url']);
+                        if ($safeUrl !== null) {
+                            $delivery->payload = ($delivery->payload ?? []) + ['draft_url' => $safeUrl];
+                        }
+                    } catch (DomainException) {
+                        // Error path ignores malformed URLs without masking the original error code.
+                    }
+                }
                 $delivery->save();
 
                 return $delivery->publicData();
@@ -390,8 +415,19 @@ final class GraphicBrowserDraftService
                 if ($draftLabel !== '' && preg_match('~https?://|(?:access_token|token|pass_ticket|cookie|password)\s*=~i', $draftLabel)) {
                     throw new DomainException('草稿回执不能包含带登录凭据的后台网址。');
                 }
+                $draftUrl = null;
+                if (is_string($data['draft_url'] ?? null) && trim($data['draft_url']) !== '') {
+                    $draftUrl = $this->sanitizeDraftUrl($resolvedChannel, $data['draft_url']);
+                }
+                $updatedPayload = $payload;
                 if ($draftLabel !== '') {
-                    $delivery->payload = $payload + ['draft_label' => mb_substr($draftLabel, 0, 120)];
+                    $updatedPayload['draft_label'] = mb_substr($draftLabel, 0, 120);
+                }
+                if ($draftUrl !== null) {
+                    $updatedPayload['draft_url'] = $draftUrl;
+                }
+                if ($updatedPayload !== $payload) {
+                    $delivery->payload = $updatedPayload;
                 }
 
                 if (! $delivery->verified_at) {
@@ -472,6 +508,35 @@ final class GraphicBrowserDraftService
         }
 
         return $title;
+    }
+
+    private function sanitizeDraftUrl(string $channel, string $rawUrl): ?string
+    {
+        $rawUrl = trim($rawUrl);
+        if ($rawUrl === '') {
+            return null;
+        }
+        $parts = parse_url($rawUrl);
+        $meta = self::PLATFORM_META[$channel] ?? null;
+        $expectedHost = $meta && is_string($meta['editor_url'] ?? null)
+            ? strtolower((string) parse_url($meta['editor_url'], PHP_URL_HOST))
+            : ($channel === 'zhihu_answer' ? 'www.zhihu.com' : '');
+        $host = is_array($parts) ? strtolower((string) ($parts['host'] ?? '')) : '';
+        if (! is_array($parts)
+            || strtolower((string) ($parts['scheme'] ?? '')) !== 'https'
+            || $host === ''
+            || $host !== $expectedHost
+            || isset($parts['user'])
+            || isset($parts['pass'])
+            || isset($parts['port'])) {
+            throw new DomainException('草稿编辑页地址必须属于当前平台且不含凭据。');
+        }
+        $path = (string) ($parts['path'] ?? '/');
+        if ($path === '' || preg_match('/[\x00-\x1f\x7f\s]/', $path)) {
+            throw new DomainException('草稿编辑页路径无效。');
+        }
+        // Strip query string and fragment so session tokens/pass_ticket never enter storage.
+        return 'https://'.$host.$path;
     }
 
     private function htmlTextHash(string $html): string

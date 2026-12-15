@@ -453,3 +453,120 @@ test('PUB-03 vertical channels (CSDN/Juejin/Tencent Cloud Markdown, Xiaohongshu 
     assert.deepEqual(stages.map(s => s.stage), ['filling', 'saving', 'saved'], platform);
   }
 });
+
+test('juejin CodeMirror virtualized editor verifies via renderedTextHash on preview pane and reports sanitized draft_url', async () => {
+  const hash = (s) => createHash('sha256').update(String(s).replace(/[\s\u00a0\u200b-\u200d\ufeff]+/g, '')).digest('hex');
+  const md = '## 什么是GEO\n\n**言及**是开源工作台。';
+  const renderedClean = '什么是GEO言及是开源工作台。';
+  const mdHash = hash(md);
+  const renderedHash = hash(renderedClean);
+
+  async function runCodeMirrorCase({ tamperPreview = false } = {}) {
+    class TextArea {
+      #v = '';
+      tagName = 'TEXTAREA';
+      get value() { return this.#v; }
+      set value(v) { this.#v = String(v); }
+      dispatchEvent() {}
+      focus() {}
+    }
+    let finishResolve;
+    const finished = new Promise(resolve => { finishResolve = resolve; });
+    const stages = [];
+    let msgHandler = null;
+    const titleEl = new TextArea();
+    let previewText = '';
+    const loc = {
+      href: 'https://juejin.cn/editor/drafts/new?v=2',
+      origin: 'https://juejin.cn',
+      pathname: '/editor/drafts/new',
+      hash: '',
+    };
+    const cmTextarea = new TextArea();
+    cmTextarea.closest = (sel) => (sel === '.CodeMirror' ? { tagName: 'DIV' } : null);
+    cmTextarea.dispatchEvent = (ev) => {
+      if (ev && ev.type === 'input') {
+        // Real CodeMirror 5 ingests textarea value into its internal doc, renders preview, and clears textarea.value!
+        previewText = tamperPreview ? '被截断的预览正文' : renderedClean;
+        cmTextarea.value = '';
+        loc.href = 'https://juejin.cn/editor/drafts/7719096262658965544?token=should-strip';
+        loc.pathname = '/editor/drafts/7719096262658965544';
+      }
+    };
+    const previewEl = {
+      get textContent() { return '.theme{color:red}' + previewText; },
+      cloneNode() {
+        let stripped = false;
+        return {
+          querySelectorAll(sel) {
+            return sel.includes('style') ? [{ remove() { stripped = true; } }] : [];
+          },
+          get textContent() { return stripped ? previewText : '.theme{color:red}' + previewText; },
+        };
+      },
+    };
+    const ctx = vm.createContext({
+      URL,
+      location: loc,
+      document: {
+        body: { get textContent() { return previewText ? '保存成功' : ''; } },
+        querySelector(sel) {
+          if (sel.includes('captcha') || sel === 'input[type="password"]') return null;
+          if (sel.includes('title')) return titleEl;
+          if (sel.includes('CodeMirror textarea')) return cmTextarea;
+          if (sel.includes('markdown-body')) return previewEl;
+          return null;
+        },
+        querySelectorAll: () => [],
+        createRange: () => ({ selectNodeContents() {} }),
+      },
+      window: { getSelection: () => ({ removeAllRanges() {}, addRange() {} }) },
+      HTMLTextAreaElement: TextArea,
+      HTMLInputElement: TextArea,
+      Event: class { constructor(type) { this.type = type; } },
+      DataTransfer: class { m = new Map(); setData(k, v) { this.m.set(k, v); } },
+      ClipboardEvent: class { constructor(t, o) { this.type = t; Object.assign(this, o); } },
+      TextEncoder, Uint8Array, crypto: webcrypto,
+      Date: { now: (() => { let t = Date.now(); return () => { t += 150; return t; }; })() },
+      setTimeout(cb) { setImmediate(cb); },
+      chrome: {
+        runtime: {
+          getManifest: () => ({ version: '0.7.0' }),
+          onMessage: { addListener(cb) { msgHandler = cb; } },
+          async sendMessage(msg) {
+            if (msg.type.startsWith('YANJI_GRAPHIC_PROGRESS_')) { stages.push(msg.data); return { ok: true }; }
+            if (msg.type.startsWith('YANJI_GRAPHIC_FINISH_')) finishResolve(msg.result);
+            return { ok: true };
+          },
+        },
+      },
+    });
+    vm.runInContext(read('browser-extension/src/image-boundary.js'), ctx);
+    vm.runInContext(read('browser-extension/src/graphic-platforms.js'), ctx);
+    vm.runInContext(read('browser-extension/src/graphic-article.js'), ctx);
+
+    msgHandler({
+      type: 'YANJI_GRAPHIC_RUN',
+      platform: 'juejin',
+      payload: {
+        deliveryId: 91, token: 'tok-91', platform: 'juejin', mode: 'markdown', requiresTitle: true,
+        accountName: '', title: '掘金测试标题', html: null, markdown: md, plainText: md,
+        textHash: mdHash, renderedTextHash: renderedHash, imageCount: 0,
+        editorUrl: 'https://juejin.cn/editor/drafts/new?v=2', expiresAt: Date.now() + 600000,
+      },
+    }, {}, () => {});
+    const res = await finished;
+    return { res, stages };
+  }
+
+  const ok = await runCodeMirrorCase({ tamperPreview: false });
+  assert.equal(ok.res.ok, true);
+  assert.equal(ok.res.saved, true);
+  assert.equal(ok.res.published, false);
+  const savedStage = ok.stages.find(s => s.stage === 'saved');
+  assert.equal(savedStage?.draft_url, 'https://juejin.cn/editor/drafts/7719096262658965544');
+
+  const bad = await runCodeMirrorCase({ tamperPreview: true });
+  assert.equal(bad.res.ok, false);
+  assert.equal(bad.res.code, 'content_mismatch');
+});

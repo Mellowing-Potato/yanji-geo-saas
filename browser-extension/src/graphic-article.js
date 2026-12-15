@@ -138,6 +138,66 @@
     return match ? match[0] : null;
   }
 
+  function extractCleanText(node) {
+    if (!node) return '';
+    if (typeof node.cloneNode === 'function') {
+      const clone = node.cloneNode(true);
+      if (typeof clone.querySelectorAll === 'function') {
+        for (const junk of clone.querySelectorAll('style, script')) {
+          junk.remove?.();
+        }
+      }
+      return clone.textContent || '';
+    }
+    return node.textContent || '';
+  }
+
+  function readDirectBody(surface) {
+    const target = surface.target;
+    if (String(target.tagName || '').toUpperCase() === 'TEXTAREA') {
+      const val = target.value || '';
+      if (val) return val;
+      const cmEl = typeof target.closest === 'function' ? target.closest('.CodeMirror') : null;
+      if (cmEl && cmEl.CodeMirror && typeof cmEl.CodeMirror.getValue === 'function') {
+        return cmEl.CodeMirror.getValue() || '';
+      }
+      if (cmEl && typeof cmEl.querySelector === 'function') {
+        const cmCode = cmEl.querySelector('.CodeMirror-code');
+        if (cmCode && cmCode.textContent) return cmCode.textContent;
+      }
+      return '';
+    }
+    return target.textContent || '';
+  }
+
+  function readPreviewText() {
+    if (!Array.isArray(spec.previewSelectors) || !spec.previewSelectors.length) return '';
+    const preview = firstMatch(spec.previewSelectors);
+    return preview ? extractCleanText(preview) : '';
+  }
+
+  async function verifyReadback(titleEl, surface, payload, expectedBodyHash) {
+    const isCodeMirror = typeof surface.target.closest === 'function' && !!surface.target.closest('.CodeMirror');
+    const deadline = Date.now() + (isCodeMirror ? 2500 : 300);
+    while (true) {
+      const titleOk = !titleEl || titleEl.value === payload.title;
+      if (titleOk) {
+        const directText = readDirectBody(surface);
+        if (directText && (await sha256(normalizeText(directText))) === expectedBodyHash) {
+          return true;
+        }
+        if ((spec.mode === 'markdown' || isCodeMirror) && typeof payload.renderedTextHash === 'string' && payload.renderedTextHash) {
+          const previewText = readPreviewText();
+          if (previewText && (await sha256(normalizeText(previewText))) === payload.renderedTextHash) {
+            return true;
+          }
+        }
+      }
+      if (Date.now() >= deadline) return false;
+      await pause(150);
+    }
+  }
+
   async function reportStage(stage, data = {}) {
     const resp = await chrome.runtime.sendMessage({
       type: 'YANJI_GRAPHIC_PROGRESS_' + keyUpper,
@@ -200,9 +260,7 @@
       const surface = resolveEditorSurface(bodyRaw);
       if ((requiresTitle && !titleEl) || !surface) fail('editor_not_found');
 
-      const existingBodyVal = String(surface.target.tagName || '').toUpperCase() === 'TEXTAREA'
-        ? (surface.target.value || '')
-        : (surface.target.textContent || '');
+      const existingBodyVal = readDirectBody(surface) || (spec.mode === 'markdown' ? readPreviewText() : '');
       if ((titleEl && (titleEl.value || '').trim()) || existingBodyVal.trim()) {
         fail('editor_not_empty');
       }
@@ -210,16 +268,15 @@
       const draftButton = findSafeDraftButton();
       if (!draftButton && !spec.autoSavesDraft) fail('draft_save_not_found');
 
+      let filledStageSent = false;
       await reportStage('filling');
+      filledStageSent = true;
       if (titleEl) setTitleValue(titleEl, payload.title);
       await insertBody(surface, payload, preparedPlainText);
       await pause(150);
 
-      const currentBodyVal = String(surface.target.tagName || '').toUpperCase() === 'TEXTAREA'
-        ? (surface.target.value || '')
-        : (surface.target.textContent || '');
-      const readbackHash = await sha256(normalizeText(currentBodyVal));
-      if ((titleEl && titleEl.value !== payload.title) || readbackHash !== expectedBodyHash) {
+      const readbackOk = await verifyReadback(titleEl, surface, payload, expectedBodyHash);
+      if (!readbackOk) {
         fail('content_mismatch');
       }
 
@@ -237,6 +294,17 @@
       }
       if (!savedText) fail('filled_unconfirmed');
 
+      // Auto-saving editors (e.g. Juejin ByteMD) update /editor/drafts/new -> /editor/drafts/{id} shortly after save.
+      if (spec.autoSavesDraft && /\/new(?:\/|$)/i.test(location.pathname)) {
+        const urlDeadline = Date.now() + 1500;
+        while (Date.now() < urlDeadline && /\/new(?:\/|$)/i.test(location.pathname)) {
+          await pause(150);
+        }
+      }
+
+      const draftUrl = typeof registry.sanitizeDraftUrl === 'function'
+        ? registry.sanitizeDraftUrl(location.href, spec)
+        : null;
       const helperVersion = chrome.runtime.getManifest().version;
       await reportStage('saved', {
         title: titleEl ? titleEl.value : payload.title,
@@ -244,10 +312,11 @@
         helper_version: helperVersion,
         published: false,
         draft_label: savedText,
+        ...(draftUrl ? { draft_url: draftUrl } : {}),
       });
       await chrome.runtime.sendMessage({
         type: 'YANJI_GRAPHIC_FINISH_' + keyUpper,
-        result: { ok: true, saved: true, published: false, draftLabel: savedText },
+        result: { ok: true, saved: true, published: false, draftLabel: savedText, ...(draftUrl ? { draftUrl } : {}) },
       });
     } catch (error) {
       const known = [
@@ -258,7 +327,10 @@
         'filled_unconfirmed',
       ];
       const code = known.includes(error.message) ? error.message : 'helper_error';
-      await reportStage('error', { code }).catch(() => {});
+      const draftUrl = typeof registry.sanitizeDraftUrl === 'function'
+        ? registry.sanitizeDraftUrl(location.href, spec)
+        : null;
+      await reportStage('error', { code, ...(draftUrl ? { draft_url: draftUrl } : {}) }).catch(() => {});
       await chrome.runtime.sendMessage({
         type: 'YANJI_GRAPHIC_FINISH_' + keyUpper,
         result: { ok: false, saved: false, published: false, code },

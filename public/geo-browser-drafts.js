@@ -5,16 +5,16 @@
 
   var MIN_VERSION = '0.6.0';
   var PLATFORMS = {
-    toutiao: { label: '今日头条', channel: 'yanji-toutiao-draft', titleLimit: 30, requiresTitle: true, minVersion: '0.6.0' },
-    wechat: { label: '微信公众号', channel: 'yanji-wechat-draft', titleLimit: 64, requiresTitle: true, coexistsOfficial: true, minVersion: '0.6.0' },
-    sohu: { label: '搜狐号', channel: 'yanji-sohu-draft', titleLimit: 64, requiresTitle: true, minVersion: '0.6.0' },
-    netease: { label: '网易号', channel: 'yanji-netease-draft', titleLimit: 64, requiresTitle: true, minVersion: '0.6.0' },
-    baijiahao: { label: '百家号', channel: 'yanji-baijiahao-draft', titleLimit: 64, requiresTitle: true, minVersion: '0.6.0' },
-    csdn: { label: 'CSDN', channel: 'yanji-csdn-draft', titleLimit: 100, requiresTitle: true, minVersion: '0.7.0' },
-    juejin: { label: '稀土掘金', channel: 'yanji-juejin-draft', titleLimit: 100, requiresTitle: true, minVersion: '0.7.0' },
-    tencent_cloud: { label: '腾讯云开发者社区', channel: 'yanji-tencent_cloud-draft', titleLimit: 100, requiresTitle: true, minVersion: '0.7.0' },
-    xiaohongshu: { label: '小红书图文笔记', channel: 'yanji-xiaohongshu-draft', titleLimit: 20, requiresTitle: true, minVersion: '0.7.0' },
-    zhihu_answer: { label: '知乎回答', channel: 'yanji-zhihu_answer-draft', titleLimit: 0, requiresTitle: false, minVersion: '0.7.0' }
+    toutiao: { label: '今日头条', channel: 'yanji-toutiao-draft', titleLimit: 30, requiresTitle: true, minVersion: '0.6.0', draftsBoxUrl: 'https://mp.toutiao.com/profile_v4/graphic/articles' },
+    wechat: { label: '微信公众号', channel: 'yanji-wechat-draft', titleLimit: 64, requiresTitle: true, coexistsOfficial: true, minVersion: '0.6.0', draftsBoxUrl: 'https://mp.weixin.qq.com/' },
+    sohu: { label: '搜狐号', channel: 'yanji-sohu-draft', titleLimit: 64, requiresTitle: true, minVersion: '0.6.0', draftsBoxUrl: 'https://mp.sohu.com/mpfe/v4/contentManagement/news/list' },
+    netease: { label: '网易号', channel: 'yanji-netease-draft', titleLimit: 64, requiresTitle: true, minVersion: '0.6.0', draftsBoxUrl: 'https://mp.163.com/' },
+    baijiahao: { label: '百家号', channel: 'yanji-baijiahao-draft', titleLimit: 64, requiresTitle: true, minVersion: '0.6.0', draftsBoxUrl: 'https://baijiahao.baidu.com/builder/rc/content' },
+    csdn: { label: 'CSDN', channel: 'yanji-csdn-draft', titleLimit: 100, requiresTitle: true, minVersion: '0.7.0', draftsBoxUrl: 'https://mp.csdn.net/mp_blog/manage/article' },
+    juejin: { label: '稀土掘金', channel: 'yanji-juejin-draft', titleLimit: 100, requiresTitle: true, minVersion: '0.7.0', draftsBoxUrl: 'https://juejin.cn/creator/content/drafts' },
+    tencent_cloud: { label: '腾讯云开发者社区', channel: 'yanji-tencent_cloud-draft', titleLimit: 100, requiresTitle: true, minVersion: '0.7.0', draftsBoxUrl: 'https://cloud.tencent.com/developer/creator/draft' },
+    xiaohongshu: { label: '小红书图文笔记', channel: 'yanji-xiaohongshu-draft', titleLimit: 20, requiresTitle: true, minVersion: '0.7.0', draftsBoxUrl: 'https://creator.xiaohongshu.com/creator/notemanage' },
+    zhihu_answer: { label: '知乎回答', channel: 'yanji-zhihu_answer-draft', titleLimit: 0, requiresTitle: false, minVersion: '0.7.0', draftsBoxUrl: 'https://www.zhihu.com/creator/manage/creation/all' }
   };
 
   var ERRORS = {
@@ -45,6 +45,19 @@
       if (diff !== 0) return diff > 0 ? 1 : -1;
     }
     return 0;
+  }
+
+  function safeHttpsUrl(value) {
+    if (typeof value !== 'string') return '';
+    var trimmed = value.trim();
+    if (!/^https:\/\/[^\s]+$/i.test(trimmed)) return '';
+    try {
+      var u = new URL(trimmed);
+      if (u.protocol !== 'https:' || u.username || u.password) return '';
+      return u.href;
+    } catch (_) {
+      return '';
+    }
   }
 
   function el(tag, text, className) {
@@ -105,6 +118,26 @@
     sendBtn.type = 'button';
     sendBtn.disabled = true;
 
+    var actionsRow = el('div', null, 'button-row');
+    var openDraftLink = el('a', '打开草稿编辑页', 'md-btn md-btn--ghost md-btn--sm');
+    openDraftLink.target = '_blank';
+    openDraftLink.rel = 'noopener noreferrer';
+    openDraftLink.hidden = true;
+    var openDraftsBoxLink = el('a', '打开' + meta.label + '草稿箱', 'md-btn md-btn--ghost md-btn--sm');
+    openDraftsBoxLink.target = '_blank';
+    openDraftsBoxLink.rel = 'noopener noreferrer';
+    var defaultDraftsBox = safeHttpsUrl(meta.draftsBoxUrl || '');
+    if (defaultDraftsBox) {
+      openDraftsBoxLink.href = defaultDraftsBox;
+      openDraftsBoxLink.hidden = false;
+    } else {
+      openDraftsBoxLink.hidden = true;
+    }
+    actionsRow.append(sendBtn, openDraftLink, openDraftsBoxLink);
+
+    var stateHint = el('p', '', 'hint');
+    stateHint.hidden = true;
+
     var hint = el(
       'p',
       '需要 Chrome 中的言及发布草稿助手 ' + minVersion + ' 或更新版本并登录目标平台（实验适配，仅保存草稿，绝不点击公开发布；正式发布后请回填真实公开链接）。',
@@ -114,7 +147,7 @@
     message.setAttribute('role', 'status');
     message.setAttribute('aria-live', 'polite');
 
-    body.append(status, titleWrap, titleHint, sendBtn, hint, message);
+    body.append(status, titleWrap, titleHint, actionsRow, stateHint, hint, message);
     box.append(heading, body);
     host.append(box);
 
@@ -162,6 +195,23 @@
         titleInput.disabled = false;
       }
 
+      var safeDraftUrl = d && d.draft_url ? safeHttpsUrl(d.draft_url) : '';
+      if (safeDraftUrl) {
+        openDraftLink.href = safeDraftUrl;
+        openDraftLink.hidden = false;
+      } else {
+        openDraftLink.href = '';
+        openDraftLink.hidden = true;
+      }
+
+      if (publication.status !== 'in_progress') {
+        stateHint.textContent = '请先在下方「流转操作」推进到「进行中」，即可启用浏览器草稿助手。';
+        stateHint.hidden = false;
+      } else {
+        stateHint.textContent = '';
+        stateHint.hidden = true;
+      }
+
       var blockedByState = !!d && !['prepared', 'failed'].includes(d.status);
       sendBtn.disabled = busy || stale || !options.canTransition
         || publication.status !== 'in_progress'
@@ -172,7 +222,14 @@
     async function refresh() {
       try {
         var resp = await options.apiGet(path);
-        if (connected() && resp && resp.data) render(resp.data.delivery, resp.data.stale);
+        if (connected() && resp && resp.data) {
+          var boxUrl = safeHttpsUrl(resp.data.drafts_box_url || meta.draftsBoxUrl || '');
+          if (boxUrl) {
+            openDraftsBoxLink.href = boxUrl;
+            openDraftsBoxLink.hidden = false;
+          }
+          render(resp.data.delivery, resp.data.stale);
+        }
       } catch (error) {
         tell((error && error.message) || '读取浏览器草稿记录失败，请刷新。', true);
       }

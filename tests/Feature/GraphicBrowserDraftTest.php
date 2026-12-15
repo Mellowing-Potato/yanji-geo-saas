@@ -354,6 +354,67 @@ class GraphicBrowserDraftTest extends TestCase
         $this->assertSame('https://www.zhihu.com/question/123456789', $zhStarted['payload']['editorUrl']);
     }
 
+    public function test_markdown_channel_exposes_rendered_text_hash_drafts_box_and_persists_sanitized_draft_url(): void
+    {
+        [$tenant, , , , $publication] = $this->fixture('pub03-juejin-url', 'juejin');
+
+        $show = $this->api($tenant)
+            ->getJson('/api/v1/manual-publications/'.$publication->id.'/browser-draft')
+            ->assertOk()
+            ->json('data');
+        $this->assertSame('https://juejin.cn/creator/content/drafts', $show['drafts_box_url']);
+
+        $started = $this->api($tenant)
+            ->postJson('/api/v1/manual-publications/'.$publication->id.'/browser-draft/start', [
+                'revision' => $publication->revision,
+                'publication_title' => '掘金草稿回读测试',
+            ])->assertOk()->json('data');
+
+        $payload = $started['payload'];
+        $this->assertMatchesRegularExpression('/^[a-f0-9]{64}$/', (string) ($payload['renderedTextHash'] ?? ''));
+        $this->assertNotSame($payload['textHash'], $payload['renderedTextHash']);
+
+        foreach (['filling', 'saving'] as $stage) {
+            $this->api($tenant)
+                ->postJson('/api/v1/manual-publications/'.$publication->id.'/browser-draft/progress', [
+                    'delivery_id' => $payload['deliveryId'],
+                    'token' => $started['request_token'],
+                    'stage' => $stage,
+                ])->assertOk();
+        }
+
+        // Foreign host draft_url is rejected.
+        $this->api($tenant)
+            ->postJson('/api/v1/manual-publications/'.$publication->id.'/browser-draft/progress', [
+                'delivery_id' => $payload['deliveryId'],
+                'token' => $started['request_token'],
+                'stage' => 'saved',
+                'title' => $payload['title'],
+                'text_hash' => $payload['textHash'],
+                'helper_version' => '0.7.0',
+                'published' => false,
+                'draft_label' => '保存成功',
+                'draft_url' => 'https://evil.example.com/editor/drafts/123',
+            ])->assertUnprocessable();
+
+        // Legitimate Juejin draft URL (with query stripped) is persisted and returned.
+        $saved = $this->api($tenant)
+            ->postJson('/api/v1/manual-publications/'.$publication->id.'/browser-draft/progress', [
+                'delivery_id' => $payload['deliveryId'],
+                'token' => $started['request_token'],
+                'stage' => 'saved',
+                'title' => $payload['title'],
+                'text_hash' => $payload['textHash'],
+                'helper_version' => '0.7.0',
+                'published' => false,
+                'draft_label' => '保存成功',
+                'draft_url' => 'https://juejin.cn/editor/drafts/7719096262658965544?v=2',
+            ])->assertOk()->json('data');
+
+        $this->assertSame('saved', $saved['status']);
+        $this->assertSame('https://juejin.cn/editor/drafts/7719096262658965544', $saved['draft_url']);
+    }
+
     private function fixture(string $name, string $platform): array
     {
         $tenant = Tenant::create(['subdomain' => $name, 'name' => $name, 'plan' => 'points', 'status' => 'active']);

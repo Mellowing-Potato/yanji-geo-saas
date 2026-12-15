@@ -29,6 +29,7 @@ const settle = async () => { for (let i = 0; i < 6; i++) await new Promise(setIm
 
 function mountUi({
   platform = 'toutiao',
+  status = 'in_progress',
   delivery = null,
   stale = false,
   helper = true,
@@ -84,6 +85,7 @@ function mountUi({
     document: { createElement: tag => new Element(tag) },
     crypto: webcrypto,
     location: { origin: 'http://localhost:8000' },
+    URL,
     Date,
     Object,
     setTimeout(cb) { timers.set(++timerId, cb); return timerId; },
@@ -94,7 +96,7 @@ function mountUi({
   ctx.window.GEO_BROWSER_DRAFTS.mount({
     host,
     publication: {
-      id: 42, revision: 3, platform, type: 'post', status: 'in_progress', risk_status: 'clean',
+      id: 42, revision: 3, platform, type: 'post', status, risk_status: 'clean',
       source_snapshot: { title: '测试草稿标题' },
     },
     canTransition: true,
@@ -117,6 +119,7 @@ function mountUi({
 
   return {
     host, requests, posts, timers,
+    findAll: (pred) => walk(host).filter(pred),
     button: () => walk(host).find(n => n.tagName === 'button'),
     heading: () => walk(host).find(n => n.className === 'k')?.textContent || '',
     message: () => walk(host).find(n => n.className?.startsWith('form-msg'))?.textContent || '',
@@ -173,4 +176,38 @@ test('模板按顺序加载 geo-browser-drafts.js 且手动发布面板已挂载
   const mainIdx = blade.indexOf('/geo-manual-publish.js?v=');
   assert.ok(idx > 0 && mainIdx > idx);
   assert.match(mainJs, /GEO_BROWSER_DRAFTS\.mount/);
+});
+
+test('已保存或待核对草稿渲染「打开草稿编辑页」与「草稿箱」入口，草稿态提示先推进到进行中', async () => {
+  const savedUi = mountUi({
+    platform: 'juejin',
+    delivery: {
+      status: 'saved',
+      publication_title: '掘金标题',
+      article_version: 1,
+      draft_url: 'https://juejin.cn/editor/drafts/7719096262658965544',
+    },
+  });
+  await settle();
+  const anchors = savedUi.findAll(n => n.tagName === 'a');
+  assert.ok(anchors.some(a => a.href === 'https://juejin.cn/editor/drafts/7719096262658965544' && /打开草稿编辑页/.test(a.textContent)));
+  assert.ok(anchors.some(a => a.href === 'https://juejin.cn/creator/content/drafts' && /草稿箱/.test(a.textContent)));
+
+  const unsafeUi = mountUi({
+    platform: 'juejin',
+    delivery: {
+      status: 'unknown',
+      publication_title: '掘金标题',
+      article_version: 1,
+      draft_url: 'javascript:alert(1)',
+    },
+  });
+  await settle();
+  const unsafeAnchors = unsafeUi.findAll(n => n.tagName === 'a');
+  assert.ok(!unsafeAnchors.some(a => String(a.href || '').startsWith('javascript:')));
+
+  const draftStatusUi = mountUi({ platform: 'juejin', status: 'draft' });
+  await settle();
+  assert.equal(draftStatusUi.button().disabled, true);
+  assert.ok(draftStatusUi.findAll(n => n.tagName === 'p').some(p => /推进到「进行中」/.test(p.textContent)));
 });
