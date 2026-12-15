@@ -215,3 +215,62 @@ test('geo-public-url-backfill UI requires explicit user confirmation before post
   assert.ok(blade.indexOf('/geo-public-url-backfill.js?v=') > 0);
   assert.ok(blade.indexOf('/geo-public-url-backfill.js?v=') < blade.indexOf('/geo-manual-publish.js?v='));
 });
+
+test('geo-public-url-backfill guides users away from post-publish redirect pages when no public page is detected', async () => {
+  class Element {
+    constructor(tag) {
+      this.tagName = tag; this.children = []; this.textContent = ''; this.className = '';
+      this.value = ''; this.checked = false; this.disabled = false; this.hidden = false;
+      this.isConnected = true; this.events = {};
+    }
+    append(...c) { this.children.push(...c); }
+    appendChild(c) { this.children.push(c); return c; }
+    setAttribute() {}
+    addEventListener(t, cb) { (this.events[t] ||= []).push(cb); }
+  }
+  const walk = n => [n, ...n.children.flatMap(walk)];
+  const host = new Element('div');
+  const listeners = new Set();
+
+  const win = {
+    addEventListener(t, cb) { if (t === 'message') listeners.add(cb); },
+    removeEventListener(t, cb) { if (t === 'message') listeners.delete(cb); },
+    postMessage(msg) {
+      if (msg.type === 'PROBE') {
+        queueMicrotask(() => listeners.forEach(cb => cb({
+          source: win, origin: 'http://localhost:8000',
+          data: { channel: 'yanji-public-url-backfill', type: 'PROBE_RESULT', requestId: msg.requestId, version: '0.7.0', instanceOrigin: 'http://localhost:8000' },
+        })));
+      }
+      if (msg.type === 'SCAN_PUBLIC_URLS') {
+        queueMicrotask(() => listeners.forEach(cb => cb({
+          source: win, origin: 'http://localhost:8000',
+          data: { channel: 'yanji-public-url-backfill', type: 'SCAN_RESULT', requestId: msg.requestId, ok: true, candidates: [] },
+        })));
+      }
+    },
+  };
+
+  const ctx = vm.createContext({
+    window: win,
+    document: { createElement: tag => new Element(tag) },
+    crypto: webcrypto,
+    location: { origin: 'http://localhost:8000' },
+    setTimeout, clearTimeout, Object, Array,
+  });
+  vm.runInContext(read('public/geo-public-url-backfill.js'), ctx);
+
+  ctx.window.GEO_PUBLIC_URL_BACKFILL.mount({
+    host,
+    publication: { id: 89, revision: 1, platform: 'juejin', status: 'in_progress' },
+    canComplete: true,
+    apiPost: async () => ({}),
+  });
+
+  const scanBtn = walk(host).find(n => n.tagName === 'button' && n.textContent.includes('从浏览器读取'));
+  const status = walk(host).find(n => n.className.startsWith('form-msg'));
+  await scanBtn.events.click[0]();
+
+  assert.match(status.textContent, /发布成功.*中转页/);
+  assert.match(status.textContent, /点击文章标题打开正式文章详情页/);
+});
