@@ -17,12 +17,16 @@
   // 1. Safe Markdown renderer for non-JSON reports
   // ═══════════════════════════════════════════════
 
-  function localizeExecutionError(raw) {
+  function localizeExecutionError(raw, execution = null) {
     const text = String(raw ?? "").trim();
     if (!text) return "";
     if (text === "Skill execution failed. Please review the brief and try again."
       || text === "Skill execution failed. Please try again or contact support.") {
       return "技能执行未完成，请核对输入信息与模型连接状态后重试。";
+    }
+    if (String(execution?.status || "").toLowerCase() === "billing_pending"
+      && text.includes("结果未知，可手动重新执行")) {
+      return "上游响应中断导致本次结果未知，系统未自动重发；请先核对供应商后台或「用量明细」，确认未产出有效结果后再手动重新执行。";
     }
     return text;
   }
@@ -463,9 +467,302 @@
     }
   }
 
+  // ═══════════════════════════════════════════════
+  // 5. Portable Desktop Single-User Quick Finalize (UX-P0-3)
+  // ═══════════════════════════════════════════════
+
+  const desktopFinalizeBusy = new Set();
+
+  function isDesktopSingleUserMode() {
+    return window.GEO_ENTRY_CONFIG?.desktopMode === true || GEO.config?.desktopMode === true;
+  }
+
+  function enhanceDesktopArticleActions(root) {
+    if (!isDesktopSingleUserMode() || !root || typeof root.querySelectorAll !== "function") return;
+    const buttons = root.querySelectorAll("button");
+    for (const btn of buttons) {
+      const action = btn.dataset?.action || btn.dataset?.clAction || "";
+      if (action !== "submit" && action !== "resubmit") continue;
+      btn.dataset.desktopFinalize = "1";
+      btn.textContent = "确认定稿";
+      btn.title = "本机单人模式：一键提交并通过审核，立即开放发稿";
+    }
+  }
+
+  async function finalizeDesktopArticle(articleId, button) {
+    const key = String(articleId || "");
+    if (!key || desktopFinalizeBusy.has(key) || typeof api !== "function") return;
+    desktopFinalizeBusy.add(key);
+    const originalText = button ? button.textContent : "";
+    if (button) {
+      button.disabled = true;
+      button.textContent = "定稿中…";
+    }
+    try {
+      await api(`/api/v1/articles/${key}/submit-review`, { method: "POST" });
+      const approvedBody = await api(`/api/v1/articles/${key}/approve`, { method: "POST" });
+      const approved = approvedBody?.data || approvedBody;
+      GEO.clToast?.("已确认定稿，现在可以直接发稿了。", "success");
+      if (typeof GEO.loadContentLibrary === "function") {
+        await GEO.loadContentLibrary();
+      }
+      if (state.clDrawerArticle && String(state.clDrawerArticle.id) === key && typeof GEO.clOpenDrawer === "function") {
+        await GEO.clOpenDrawer(approved || state.clDrawerArticle);
+      }
+    } catch (error) {
+      GEO.clToast?.(error?.message || "确认定稿失败。", "danger");
+      if (typeof GEO.loadContentLibrary === "function") {
+        await GEO.loadContentLibrary();
+      }
+    } finally {
+      desktopFinalizeBusy.delete(key);
+      if (button) {
+        button.disabled = false;
+        if (originalText) button.textContent = originalText;
+      }
+    }
+  }
+
+  function bindDesktopArticleFinalizeHooks() {
+    if (!isDesktopSingleUserMode()) return;
+    for (const hostId of ["clRows", "clDrawerFoot"]) {
+      const host = document.getElementById(hostId);
+      if (!host) continue;
+      enhanceDesktopArticleActions(host);
+      if (typeof MutationObserver === "function") {
+        const observer = new MutationObserver(() => enhanceDesktopArticleActions(host));
+        observer.observe(host, { childList: true, subtree: true });
+      }
+      host.addEventListener?.("click", (event) => {
+        const btn = event.target?.closest?.('[data-desktop-finalize="1"]');
+        if (!btn) return;
+        const articleId = btn.dataset?.id || state.clDrawerArticle?.id;
+        if (!articleId) return;
+        event.preventDefault();
+        event.stopImmediatePropagation?.();
+        void finalizeDesktopArticle(articleId, btn);
+      }, true);
+    }
+  }
+
+  // ═══════════════════════════════════════════════
+  // 6. Actionable recovery when quality gate blocks a draft (UX-P0-5)
+  // ═══════════════════════════════════════════════
+
+  const qualityDraftSaveBusy = new Set();
+  const savedQualityDraftIds = new Map();
+
+  function buildQualityRecoveryGuidance(report) {
+    const checks = Array.isArray(report?.checks) ? report.checks : [];
+    const failedNames = new Set(
+      checks.filter((c) => c && c.passed === false).map((c) => String(c.name || "").trim()),
+    );
+    const lines = [];
+    if (failedNames.has("publishable_article_2000_to_4000_chars")) {
+      lines.push("请严格控制可发布正文总字数在 2200–3500 字之间，精简冗长段落、避免重复表述。");
+    }
+    if (failedNames.has("core_answer_80_to_120_chars")) {
+      lines.push("请确保正文首段核心回答直接给出结论，并严格控制在 80–120 字之间。");
+    }
+    if (failedNames.has("article_body_complete_length")) {
+      lines.push("请完整展开正文各核心小节，确保可发布正文篇幅充实完整。");
+    }
+    if (failedNames.has("brand_mentions_within_limit")) {
+      lines.push("请减少品牌名称重复出现次数，保持客观克制表达。");
+    }
+    const missing = Array.isArray(report?.missing_required_sections)
+      ? report.missing_required_sections.filter(Boolean)
+      : [];
+    if (missing.length) {
+      lines.push(`请补全缺失章节：${missing.join("、")}。`);
+    }
+    if (!lines.length) {
+      lines.push("请按质检未通过项补齐结构、控制篇幅并核对来源后重新生成。");
+    }
+    return lines.join("\n");
+  }
+
+  function isArticleProducingExecution(execution) {
+    const skillId = String(execution?.skill_id || "").toLowerCase();
+    if (/(?:explainer|comparison|ranking|article|writer)/.test(skillId)) return true;
+    const skill = Array.isArray(state.skills)
+      ? state.skills.find((item) => String(item?.id || "") === String(execution?.skill_id || ""))
+      : null;
+    return String(skill?.category || "").toLowerCase() === "geo-content-production";
+  }
+
+  function inferDraftContentType(skillId) {
+    const id = String(skillId || "").toLowerCase();
+    if (id.includes("explainer")) return "explainer";
+    if (id.includes("comparison")) return "comparison";
+    if (id.includes("ranking")) return "ranking";
+    return "general";
+  }
+
+  function extractDraftTitle(execution, text) {
+    const structuredTitle = String(execution?.structured?.title || execution?.structured?.article_title || "").trim();
+    if (structuredTitle) return structuredTitle.slice(0, 500);
+    const h1 = String(text || "").match(/^\s*#\s+([^\r\n]+)/m);
+    if (h1 && h1[1].trim()) return h1[1].trim().slice(0, 500);
+    return `${String(execution?.skill_name || "技能草稿").trim() || "技能草稿"}（待修改）`.slice(0, 500);
+  }
+
+  function resolveExecutionDraftText(execution) {
+    if (typeof GEO.skillExecutionText === "function") {
+      const resolved = String(GEO.skillExecutionText(execution) || "").trim();
+      if (resolved) return resolved;
+    }
+    return String(execution?.structured?.publishable_article || execution?.result_text || "").trim();
+  }
+
+  function prefillQualityRetry(execution) {
+    const form = document.getElementById("skillBriefForm");
+    const queryField = document.getElementById("skillBriefQuery") || form?.querySelector?.("#skillBriefQuery");
+    const details = form?.querySelector?.(".skill-optional-details");
+    if (details) details.open = true;
+    const guidance = buildQualityRecoveryGuidance(execution?.quality_report);
+    if (queryField) {
+      const existing = String(queryField.value || "").trim();
+      queryField.value = !existing
+        ? guidance
+        : existing.includes(guidance)
+          ? existing
+          : `${existing}\n${guidance}`;
+      queryField.focus?.();
+      queryField.scrollIntoView?.({ behavior: "smooth", block: "center" });
+    }
+    const notice = "已在上方「补充说明」预填修正要求，核对后点击「开始执行」即可重新生成（不会自动扣费）。";
+    GEO.setMessage?.(GEO.elements?.skillMessage, notice, "info");
+    GEO.clToast?.(notice, "info");
+  }
+
+  async function saveQualityBlockedDraft(execution, button) {
+    const execKey = String(execution?.id || "");
+    if (savedQualityDraftIds.has(execKey)) {
+      GEO.openWorkspaceView?.("content-library");
+      return;
+    }
+    if (qualityDraftSaveBusy.has(execKey)) return;
+    const apiCall = typeof GEO.api === "function" ? GEO.api : api;
+    if (typeof apiCall !== "function") return;
+    const projectId = Number(execution?.project_id || state.selectedProject?.id || 0);
+    const text = resolveExecutionDraftText(execution);
+    if (!projectId || !text) return;
+
+    qualityDraftSaveBusy.add(execKey);
+    const originalText = button ? button.textContent : "";
+    if (button) {
+      button.disabled = true;
+      button.textContent = "正在转存草稿…";
+    }
+    try {
+      const summary = String(execution?.structured?.summary || "").trim().slice(0, 2000);
+      const created = await apiCall("/api/v1/articles", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          project_id: projectId,
+          title: extractDraftTitle(execution, text),
+          body_markdown: text,
+          summary: summary || null,
+          content_type: inferDraftContentType(execution?.skill_id),
+          status: "draft",
+          source_type: "draft",
+          source_skill: String(execution?.skill_id || "").slice(0, 100) || null,
+        }),
+      });
+      const articleId = created?.data?.id || created?.id || true;
+      savedQualityDraftIds.set(execKey, articleId);
+      if (button) {
+        button.disabled = false;
+        button.textContent = "去文章库编辑草稿";
+      }
+      const msg = "已转存为文章库草稿（尚未通过自动质检，请人工删改核验后再审核发布）。";
+      GEO.setMessage?.(GEO.elements?.skillMessage, msg, "success");
+      GEO.clToast?.(msg, "success");
+    } catch (error) {
+      if (button) {
+        button.disabled = false;
+        button.textContent = originalText || "转存为文章库草稿";
+      }
+      const errMsg = error?.message || "转存草稿失败，请稍后重试。";
+      GEO.setMessage?.(GEO.elements?.skillMessage, errMsg, "danger");
+      GEO.clToast?.(errMsg, "danger");
+    } finally {
+      qualityDraftSaveBusy.delete(execKey);
+    }
+  }
+
+  function enhanceQualityBlockedResult(execution, containerOverride = null) {
+    const container = containerOverride || document.getElementById("skillExecutionResult");
+    if (!container || !execution) return;
+    if (execution?.quality_report?.passed !== false) return;
+    if (execution.can_rerender) return;
+    const status = String(execution.status || "").toLowerCase();
+    if (status === "billing_pending" || status === "queued" || status === "running" || status === "pending") return;
+
+    let actionsHost = container.querySelector?.(".skill-next-actions");
+    if (!actionsHost) {
+      const card = document.createElement("div");
+      card.className = "skill-next-card";
+      const info = document.createElement("div");
+      const label = document.createElement("span");
+      label.className = "meta-label";
+      label.textContent = "质量未通过处理";
+      const title = document.createElement("strong");
+      title.textContent = "可预填修正要求重新生成，或转存草稿人工修改";
+      info.append(label, title);
+      actionsHost = document.createElement("div");
+      actionsHost.className = "skill-next-actions";
+      card.append(info, actionsHost);
+      container.appendChild(card);
+    }
+    const existingButtons = Array.from(actionsHost.querySelectorAll?.("button") || []);
+    if (existingButtons.some((btn) => Boolean(btn.dataset?.qualityRecovery))) return;
+
+    const prefillBtn = document.createElement("button");
+    prefillBtn.type = "button";
+    prefillBtn.className = "button secondary small";
+    prefillBtn.dataset.qualityRecovery = "prefill";
+    prefillBtn.textContent = "预填修正要求重生成";
+    prefillBtn.addEventListener("click", () => prefillQualityRetry(execution));
+    actionsHost.appendChild(prefillBtn);
+
+    const draftText = resolveExecutionDraftText(execution);
+    if (!execution.article_id && draftText && isArticleProducingExecution(execution)) {
+      const saveBtn = document.createElement("button");
+      saveBtn.type = "button";
+      saveBtn.className = "button secondary small";
+      saveBtn.dataset.qualityRecovery = "save-draft";
+      saveBtn.textContent = savedQualityDraftIds.has(String(execution.id || ""))
+        ? "去文章库编辑草稿"
+        : "转存为文章库草稿";
+      saveBtn.addEventListener("click", () => saveQualityBlockedDraft(execution, saveBtn));
+      actionsHost.appendChild(saveBtn);
+    }
+  }
+
+  function bindQualityRecoveryHooks() {
+    const resultHost = document.getElementById("skillExecutionResult");
+    if (!resultHost) return;
+    if (typeof MutationObserver === "function") {
+      const observer = new MutationObserver(() => {
+        if (state.lastRenderedExecution) {
+          enhanceQualityBlockedResult(state.lastRenderedExecution, resultHost);
+        }
+      });
+      observer.observe(resultHost, { childList: true });
+    }
+    if (state.lastRenderedExecution) {
+      enhanceQualityBlockedResult(state.lastRenderedExecution, resultHost);
+    }
+  }
+
   bindStageDrawerHooks();
   bindSkillFormEnhancer();
   bindProjectHomeFactMetricHooks();
+  bindDesktopArticleFinalizeHooks();
+  bindQualityRecoveryHooks();
 
   Object.assign(GEO, {
     localizeExecutionError,
@@ -475,5 +772,9 @@
     enhanceSkillBriefForm,
     syncProjectHomeFactMetric,
     resetProjectHomeFactMetric,
+    enhanceDesktopArticleActions,
+    finalizeDesktopArticle,
+    buildQualityRecoveryGuidance,
+    enhanceQualityBlockedResult,
   });
 })();

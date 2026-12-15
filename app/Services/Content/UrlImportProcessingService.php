@@ -112,7 +112,7 @@ class UrlImportProcessingService
             );
         } catch (OutboundRequestBlockedException $e) {
             // 给用户看的是人话，不把内部 reasonCode 直接抛到前端。
-            throw new \RuntimeException($this->blockedMessage($e->reasonCode), 0, $e);
+            throw new \RuntimeException($this->blockedMessage($e), 0, $e);
         } catch (OutboundRequestFailedException $e) {
             throw new \RuntimeException('抓取失败：无法连接这个网址，请确认它在公网上可以打开。', 0, $e);
         }
@@ -136,9 +136,13 @@ class UrlImportProcessingService
         return $pos === false ? $url : substr($url, 0, $pos);
     }
 
-    private function blockedMessage(string $reasonCode): string
+    private function blockedMessage(OutboundRequestBlockedException $exception): string
     {
-        return match ($reasonCode) {
+        if ($exception->proxyFakeIp) {
+            return $exception->proxyFakeIpWebHint();
+        }
+
+        return match ($exception->reasonCode) {
             // 「内网地址」这句只留给真的地址判定，不能当兜底 —— 兜底会让跳转、压缩、
             // 装配错误统统被说成「内网地址」，用户照着这句话查一整天也查不出问题。
             'unsafe_address', 'mapped_address', 'ambiguous_ip' => '这个网址指向的是内网地址或其他非公网可达地址，出于安全考虑不能抓取。',

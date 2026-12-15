@@ -352,6 +352,10 @@ class PageFetchService
             return PageObservation::failure($url, $reason, __('page_audit.fetch.outbound_misconfigured'));
         }
 
+        if ($exception->proxyFakeIp) {
+            return PageObservation::failure($url, 'private_address', $exception->proxyFakeIpWebHint());
+        }
+
         [$code, $message] = match ($reason) {
             'response_too_large' => ['too_large', __('page_audit.fetch.too_large', ['limit' => '2MB'])],
             'redirect_limit_exceeded', 'invalid_redirect' => ['redirect_loop', __('page_audit.fetch.redirect_loop', [

@@ -64,6 +64,7 @@ class PublicUrlBackfillTest extends TestCase
         $this->assertSame(1, count($after['targets']));
         $this->assertSame(0, $after['excluded_draft_count']);
         $this->assertSame('manual_publication', $after['targets'][0]['source_type']);
+        $this->assertSame('人工发布回执 · 稀土掘金', $after['targets'][0]['source_label']);
         $this->assertSame($publicUrl, $after['targets'][0]['url']);
         TenantContext::forget();
     }

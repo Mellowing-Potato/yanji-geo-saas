@@ -1411,7 +1411,7 @@
     const billingLine = skillExecutionBillingLine(execution);
     const recoveryStage = String(execution?.billing?.recovery_stage || "");
     const billingWarning = Boolean(billingLine && recoveryStage);
-    const executionErrorText = execution.error_message ? (GEO.localizeExecutionError ? GEO.localizeExecutionError(execution.error_message) : execution.error_message) : "";
+    const executionErrorText = execution.error_message ? (GEO.localizeExecutionError ? GEO.localizeExecutionError(execution.error_message, execution) : execution.error_message) : "";
     const executionError = Boolean(executionErrorText) && !qualityBlockedDraft;
     const qualityWarning = skillQualityWarning(execution);
     const alertBody = `${billingWarning ? billingLine : ""}${executionError ? `<p>${escapeHtml(executionErrorText)}</p>` : ""}${qualityWarning}`;
@@ -1447,7 +1447,7 @@
           <button class="button secondary small" type="button" data-skill-action="download"${noTextAttr}>下载文本</button>
         </div>
       </div>
-      ${alertBody ? `<div class="md-alert md-alert--${alertVariant}">${alertBody}</div>` : ""}
+      ${alertBody ? `<div class="md-alert md-alert--${alertVariant}"><div class="md-alert-body">${alertBody}</div></div>` : ""}
       ${renderExecutionGlance(execution, text)}
       ${billingWarning ? "" : billingLine}
       ${artifactLine || exportLine ? `<p class="muted">${artifactLine}${exportLine}</p>` : ""}

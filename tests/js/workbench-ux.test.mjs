@@ -252,7 +252,11 @@ test('localizeExecutionError translates legacy English skill fallback strings an
     '技能执行未完成，请核对输入信息与模型连接状态后重试。',
   );
   assert.equal(GEO.localizeExecutionError('报告已经生成，但尚未达到正式交付标准。'), '报告已经生成，但尚未达到正式交付标准。');
-  assert.match(skillsScript, /GEO\.localizeExecutionError/);
+  const harmonized = GEO.localizeExecutionError('结果未知，可手动重新执行', { status: 'billing_pending' });
+  assert.match(harmonized, /系统未自动重发/);
+  assert.match(harmonized, /核对供应商后台或「用量明细」/);
+  assert.match(skillsScript, /GEO\.localizeExecutionError\(execution\.error_message,\s*execution\)/);
+  assert.match(skillsScript, /<div class="md-alert md-alert--\$\{alertVariant\}"><div class="md-alert-body">\$\{alertBody\}<\/div><\/div>/);
 });
 
 test('syncProjectHomeFactMetric shows universal C-position fact/conflict KPI and drops stale project updates', () => {
@@ -330,4 +334,150 @@ test('clicking anywhere on date or datetime-local inputs invokes showPicker safe
     onClick({ target: { tagName: 'INPUT', type: 'datetime-local', disabled: false, readOnly: false } });
     onClick({ target: { tagName: 'INPUT', type: 'datetime-local', disabled: false, readOnly: false, showPicker() { throw new Error('NotAllowedError'); } } });
   });
+});
+
+test('desktop single-user mode upgrades article submit button to one-click finalize while multi-user mode keeps two-step review', async () => {
+  const submitBtn = Object.assign(new FakeNode('button'), { textContent: '提交审核', dataset: { action: 'submit', id: '42' } });
+  const rows = new FakeNode('tbody', 'clRows');
+  rows.appendChild(submitBtn);
+  const apiCalls = [];
+  const toasts = [];
+  let reloaded = 0;
+
+  const makeCtx = (desktopMode) => {
+    const GEO = {
+      state: { selectedProject: { id: 1 }, clDrawerArticle: null },
+      config: { desktopMode },
+      escapeHtml,
+      clToast(msg, variant) { toasts.push({ msg, variant }); },
+      async loadContentLibrary() { reloaded++; },
+      async api(path, opts) {
+        apiCalls.push({ path, method: opts?.method || 'GET' });
+        return { data: { id: 42, status: path.endsWith('/approve') ? 'approved' : 'pending' } };
+      },
+    };
+    const btn = Object.assign(new FakeNode('button'), { textContent: '提交审核', dataset: { action: 'submit', id: '42' } });
+    const tbody = new FakeNode('tbody', 'clRows');
+    tbody.appendChild(btn);
+    const doc = {
+      getElementById: (id) => (id === 'clRows' ? tbody : null),
+      createElement: (tag) => new FakeNode(tag),
+    };
+    vm.runInNewContext(uxScript, {
+      window: { GEO, GEO_ENTRY_CONFIG: { desktopMode } },
+      document: doc,
+      Date, Array, Number, String, Set, Promise,
+    });
+    return { GEO, btn, tbody };
+  };
+
+  // Multi-user server mode must NOT alter submit-review button
+  const serverCtx = makeCtx(false);
+  serverCtx.GEO.enhanceDesktopArticleActions(serverCtx.tbody);
+  assert.equal(serverCtx.btn.textContent, '提交审核');
+  assert.equal(serverCtx.btn.dataset.desktopFinalize, undefined);
+
+  // Portable desktop single-user mode upgrades button to 确认定稿 and chains submit-review -> approve
+  const desktopCtx = makeCtx(true);
+  desktopCtx.GEO.enhanceDesktopArticleActions(desktopCtx.tbody);
+  assert.equal(desktopCtx.btn.textContent, '确认定稿');
+  assert.equal(desktopCtx.btn.dataset.desktopFinalize, '1');
+
+  await desktopCtx.GEO.finalizeDesktopArticle('42', desktopCtx.btn);
+  assert.deepEqual(apiCalls, [
+    { path: '/api/v1/articles/42/submit-review', method: 'POST' },
+    { path: '/api/v1/articles/42/approve', method: 'POST' },
+  ]);
+  assert.equal(reloaded, 1);
+  assert.ok(toasts.some((t) => t.variant === 'success' && /确认定稿/.test(t.msg)));
+});
+
+test('quality-gate blocked execution offers non-charging concise-retry prefill and save-as-editable-draft recovery', async () => {
+  const { GEO, form, queryInput } = createHarness();
+  const apiCalls = [];
+  const messages = [];
+  let openedView = null;
+  GEO.api = async (path, opts) => {
+    apiCalls.push({ path, method: opts?.method || 'GET', body: opts?.body ? JSON.parse(opts.body) : null });
+    return { data: { id: 309, status: 'draft' } };
+  };
+  GEO.setMessage = (_el, text, variant) => { messages.push({ text, variant }); };
+  GEO.clToast = (text, variant) => { messages.push({ text, variant }); };
+  GEO.openWorkspaceView = (view) => { openedView = view; };
+  GEO.elements = { skillMessage: new FakeNode('p', 'skillMessage') };
+  GEO.skillExecutionText = (exec) => exec.result_text || '';
+
+  const container = new FakeNode('div', 'skillExecutionResult');
+  const nextCard = Object.assign(new FakeNode('div'), { className: 'skill-next-card' });
+  const actionsRow = Object.assign(new FakeNode('div'), { className: 'skill-next-actions' });
+  // Simulate real browser NodeList (iterable, has length, does NOT have Array.prototype.some)
+  const rawQueryAll = actionsRow.querySelectorAll.bind(actionsRow);
+  actionsRow.querySelectorAll = (sel) => {
+    const items = rawQueryAll(sel);
+    return {
+      length: items.length,
+      [Symbol.iterator]: function* () { yield* items; },
+    };
+  };
+  nextCard.appendChild(actionsRow);
+  container.appendChild(nextCard);
+
+  const execution = {
+    id: 501,
+    project_id: 1,
+    skill_id: 'yao-geo-explainer-builder',
+    skill_name: '解释型文章',
+    status: 'failed',
+    article_id: null,
+    result_text: '# 开源 GEO 工作台实战指南\n\n这是超过 4000 字的草稿正文。',
+    quality_report: {
+      passed: false,
+      checks: [
+        { name: 'publishable_article_2000_to_4000_chars', passed: false },
+        { name: 'core_answer_80_to_120_chars', passed: false },
+      ],
+    },
+  };
+
+  assert.equal(typeof GEO.enhanceQualityBlockedResult, 'function');
+  GEO.enhanceQualityBlockedResult(execution, container);
+
+  const buttons = [...actionsRow.querySelectorAll('button')];
+  const prefillBtn = buttons.find((b) => b.dataset.qualityRecovery === 'prefill');
+  const saveDraftBtn = buttons.find((b) => b.dataset.qualityRecovery === 'save-draft');
+  assert.ok(prefillBtn, 'Must render concise-retry prefill button');
+  assert.ok(saveDraftBtn, 'Must render save-as-draft button for article skill with text');
+
+  // 1. Clicking prefill must expand optional details, prefill #skillBriefQuery, and make ZERO network calls
+  queryInput.value = '保留我原来的补充';
+  prefillBtn.listeners.get('click')?.();
+  assert.equal(apiCalls.length, 0, 'Prefill must never auto-submit or spend credits');
+  const details = form.querySelector('.skill-optional-details');
+  assert.equal(details.open, true);
+  assert.match(queryInput.value, /保留我原来的补充/);
+  assert.match(queryInput.value, /2200–3500 字/);
+  assert.match(queryInput.value, /80–120 字/);
+
+  // 2. Clicking save-as-draft saves strictly as draft (never approved/published)
+  await saveDraftBtn.listeners.get('click')?.();
+  assert.equal(apiCalls.length, 1);
+  assert.equal(apiCalls[0].path, '/api/v1/articles');
+  assert.equal(apiCalls[0].method, 'POST');
+  assert.equal(apiCalls[0].body.status, 'draft');
+  assert.equal(apiCalls[0].body.content_type, 'explainer');
+  assert.equal(apiCalls[0].body.title, '开源 GEO 工作台实战指南');
+
+  // Clicking the upgraded button opens content-library
+  await saveDraftBtn.listeners.get('click')?.();
+  assert.equal(openedView, 'content-library');
+
+  // Passed or billing_pending executions must NOT receive recovery buttons
+  const cleanActions = Object.assign(new FakeNode('div'), { className: 'skill-next-actions' });
+  const cleanCard = Object.assign(new FakeNode('div'), { className: 'skill-next-card' });
+  cleanCard.appendChild(cleanActions);
+  const cleanBox = new FakeNode('div', 'skillExecutionResult');
+  cleanBox.appendChild(cleanCard);
+  GEO.enhanceQualityBlockedResult({ ...execution, quality_report: { passed: true } }, cleanBox);
+  GEO.enhanceQualityBlockedResult({ ...execution, status: 'billing_pending' }, cleanBox);
+  assert.equal(cleanActions.querySelectorAll('button').length, 0);
 });

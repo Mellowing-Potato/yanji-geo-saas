@@ -209,5 +209,21 @@ test('已保存或待核对草稿渲染「打开草稿编辑页」与「草稿�
   const draftStatusUi = mountUi({ platform: 'juejin', status: 'draft' });
   await settle();
   assert.equal(draftStatusUi.button().disabled, true);
-  assert.ok(draftStatusUi.findAll(n => n.tagName === 'p').some(p => /推进到「进行中」/.test(p.textContent)));
+  assert.ok(draftStatusUi.findAll(n => n.tagName === 'p').some(p => !p.hidden && /推进到「进行中」/.test(p.textContent)));
+
+  const readyStatusUi = mountUi({ platform: 'juejin', status: 'ready' });
+  await settle();
+  assert.equal(readyStatusUi.button().disabled, true);
+  assert.ok(readyStatusUi.findAll(n => n.tagName === 'p').some(p => !p.hidden && /推进到「进行中」/.test(p.textContent)));
+
+  for (const terminalStatus of ['completed', 'cancelled', 'failed', 'skipped']) {
+    const terminalUi = mountUi({ platform: 'juejin', status: terminalStatus });
+    await settle();
+    assert.equal(terminalUi.button().disabled, true);
+    assert.equal(
+      terminalUi.findAll(n => n.tagName === 'p').some(p => !p.hidden && /推进到「进行中」/.test(p.textContent)),
+      false,
+      `Terminal status ${terminalStatus} must not instruct user to advance to in_progress`,
+    );
+  }
 });

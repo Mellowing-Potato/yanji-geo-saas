@@ -56,7 +56,7 @@
     var body = el('div', null, 'v');
     var scanBtn = el('button', '从浏览器读取已发布公开链接', 'md-btn md-btn--secondary md-btn--sm');
     scanBtn.type = 'button';
-    var hint = el('p', '在目标平台完成公开发布并打开公开文章页后，点击读取并核对确认；未拿到真实公开链接不会登记为已发布。', 'hint');
+    var hint = el('p', '在目标平台完成公开发布并打开正式文章详情页后，点击读取并核对确认；若停留在「发布成功」中转页，请先点文章标题进入详情页。未拿到真实公开链接不会登记为已发布。', 'hint');
     var status = el('p', '', 'form-msg');
     status.setAttribute('role', 'status');
     status.setAttribute('aria-live', 'polite');
@@ -111,7 +111,7 @@
         if (!connected()) return;
         var list = Array.isArray(scanned.candidates) ? scanned.candidates : [];
         if (!list.length) {
-          tell('未在当前浏览器检测到该平台的公开文章页（编辑器、草稿页和主页不会作为公开链接）；请先打开已发布的公开文章页，或手动粘贴公开链接。', true);
+          tell('未在当前浏览器检测到该平台的公开文章页（编辑器、草稿页、发布成功中转页和主页不会作为公开链接）；若平台当前停留在「发布成功」中转页或列表页，请先点击文章标题打开正式文章详情页，再回来点击读取，或手动粘贴公开链接。', true);
           return;
         }
         candidateSelect.innerHTML = '';

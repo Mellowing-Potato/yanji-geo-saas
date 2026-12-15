@@ -48,6 +48,10 @@ for (const name of ['focus-shadow', 'chart-1', 'chart-2', 'chart-3']) {
 check(/--md-focus-shadow:\s*0 0 0 3px var\(--md-focus-ring\)/.test(tokens), 'focus token uses existing ring');
 const tabIndicatorRule = rules.find(r => r.selector.includes('.md-tab.is-on::after'));
 check(tabIndicatorRule && tabIndicatorRule.declarations.some(d => d.property === 'bottom' && d.value === '0'), 'active tab indicator stays inside 40px box without triggering vertical scrollbars');
+const alertBodyRule = rules.find(r => r.selector.includes('.md-alert .md-alert-body'));
+check(alertBodyRule
+  && alertBodyRule.declarations.some(d => d.property === 'flex-direction' && d.value === 'column')
+  && alertBodyRule.declarations.some(d => d.property === 'display' && d.value === 'flex'), 'alert body stacks multi-paragraph notices vertically');
 const workspaceUiCss = read('public/geo-workspace-ui.css');
 const workspaceUiRules = parseCssRules(workspaceUiCss);
 const matTabsRule = workspaceUiRules.find(r => r.selectors.includes('.materials-panel .mat-seg-tabs'));

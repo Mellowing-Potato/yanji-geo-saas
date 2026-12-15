@@ -497,3 +497,44 @@ test("backlinks 4-state funnel filter, batch quick-import and delete external li
   await GEO.deleteQuickExternalLink(55);
   assert.ok(calls.some((c) => c.method === "DELETE" && c.url.includes("/projects/8/publication-checks/external-links/55")));
 });
+
+test("publication checks and backlinks render timestamps in local time instead of raw UTC suffix", async () => {
+  const iso = "2026-12-15T05:48:00Z";
+  const d = new Date(iso);
+  const pad = (n) => String(n).padStart(2, "0");
+  const expectedLocal = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+  const { GEO, state, elements } = createHarness(async (url) => {
+    if (url.endsWith("/backlinks")) {
+      return {
+        summary: { published_url_count: 1, excluded_draft_count: 0, visibility_runs_scanned: 0, exact_cited_count: 0 },
+        by_platform_category: [],
+        items: [{
+          source_type: "manual_publication",
+          source_id: 1,
+          article_title: "时区测试文章",
+          url: "https://juejin.cn/post/123456",
+          platform_category_label: "官号与内容社区",
+          platform_label: "稀土掘金",
+          published_at: iso,
+          attribution_status: "not_yet_cited",
+          attribution_status_label: "暂未被 AI 命中",
+        }],
+      };
+    }
+    return url.endsWith("/targets")
+      ? { targets: [], excluded_draft_count: 0 }
+      : { data: [{ id: 1, check_status: "ok", page_title: "时区测试", requested_url: "https://juejin.cn/post/123456", checked_at: iso, diff_summary: {} }] };
+  });
+
+  state.selectedProject = { id: 99 };
+  await GEO.loadProjectPublicationChecks(state.selectedProject);
+  await new Promise((r) => setTimeout(r, 15));
+
+  const backlinksHtml = elements.get("publicationBacklinksList").innerHTML;
+  const historyHtml = elements.get("publicationHistoryList").innerHTML;
+  assert.match(backlinksHtml, new RegExp(expectedLocal));
+  assert.doesNotMatch(backlinksHtml, /\bUTC\b/);
+  assert.match(historyHtml, new RegExp(expectedLocal));
+  assert.doesNotMatch(historyHtml, /\bUTC\b/);
+});

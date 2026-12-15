@@ -204,8 +204,8 @@
         openDraftLink.hidden = true;
       }
 
-      if (publication.status !== 'in_progress') {
-        stateHint.textContent = '请先在下方「流转操作」推进到「进行中」，即可启用浏览器草稿助手。';
+      if (['draft', 'ready'].includes(publication.status)) {
+        stateHint.textContent = '请先点击上方「开始发布」或在下方「流转操作」推进到「进行中」，即可启用浏览器草稿助手。';
         stateHint.hidden = false;
       } else {
         stateHint.textContent = '';
