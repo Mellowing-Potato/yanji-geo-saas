@@ -331,3 +331,59 @@ test('clicking anywhere on date or datetime-local inputs invokes showPicker safe
     onClick({ target: { tagName: 'INPUT', type: 'datetime-local', disabled: false, readOnly: false, showPicker() { throw new Error('NotAllowedError'); } } });
   });
 });
+
+test('desktop single-user mode upgrades article submit button to one-click finalize while multi-user mode keeps two-step review', async () => {
+  const submitBtn = Object.assign(new FakeNode('button'), { textContent: '提交审核', dataset: { action: 'submit', id: '42' } });
+  const rows = new FakeNode('tbody', 'clRows');
+  rows.appendChild(submitBtn);
+  const apiCalls = [];
+  const toasts = [];
+  let reloaded = 0;
+
+  const makeCtx = (desktopMode) => {
+    const GEO = {
+      state: { selectedProject: { id: 1 }, clDrawerArticle: null },
+      config: { desktopMode },
+      escapeHtml,
+      clToast(msg, variant) { toasts.push({ msg, variant }); },
+      async loadContentLibrary() { reloaded++; },
+      async api(path, opts) {
+        apiCalls.push({ path, method: opts?.method || 'GET' });
+        return { data: { id: 42, status: path.endsWith('/approve') ? 'approved' : 'pending' } };
+      },
+    };
+    const btn = Object.assign(new FakeNode('button'), { textContent: '提交审核', dataset: { action: 'submit', id: '42' } });
+    const tbody = new FakeNode('tbody', 'clRows');
+    tbody.appendChild(btn);
+    const doc = {
+      getElementById: (id) => (id === 'clRows' ? tbody : null),
+      createElement: (tag) => new FakeNode(tag),
+    };
+    vm.runInNewContext(uxScript, {
+      window: { GEO, GEO_ENTRY_CONFIG: { desktopMode } },
+      document: doc,
+      Date, Array, Number, String, Set, Promise,
+    });
+    return { GEO, btn, tbody };
+  };
+
+  // Multi-user server mode must NOT alter submit-review button
+  const serverCtx = makeCtx(false);
+  serverCtx.GEO.enhanceDesktopArticleActions(serverCtx.tbody);
+  assert.equal(serverCtx.btn.textContent, '提交审核');
+  assert.equal(serverCtx.btn.dataset.desktopFinalize, undefined);
+
+  // Portable desktop single-user mode upgrades button to 确认定稿 and chains submit-review -> approve
+  const desktopCtx = makeCtx(true);
+  desktopCtx.GEO.enhanceDesktopArticleActions(desktopCtx.tbody);
+  assert.equal(desktopCtx.btn.textContent, '确认定稿');
+  assert.equal(desktopCtx.btn.dataset.desktopFinalize, '1');
+
+  await desktopCtx.GEO.finalizeDesktopArticle('42', desktopCtx.btn);
+  assert.deepEqual(apiCalls, [
+    { path: '/api/v1/articles/42/submit-review', method: 'POST' },
+    { path: '/api/v1/articles/42/approve', method: 'POST' },
+  ]);
+  assert.equal(reloaded, 1);
+  assert.ok(toasts.some((t) => t.variant === 'success' && /确认定稿/.test(t.msg)));
+});

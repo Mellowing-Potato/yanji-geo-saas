@@ -463,9 +463,88 @@
     }
   }
 
+  // ═══════════════════════════════════════════════
+  // 5. Portable Desktop Single-User Quick Finalize (UX-P0-3)
+  // ═══════════════════════════════════════════════
+
+  const desktopFinalizeBusy = new Set();
+
+  function isDesktopSingleUserMode() {
+    return window.GEO_ENTRY_CONFIG?.desktopMode === true || GEO.config?.desktopMode === true;
+  }
+
+  function enhanceDesktopArticleActions(root) {
+    if (!isDesktopSingleUserMode() || !root || typeof root.querySelectorAll !== "function") return;
+    const buttons = root.querySelectorAll("button");
+    for (const btn of buttons) {
+      const action = btn.dataset?.action || btn.dataset?.clAction || "";
+      if (action !== "submit" && action !== "resubmit") continue;
+      btn.dataset.desktopFinalize = "1";
+      btn.textContent = "确认定稿";
+      btn.title = "本机单人模式：一键提交并通过审核，立即开放发稿";
+    }
+  }
+
+  async function finalizeDesktopArticle(articleId, button) {
+    const key = String(articleId || "");
+    if (!key || desktopFinalizeBusy.has(key) || typeof api !== "function") return;
+    desktopFinalizeBusy.add(key);
+    const originalText = button ? button.textContent : "";
+    if (button) {
+      button.disabled = true;
+      button.textContent = "定稿中…";
+    }
+    try {
+      await api(`/api/v1/articles/${key}/submit-review`, { method: "POST" });
+      const approvedBody = await api(`/api/v1/articles/${key}/approve`, { method: "POST" });
+      const approved = approvedBody?.data || approvedBody;
+      GEO.clToast?.("已确认定稿，现在可以直接发稿了。", "success");
+      if (typeof GEO.loadContentLibrary === "function") {
+        await GEO.loadContentLibrary();
+      }
+      if (state.clDrawerArticle && String(state.clDrawerArticle.id) === key && typeof GEO.clOpenDrawer === "function") {
+        await GEO.clOpenDrawer(approved || state.clDrawerArticle);
+      }
+    } catch (error) {
+      GEO.clToast?.(error?.message || "确认定稿失败。", "danger");
+      if (typeof GEO.loadContentLibrary === "function") {
+        await GEO.loadContentLibrary();
+      }
+    } finally {
+      desktopFinalizeBusy.delete(key);
+      if (button) {
+        button.disabled = false;
+        if (originalText) button.textContent = originalText;
+      }
+    }
+  }
+
+  function bindDesktopArticleFinalizeHooks() {
+    if (!isDesktopSingleUserMode()) return;
+    for (const hostId of ["clRows", "clDrawerFoot"]) {
+      const host = document.getElementById(hostId);
+      if (!host) continue;
+      enhanceDesktopArticleActions(host);
+      if (typeof MutationObserver === "function") {
+        const observer = new MutationObserver(() => enhanceDesktopArticleActions(host));
+        observer.observe(host, { childList: true, subtree: true });
+      }
+      host.addEventListener?.("click", (event) => {
+        const btn = event.target?.closest?.('[data-desktop-finalize="1"]');
+        if (!btn) return;
+        const articleId = btn.dataset?.id || state.clDrawerArticle?.id;
+        if (!articleId) return;
+        event.preventDefault();
+        event.stopImmediatePropagation?.();
+        void finalizeDesktopArticle(articleId, btn);
+      }, true);
+    }
+  }
+
   bindStageDrawerHooks();
   bindSkillFormEnhancer();
   bindProjectHomeFactMetricHooks();
+  bindDesktopArticleFinalizeHooks();
 
   Object.assign(GEO, {
     localizeExecutionError,
@@ -475,5 +554,7 @@
     enhanceSkillBriefForm,
     syncProjectHomeFactMetric,
     resetProjectHomeFactMetric,
+    enhanceDesktopArticleActions,
+    finalizeDesktopArticle,
   });
 })();

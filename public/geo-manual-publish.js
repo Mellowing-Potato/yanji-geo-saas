@@ -263,7 +263,10 @@
         var platformDraftSupported = ['wechat', 'xiaohongshu', 'weibo'].indexOf(p.platform) !== -1 && p.type === 'post';
         currentRevision = (typeof p.revision === 'number') ? p.revision : 1;
         var html = '';
-        html += '<div class="detail-block"><div class="k">状态</div><div class="v">' + statusPill(p.status) + ' · ' + riskPill(p.risk_status) + '</div></div>';
+        var canQuickStart = j.can_transition && ['draft', 'ready'].indexOf(p.status) !== -1 && p.risk_status !== 'blocked';
+        html += '<div class="detail-block"><div class="k">状态</div><div class="v">' + statusPill(p.status) + ' · ' + riskPill(p.risk_status) +
+          (canQuickStart ? ' <button type="button" class="btn primary mini" id="quickStartPublishBtn">开始发布（进入进行中）</button><span class="form-msg" id="quickStartPublishMsg" role="status"></span>' : '') +
+          '</div></div>';
 
         /* 评审项 5：#riskBox 只在新建区，详情里的命中明细此前也不展示——这里补真渲染 */
         var rms = (p.risk_result && Array.isArray(p.risk_result.matches)) ? p.risk_result.matches : [];
@@ -279,7 +282,7 @@
         }
         html += '<div class="detail-block"><div class="k">平台 / 账号</div><div class="v">' + platformLabel(p.platform) + ' / ' + esc(p.account ? (p.account.account_name || '') : '—') + '</div></div>';
         html += '<div class="detail-block"><div class="k">内容</div><div class="v">' + esc(p.content) + '</div></div>';
-        if (!platformDraftSupported && ['ready', 'in_progress'].indexOf(p.status) !== -1 && p.risk_status !== 'blocked') {
+        if (!platformDraftSupported && ['draft', 'ready', 'in_progress'].indexOf(p.status) !== -1 && p.risk_status !== 'blocked') {
           var profile = p.account && p.account.profile_url;
           var target = p.platform === 'zhihu' && p.type === 'post' ? 'https://zhuanlan.zhihu.com/write' : profile;
           var validTarget = false;
@@ -418,6 +421,8 @@
             projectQuery: projectQuery()
           });
         }
+        var quickStartBtn = $('#quickStartPublishBtn');
+        if (quickStartBtn) quickStartBtn.addEventListener('click', function () { startPublishFlow(p, id); });
         var syncButton = $('#syncZhihuDraft');
         if (syncButton) syncButton.addEventListener('click', function () { syncZhihuDraft(p, id); });
         $$('#detailHost [data-trans]').forEach(function (b) {
@@ -642,6 +647,34 @@
       channel: 'yanji-zhihu-draft', type: 'REQUEST', requestId: requestId,
       payload: Object.assign({}, prepared, { replaceExisting: replaceExisting })
     }, window.location.origin);
+  }
+
+  function startPublishFlow(p, id) {
+    var btn = $('#quickStartPublishBtn');
+    var msg = $('#quickStartPublishMsg') || $('#transMsg');
+    if (!btn || btn.disabled) return;
+    btn.disabled = true;
+    if (msg) { msg.textContent = '正在推进到进行中…'; msg.className = 'form-msg'; }
+    var step = p.status === 'draft'
+      ? apiPost('/api/v1/manual-publications/' + id + '/transition', { target_status: 'ready', revision: currentRevision })
+          .then(function (j) {
+            p.status = 'ready';
+            var nextRev = (j && j.data && typeof j.data.revision === 'number') ? j.data.revision : (currentRevision + 1);
+            currentRevision = nextRev;
+            return apiPost('/api/v1/manual-publications/' + id + '/transition', { target_status: 'in_progress', revision: nextRev });
+          })
+      : apiPost('/api/v1/manual-publications/' + id + '/transition', { target_status: 'in_progress', revision: currentRevision });
+    return step
+      .then(function () {
+        if (msg) { msg.textContent = '已进入进行中，可直接发送草稿或回填公开链接。'; msg.className = 'form-msg ok'; }
+        loadList();
+        showDetail(id);
+      })
+      .catch(function (e) {
+        btn.disabled = false;
+        if (e.message === 'HTTP 401' || e.message === 'HTTP 403') return;
+        if (msg) { msg.textContent = '无法开始发布：' + e.message; msg.className = 'form-msg err'; }
+      });
   }
 
   function doTransition(id, status, resultNote) {
