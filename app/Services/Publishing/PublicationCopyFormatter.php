@@ -97,7 +97,7 @@ final class PublicationCopyFormatter
 
         $format = self::formatFor((string) $publication->platform, (string) $publication->type);
         $bodyMarkdown = $publication->type === ManualPublication::TYPE_POST
-            ? $this->stripDuplicateLeadingH1($rawContent, $sourceTitle)
+            ? $this->separateBareUrlsFromCjkPunctuation($this->stripDuplicateLeadingH1($rawContent, $sourceTitle))
             : trim($rawContent);
 
         $html = null;
@@ -194,6 +194,29 @@ final class PublicationCopyFormatter
         }
 
         return trim($dom->saveHTML($root) ?: '');
+    }
+
+    private function separateBareUrlsFromCjkPunctuation(string $markdown): string
+    {
+        if (! str_contains($markdown, 'http://') && ! str_contains($markdown, 'https://')) {
+            return $markdown;
+        }
+
+        $pattern = '/(?P<fence>(?:^|\R)[ \t]*(?:```|~~~)[^\r\n]*\R[\s\S]*?(?:\R[ \t]*(?:```|~~~)[ \t]*(?=\R|\z)|\z))'
+            .'|(?P<code>`[^`\r\n]+`)'
+            .'|(?P<mdlink>!?\[[^\]]*\]\([^)\r\n]+\))'
+            .'|(?P<autolink><https?:\/\/[^>\s]+>)'
+            .'|(?P<url>https?:\/\/[A-Za-z0-9\-._~:\/?#\[\]@!$&\'()*+,;=%]+)(?P<punct>[，。；：、！？）》】」』])/u';
+
+        $normalized = preg_replace_callback(
+            $pattern,
+            static fn (array $m): string => ($m['url'] ?? '') !== ''
+                ? $m['url'].' '.$m['punct']
+                : $m[0],
+            $markdown,
+        );
+
+        return is_string($normalized) ? $normalized : $markdown;
     }
 
     private function stripDuplicateLeadingH1(string $markdown, string $sourceTitle): string

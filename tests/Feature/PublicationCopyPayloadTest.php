@@ -112,6 +112,42 @@ class PublicationCopyPayloadTest extends TestCase
         }
     }
 
+    public function test_markdown_copy_separates_bare_urls_from_cjk_punctuation_while_preserving_links_and_code(): void
+    {
+        [$tenant, $user, $article, $account] = $this->fixture('copy-cjk-url', 'juejin');
+        $body = implode("\n\n", [
+            '仓库地址为 https://github.com/example/yanji-geo-saas，适用对象包括自部署团队（详见 https://docs.example.test/guide）。',
+            '已有空格 https://docs.example.test/ok ，规范链接 [文档](https://docs.example.test/doc)，尖括号 <https://docs.example.test/auto>，行内代码 `https://docs.example.test/inline，keep`。',
+            "```text\nhttps://docs.example.test/fence，keep\n```",
+        ]);
+        TenantContext::set($tenant);
+        $pub = app(ManualPublicationService::class)->create([
+            'type' => 'post',
+            'article_id' => $article->id,
+            'persona_id' => $account->persona_id,
+            'account_id' => $account->id,
+            'assigned_user_id' => $user->id,
+            'platform' => 'juejin',
+            'content' => $body,
+        ], $user);
+        TenantContext::forget();
+
+        $data = $this->api($tenant)
+            ->getJson('/api/v1/manual-publications/'.$pub->id.'/copy-payload?revision='.$pub->revision)
+            ->assertOk()
+            ->json('data');
+
+        $md = (string) $data['markdown'];
+        $this->assertStringContainsString('https://github.com/example/yanji-geo-saas ，适用对象包括自部署团队', $md);
+        $this->assertStringContainsString('https://docs.example.test/guide ）。', $md);
+        $this->assertStringContainsString('已有空格 https://docs.example.test/ok ，规范链接', $md);
+        $this->assertStringNotContainsString('https://docs.example.test/ok  ，', $md);
+        $this->assertStringContainsString('[文档](https://docs.example.test/doc)，尖括号', $md);
+        $this->assertStringContainsString('<https://docs.example.test/auto>，行内代码', $md);
+        $this->assertStringContainsString('`https://docs.example.test/inline，keep`', $md);
+        $this->assertStringContainsString("```text\nhttps://docs.example.test/fence，keep\n```", $md);
+    }
+
     public function test_comments_always_use_plain_text_even_on_rich_or_markdown_platforms(): void
     {
         foreach (['toutiao', 'csdn'] as $platform) {
