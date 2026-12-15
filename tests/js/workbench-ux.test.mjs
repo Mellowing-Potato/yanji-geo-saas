@@ -252,7 +252,11 @@ test('localizeExecutionError translates legacy English skill fallback strings an
     '技能执行未完成，请核对输入信息与模型连接状态后重试。',
   );
   assert.equal(GEO.localizeExecutionError('报告已经生成，但尚未达到正式交付标准。'), '报告已经生成，但尚未达到正式交付标准。');
-  assert.match(skillsScript, /GEO\.localizeExecutionError/);
+  const harmonized = GEO.localizeExecutionError('结果未知，可手动重新执行', { status: 'billing_pending' });
+  assert.match(harmonized, /系统未自动重发/);
+  assert.match(harmonized, /核对供应商后台或「用量明细」/);
+  assert.match(skillsScript, /GEO\.localizeExecutionError\(execution\.error_message,\s*execution\)/);
+  assert.match(skillsScript, /<div class="md-alert md-alert--\$\{alertVariant\}"><div class="md-alert-body">\$\{alertBody\}<\/div><\/div>/);
 });
 
 test('syncProjectHomeFactMetric shows universal C-position fact/conflict KPI and drops stale project updates', () => {

@@ -17,12 +17,16 @@
   // 1. Safe Markdown renderer for non-JSON reports
   // ═══════════════════════════════════════════════
 
-  function localizeExecutionError(raw) {
+  function localizeExecutionError(raw, execution = null) {
     const text = String(raw ?? "").trim();
     if (!text) return "";
     if (text === "Skill execution failed. Please review the brief and try again."
       || text === "Skill execution failed. Please try again or contact support.") {
       return "技能执行未完成，请核对输入信息与模型连接状态后重试。";
+    }
+    if (String(execution?.status || "").toLowerCase() === "billing_pending"
+      && text.includes("结果未知，可手动重新执行")) {
+      return "上游响应中断导致本次结果未知，系统未自动重发；请先核对供应商后台或「用量明细」，确认未产出有效结果后再手动重新执行。";
     }
     return text;
   }
