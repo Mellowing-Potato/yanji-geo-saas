@@ -410,6 +410,15 @@ test('quality-gate blocked execution offers non-charging concise-retry prefill a
   const container = new FakeNode('div', 'skillExecutionResult');
   const nextCard = Object.assign(new FakeNode('div'), { className: 'skill-next-card' });
   const actionsRow = Object.assign(new FakeNode('div'), { className: 'skill-next-actions' });
+  // Simulate real browser NodeList (iterable, has length, does NOT have Array.prototype.some)
+  const rawQueryAll = actionsRow.querySelectorAll.bind(actionsRow);
+  actionsRow.querySelectorAll = (sel) => {
+    const items = rawQueryAll(sel);
+    return {
+      length: items.length,
+      [Symbol.iterator]: function* () { yield* items; },
+    };
+  };
   nextCard.appendChild(actionsRow);
   container.appendChild(nextCard);
 
@@ -433,7 +442,7 @@ test('quality-gate blocked execution offers non-charging concise-retry prefill a
   assert.equal(typeof GEO.enhanceQualityBlockedResult, 'function');
   GEO.enhanceQualityBlockedResult(execution, container);
 
-  const buttons = actionsRow.querySelectorAll('button');
+  const buttons = [...actionsRow.querySelectorAll('button')];
   const prefillBtn = buttons.find((b) => b.dataset.qualityRecovery === 'prefill');
   const saveDraftBtn = buttons.find((b) => b.dataset.qualityRecovery === 'save-draft');
   assert.ok(prefillBtn, 'Must render concise-retry prefill button');

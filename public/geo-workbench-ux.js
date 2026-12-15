@@ -717,7 +717,7 @@
       card.append(info, actionsHost);
       container.appendChild(card);
     }
-    const existingButtons = actionsHost.querySelectorAll?.("button") || [];
+    const existingButtons = Array.from(actionsHost.querySelectorAll?.("button") || []);
     if (existingButtons.some((btn) => Boolean(btn.dataset?.qualityRecovery))) return;
 
     const prefillBtn = document.createElement("button");
