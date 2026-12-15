@@ -8,11 +8,6 @@
     },
     {
       "tag": "select",
-      "id": "accountSel",
-      "name": "account_id"
-    },
-    {
-      "tag": "select",
       "id": "platformSel",
       "name": "platform",
       "required": true
@@ -23,6 +18,11 @@
       "name": "custom_platform",
       "type": "text",
       "maxlength": "64"
+    },
+    {
+      "tag": "select",
+      "id": "accountSel",
+      "name": "account_id"
     },
     {
       "tag": "select",

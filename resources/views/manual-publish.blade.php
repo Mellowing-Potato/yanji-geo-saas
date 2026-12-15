@@ -109,10 +109,6 @@
                         <span class="fld-label">人设</span>
                         <select name="persona_id" id="personaSel" required><option value="">选择人设…</option></select>
                     </label>
-                    <label class="fld" for="accountSel">
-                        <span class="fld-label">账号</span>
-                        <select name="account_id" id="accountSel"><option value="">选择账号…</option></select>
-                    </label>
                     <label class="fld" for="platformSel">
                         <span class="fld-label">平台</span>
                         <select name="platform" id="platformSel" required></select>
@@ -120,6 +116,10 @@
                     <label class="fld" id="customPlatformFld" hidden for="customPlatform">
                         <span class="fld-label">自定义平台名（选「自定义」时必填）</span>
                         <input type="text" name="custom_platform" id="customPlatform" maxlength="64" placeholder="平台名称，≤64 字">
+                    </label>
+                    <label class="fld" for="accountSel">
+                        <span class="fld-label">账号</span>
+                        <select name="account_id" id="accountSel"><option value="">选择账号…</option></select>
                     </label>
                     <label class="fld" for="typeSel">
                         <span class="fld-label">类型</span>

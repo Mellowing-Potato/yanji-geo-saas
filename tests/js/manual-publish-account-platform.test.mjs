@@ -107,6 +107,13 @@ assert('编辑：平台下拉 change 会重新拉账号', /editPlatform[\s\S]{0,
 /* 建单失败时必须清掉上一单留下的风险扫描框 */
 const submitNew = extractFunction(source, 'submitNew');
 assert('建单：提交时先清空 #riskBox', /#riskBox[\s\S]{0,120}hidden\s*=\s*true/.test(submitNew), true);
+assert('建单：创建成功后自动打开新发布单详情页', /typeof showDetail === 'function'[\s\S]{0,80}showDetail\(j\.data\.id\)/.test(submitNew), true);
+
+const renderRiskBox = extractFunction(source, 'renderRiskBox');
+assert('建单：合规风险提示说明已通过且未命中敏感词', /合规风险检查：/.test(renderRiskBox) && /已通过（未命中敏感词，可继续发布）/.test(renderRiskBox), true);
+
+const blade = readFileSync(resolve(HERE, '../../resources/views/manual-publish.blade.php'), 'utf8');
+assert('建单表单：「平台」排在「账号」之前以匹配过滤顺序', blade.indexOf('id="platformSel"') < blade.indexOf('id="accountSel"'), true);
 
 console.log('');
 if (failures === 0) {

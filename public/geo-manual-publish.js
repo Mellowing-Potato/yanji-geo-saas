@@ -207,7 +207,7 @@
   function riskPill(r) {
     if (r === 'blocked') return '<span class="pill bad">拦截</span>';
     if (r === 'warning') return '<span class="pill warn">警告</span>';
-    return '<span class="pill ok">干净</span>';
+    return '<span class="pill ok">通过</span>';
   }
   function loading(host) { host.innerHTML = '<div class="skeleton" role="status" aria-label="加载中"><div class="sk w80"></div><div class="sk w60"></div><div class="sk w40"></div></div>'; }
 
@@ -933,8 +933,10 @@
     var rs = (data && data.risk_status) || 'clean';
     var rr = (data && data.risk_result) || {};
     var cls = rs === 'blocked' ? 'block' : (rs === 'warning' ? 'warn' : 'clean');
-    var label = rs === 'blocked' ? '拦截' : (rs === 'warning' ? '警告' : '干净');
-    var html = '<strong>风险扫描：' + label + '</strong>';
+    var label = rs === 'blocked'
+      ? '已拦截（命中禁用词，修改后才可发布）'
+      : (rs === 'warning' ? '有提醒（命中提醒词，建议核对后再发布）' : '已通过（未命中敏感词，可继续发布）');
+    var html = '<strong>合规风险检查：' + label + '</strong>';
     var ms = (rr && Array.isArray(rr.matches)) ? rr.matches : [];
     // 防御性：平台红线词绝不在作者界面渲染（服务端已按 origin 过滤，这里兜底）。
     ms = ms.filter(function (m) { return m.origin !== 'platform'; });
@@ -1007,6 +1009,7 @@
         var cf = $('#customPlatformFld'); if (cf) cf.hidden = true;
         syncTypeUi(''); // 重置后类型回到默认（文章），重新同步显隐 + 加载文章
         loadList();
+        if (typeof showDetail === 'function' && j.data && j.data.id) showDetail(j.data.id);
       })
       .catch(function (err) {
         if (err.message === 'HTTP 401' || err.message === 'HTTP 403') return;
