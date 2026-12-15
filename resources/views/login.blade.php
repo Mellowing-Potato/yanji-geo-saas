@@ -49,6 +49,9 @@
                 <button type="button" data-mode="login" id="backToLogin" hidden>返回登录</button>
                 @if(config('instance.website_url'))<a href="{{ config('instance.website_url') }}" rel="noopener">品牌官网</a>@endif
             </div>
+            @if(!($registrationEnabled ?? false))
+                <p class="access-hint" id="loginAccessHint">当前实例未开放自助注册。请使用部署初始化时创建的管理员邮箱登录，或联系工作区管理员开通账号；本机个人便携版请通过安装目录的启动入口访问 <code>http://127.0.0.1</code> 免密进入。</p>
+            @endif
         </main>
         <div class="eco-note">{{ $instanceBrandName }} · GEO 内容优化平台</div>
     </div>

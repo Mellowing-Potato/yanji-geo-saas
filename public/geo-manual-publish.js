@@ -207,7 +207,7 @@
   function riskPill(r) {
     if (r === 'blocked') return '<span class="pill bad">拦截</span>';
     if (r === 'warning') return '<span class="pill warn">警告</span>';
-    return '<span class="pill ok">干净</span>';
+    return '<span class="pill ok">通过</span>';
   }
   function loading(host) { host.innerHTML = '<div class="skeleton" role="status" aria-label="加载中"><div class="sk w80"></div><div class="sk w60"></div><div class="sk w40"></div></div>'; }
 
@@ -300,7 +300,7 @@
         if (platformDraftSupported) {
           html += '<div class="detail-block" id="platformDraftHost"></div>';
         }
-        if (window.GEO_BROWSER_DRAFTS && window.GEO_BROWSER_DRAFTS.isSupported(p.platform, p.type)) {
+        if (window.GEO_BROWSER_DRAFTS && window.GEO_BROWSER_DRAFTS.isSupported(p)) {
           html += '<div id="browserDraftHost"></div>';
         }
         if (p.draft_url) {
@@ -346,7 +346,8 @@
           html += '</div>';
           /* 评审阻断项 4：转「完成」必须留发布链接当证据（服务层 422 强制），界面出表单收集 */
           if (next.indexOf('completed') !== -1) {
-            html += '<div class="run-form" id="completeForm" hidden>' +
+            html += '<div id="publicUrlBackfillHost"></div>' +
+              '<div class="run-form" id="completeForm" hidden>' +
               '<label class="fld fld-wide"><span class="fld-label">发布链接（完成必填，http/https）</span>' +
               '<input type="url" id="completeUrl" placeholder="https://…"></label>' +
               '<label class="fld fld-wide"><span class="fld-label">完成备注（可选，写入流转记录）</span>' +
@@ -386,6 +387,20 @@
         if (window.GEO_BROWSER_DRAFTS && $('#browserDraftHost')) {
           window.GEO_BROWSER_DRAFTS.mount({
             host: $('#browserDraftHost'), publication: p, canTransition: j.can_transition, apiPost: apiPost, apiGet: apiGet
+          });
+        }
+        if (window.GEO_PUBLIC_URL_BACKFILL && $('#publicUrlBackfillHost')) {
+          window.GEO_PUBLIC_URL_BACKFILL.mount({
+            host: $('#publicUrlBackfillHost'),
+            publication: p,
+            canComplete: j.can_transition && Array.isArray(j.allowed_next) && j.allowed_next.indexOf('completed') !== -1,
+            completeUrlInput: $('#completeUrl'),
+            apiPost: apiPost,
+            onCompleted: function () {
+              loadList();
+              detailLoadingId = null;
+              showDetail(id);
+            }
           });
         }
         var et = $('#editToggle');
@@ -918,8 +933,10 @@
     var rs = (data && data.risk_status) || 'clean';
     var rr = (data && data.risk_result) || {};
     var cls = rs === 'blocked' ? 'block' : (rs === 'warning' ? 'warn' : 'clean');
-    var label = rs === 'blocked' ? '拦截' : (rs === 'warning' ? '警告' : '干净');
-    var html = '<strong>风险扫描：' + label + '</strong>';
+    var label = rs === 'blocked'
+      ? '已拦截（命中禁用词，修改后才可发布）'
+      : (rs === 'warning' ? '有提醒（命中提醒词，建议核对后再发布）' : '已通过（未命中敏感词，可继续发布）');
+    var html = '<strong>合规风险检查：' + label + '</strong>';
     var ms = (rr && Array.isArray(rr.matches)) ? rr.matches : [];
     // 防御性：平台红线词绝不在作者界面渲染（服务端已按 origin 过滤，这里兜底）。
     ms = ms.filter(function (m) { return m.origin !== 'platform'; });
@@ -992,6 +1009,7 @@
         var cf = $('#customPlatformFld'); if (cf) cf.hidden = true;
         syncTypeUi(''); // 重置后类型回到默认（文章），重新同步显隐 + 加载文章
         loadList();
+        if (typeof showDetail === 'function' && j.data && j.data.id) showDetail(j.data.id);
       })
       .catch(function (err) {
         if (err.message === 'HTTP 401' || err.message === 'HTTP 403') return;

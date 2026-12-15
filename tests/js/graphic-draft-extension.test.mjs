@@ -109,7 +109,7 @@ test('graphic-bridge and graphic-worker register all 5 PUB-02 channels on shared
 
   assert.deepEqual(
     [...workerCtx.YANJI_ADAPTERS.registeredPlatforms()],
-    ['zhihu', 'weibo', 'toutiao', 'wechat', 'sohu', 'netease', 'baijiahao'],
+    ['zhihu', 'weibo', 'toutiao', 'wechat', 'sohu', 'netease', 'baijiahao', 'csdn', 'juejin', 'tencent_cloud', 'xiaohongshu', 'zhihu_answer'],
   );
 
   // Toutiao title > 30 chars rejected before opening tab
@@ -323,4 +323,250 @@ test('account mismatch, non-empty editor, unsafe image, captcha, missing draft b
   assert.equal(unconfirmed.result.code, 'filled_unconfirmed');
   assert.equal(unconfirmed.result.saved, false);
   assert.equal(unconfirmed.publishClicks, 0);
+});
+
+test('PUB-03 vertical channels (CSDN/Juejin/Tencent Cloud Markdown, Xiaohongshu note, Zhihu answer) save drafts only', async () => {
+  const verticalUrls = {
+    csdn: 'https://editor.csdn.net/md/',
+    juejin: 'https://juejin.cn/editor/drafts/new?v=2',
+    tencent_cloud: 'https://cloud.tencent.com/developer/article/write',
+    xiaohongshu: 'https://creator.xiaohongshu.com/publish/publish?from=menu&target=image',
+    zhihu_answer: 'https://www.zhihu.com/question/123456789',
+  };
+
+  for (const [platform, editorUrl] of Object.entries(verticalUrls)) {
+    const isMd = ['csdn', 'juejin', 'tencent_cloud'].includes(platform);
+    const isAnswer = platform === 'zhihu_answer';
+    const rawBody = isMd ? '## 要点\n\n**加粗**' : '纯文本草稿正文';
+    const payload = {
+      deliveryId: 202,
+      token: '00000000-0000-4000-8000-000000000002',
+      platform,
+      mode: isMd ? 'markdown' : 'plain_text',
+      requiresTitle: !isAnswer,
+      accountName: '官方认证号',
+      title: isAnswer ? '知乎回答 #123456789' : '垂直渠道标题',
+      html: null,
+      markdown: isMd ? rawBody : null,
+      plainText: rawBody,
+      textHash: createHash('sha256').update(rawBody.replace(/\s+/g, '')).digest('hex'),
+      imageCount: 0,
+      editorUrl,
+      expiresAt: Date.now() + 300000,
+    };
+
+    const url = new URL(editorUrl);
+    let msgHandler;
+    let finishResolve;
+    const finished = new Promise(resolve => { finishResolve = resolve; });
+    const stages = [];
+    let publishClicks = 0;
+    let draftClicks = 0;
+    let bodySavedText = platform === 'juejin' || isAnswer ? '草稿已保存' : '';
+
+    class TextArea {
+      tagName = 'TEXTAREA';
+      #v = '';
+      get value() { return this.#v; }
+      set value(v) { this.#v = v; }
+      dispatchEvent() {}
+    }
+    const titleEl = new TextArea();
+    const editorEl = isMd ? new TextArea() : {
+      tagName: 'DIV',
+      value: '',
+      textContent: '',
+      focus() {},
+      dispatchEvent(ev) {
+        if (ev.type === 'paste') {
+          ev.preventDefault();
+          this.textContent = ev.clipboardData.getData('text/plain');
+        }
+      },
+    };
+    const draftBtn = {
+      textContent: platform === 'xiaohongshu' ? '暂存离开' : '保存草稿',
+      disabled: false,
+      click() { draftClicks++; bodySavedText = '草稿已保存'; },
+    };
+    const publishBtn = {
+      textContent: isAnswer ? '发布回答' : '发布',
+      disabled: false,
+      click() { publishClicks++; },
+    };
+
+    const ctx = vm.createContext({
+      URL,
+      location: { href: url.href, origin: url.origin, pathname: url.pathname, hash: url.hash },
+      document: {
+        body: { get textContent() { return bodySavedText; } },
+        querySelector(sel) {
+          if (sel.includes('captcha') || sel === 'input[type="password"]') return null;
+          if (!isAnswer && (sel.includes('标题') || sel.includes('title'))) return titleEl;
+          if (sel.includes('textarea') || sel.includes('contenteditable')) return editorEl;
+          return null;
+        },
+        querySelectorAll(sel) {
+          if (sel.includes('button')) return (platform === 'juejin' || isAnswer) ? [publishBtn] : [publishBtn, draftBtn];
+          return [];
+        },
+        createRange: () => ({ selectNodeContents() {} }),
+      },
+      window: { getSelection: () => ({ removeAllRanges() {}, addRange() {} }) },
+      HTMLTextAreaElement: TextArea,
+      HTMLInputElement: TextArea,
+      Event: class {},
+      DataTransfer: class {
+        m = new Map();
+        setData(k, v) { this.m.set(k, v); }
+        getData(k) { return this.m.get(k) || ''; }
+      },
+      ClipboardEvent: class {
+        constructor(type, opts) { this.type = type; Object.assign(this, opts); this.defaultPrevented = false; }
+        preventDefault() { this.defaultPrevented = true; }
+      },
+      TextEncoder, Uint8Array, crypto: webcrypto,
+      Date: { now: (() => { let t = Date.now(); return () => { t += 500; return t; }; })() },
+      setTimeout(cb) { setImmediate(cb); },
+      chrome: {
+        runtime: {
+          getManifest: () => ({ version: '0.7.0' }),
+          onMessage: { addListener(cb) { msgHandler = cb; } },
+          async sendMessage(msg) {
+            if (msg.type.startsWith('YANJI_GRAPHIC_PROGRESS_')) { stages.push(msg.data); return { ok: true }; }
+            if (msg.type.startsWith('YANJI_GRAPHIC_FINISH_')) finishResolve(msg.result);
+            return { ok: true };
+          },
+        },
+      },
+    });
+    vm.runInContext(read('browser-extension/src/image-boundary.js'), ctx);
+    vm.runInContext(read('browser-extension/src/graphic-platforms.js'), ctx);
+    vm.runInContext(read('browser-extension/src/graphic-article.js'), ctx);
+
+    msgHandler({ type: 'YANJI_GRAPHIC_RUN', platform, payload }, {}, () => {});
+    const res = await finished;
+    assert.equal(res.ok, true, platform);
+    assert.equal(res.saved, true, platform);
+    assert.equal(res.published, false, platform);
+    assert.equal(publishClicks, 0, `${platform} must NEVER click publish`);
+    assert.deepEqual(stages.map(s => s.stage), ['filling', 'saving', 'saved'], platform);
+  }
+});
+
+test('juejin CodeMirror virtualized editor verifies via renderedTextHash on preview pane and reports sanitized draft_url', async () => {
+  const hash = (s) => createHash('sha256').update(String(s).replace(/[\s\u00a0\u200b-\u200d\ufeff]+/g, '')).digest('hex');
+  const md = '## 什么是GEO\n\n**言及**是开源工作台。';
+  const renderedClean = '什么是GEO言及是开源工作台。';
+  const mdHash = hash(md);
+  const renderedHash = hash(renderedClean);
+
+  async function runCodeMirrorCase({ tamperPreview = false } = {}) {
+    class TextArea {
+      #v = '';
+      tagName = 'TEXTAREA';
+      get value() { return this.#v; }
+      set value(v) { this.#v = String(v); }
+      dispatchEvent() {}
+      focus() {}
+    }
+    let finishResolve;
+    const finished = new Promise(resolve => { finishResolve = resolve; });
+    const stages = [];
+    let msgHandler = null;
+    const titleEl = new TextArea();
+    let previewText = '';
+    const loc = {
+      href: 'https://juejin.cn/editor/drafts/new?v=2',
+      origin: 'https://juejin.cn',
+      pathname: '/editor/drafts/new',
+      hash: '',
+    };
+    const cmTextarea = new TextArea();
+    cmTextarea.closest = (sel) => (sel === '.CodeMirror' ? { tagName: 'DIV' } : null);
+    cmTextarea.dispatchEvent = (ev) => {
+      if (ev && ev.type === 'input') {
+        // Real CodeMirror 5 ingests textarea value into its internal doc, renders preview, and clears textarea.value!
+        previewText = tamperPreview ? '被截断的预览正文' : renderedClean;
+        cmTextarea.value = '';
+        loc.href = 'https://juejin.cn/editor/drafts/7719096262658965544?token=should-strip';
+        loc.pathname = '/editor/drafts/7719096262658965544';
+      }
+    };
+    const previewEl = {
+      get textContent() { return '.theme{color:red}' + previewText; },
+      cloneNode() {
+        let stripped = false;
+        return {
+          querySelectorAll(sel) {
+            return sel.includes('style') ? [{ remove() { stripped = true; } }] : [];
+          },
+          get textContent() { return stripped ? previewText : '.theme{color:red}' + previewText; },
+        };
+      },
+    };
+    const ctx = vm.createContext({
+      URL,
+      location: loc,
+      document: {
+        body: { get textContent() { return previewText ? '保存成功' : ''; } },
+        querySelector(sel) {
+          if (sel.includes('captcha') || sel === 'input[type="password"]') return null;
+          if (sel.includes('title')) return titleEl;
+          if (sel.includes('CodeMirror textarea')) return cmTextarea;
+          if (sel.includes('markdown-body')) return previewEl;
+          return null;
+        },
+        querySelectorAll: () => [],
+        createRange: () => ({ selectNodeContents() {} }),
+      },
+      window: { getSelection: () => ({ removeAllRanges() {}, addRange() {} }) },
+      HTMLTextAreaElement: TextArea,
+      HTMLInputElement: TextArea,
+      Event: class { constructor(type) { this.type = type; } },
+      DataTransfer: class { m = new Map(); setData(k, v) { this.m.set(k, v); } },
+      ClipboardEvent: class { constructor(t, o) { this.type = t; Object.assign(this, o); } },
+      TextEncoder, Uint8Array, crypto: webcrypto,
+      Date: { now: (() => { let t = Date.now(); return () => { t += 150; return t; }; })() },
+      setTimeout(cb) { setImmediate(cb); },
+      chrome: {
+        runtime: {
+          getManifest: () => ({ version: '0.7.0' }),
+          onMessage: { addListener(cb) { msgHandler = cb; } },
+          async sendMessage(msg) {
+            if (msg.type.startsWith('YANJI_GRAPHIC_PROGRESS_')) { stages.push(msg.data); return { ok: true }; }
+            if (msg.type.startsWith('YANJI_GRAPHIC_FINISH_')) finishResolve(msg.result);
+            return { ok: true };
+          },
+        },
+      },
+    });
+    vm.runInContext(read('browser-extension/src/image-boundary.js'), ctx);
+    vm.runInContext(read('browser-extension/src/graphic-platforms.js'), ctx);
+    vm.runInContext(read('browser-extension/src/graphic-article.js'), ctx);
+
+    msgHandler({
+      type: 'YANJI_GRAPHIC_RUN',
+      platform: 'juejin',
+      payload: {
+        deliveryId: 91, token: 'tok-91', platform: 'juejin', mode: 'markdown', requiresTitle: true,
+        accountName: '', title: '掘金测试标题', html: null, markdown: md, plainText: md,
+        textHash: mdHash, renderedTextHash: renderedHash, imageCount: 0,
+        editorUrl: 'https://juejin.cn/editor/drafts/new?v=2', expiresAt: Date.now() + 600000,
+      },
+    }, {}, () => {});
+    const res = await finished;
+    return { res, stages };
+  }
+
+  const ok = await runCodeMirrorCase({ tamperPreview: false });
+  assert.equal(ok.res.ok, true);
+  assert.equal(ok.res.saved, true);
+  assert.equal(ok.res.published, false);
+  const savedStage = ok.stages.find(s => s.stage === 'saved');
+  assert.equal(savedStage?.draft_url, 'https://juejin.cn/editor/drafts/7719096262658965544');
+
+  const bad = await runCodeMirrorCase({ tamperPreview: true });
+  assert.equal(bad.res.ok, false);
+  assert.equal(bad.res.code, 'content_mismatch');
 });

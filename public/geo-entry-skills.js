@@ -1541,14 +1541,14 @@
     if (!usage || typeof usage !== "object") return "";
     const calls = Math.max(0, Number(usage.model_call_count) || 0);
     const stage = String(usage.recovery_stage || "");
-    const inFlightPrepared = (stage === "model_attempt_prepared" || stage === "embedding_attempt_prepared")
-      && isExecutionInFlight(execution?.status);
+    const inFlightPrepared = (stage === "model_attempt_prepared" || stage === "embedding_attempt_prepared") && isExecutionInFlight(execution?.status);
     const note = inFlightPrepared ? "模型正在思考并生成结果（长报告通常需要 30–120 秒），完成后会自动展示，请勿重复提交。"
       : stage === "known_chunk_identity_conflict" ? "请求身份冲突，需核对已保存结果；继续恢复可能产生新的模型调用。"
       : stage === "model_result_recorded" ? "模型结果已保存，正在恢复交付，不会重新调用模型。"
       : stage === "model_result_unrecorded" ? "模型响应已收到，本地用量待恢复；报告尚未交付。"
       : stage ? "原模型请求待核验，尚未交付；请勿重复发起。" : "";
-    return `<p class="muted">已记录 ${calls.toLocaleString("zh-CN")} 次模型调用 · ${formatNumber(execution.token_usage)} tokens。${escapeHtml(note)}</p>`;
+    const hideZero = calls === 0 && !Number(execution?.token_usage) && typeof isExecutionInFlight === "function" && isExecutionInFlight(execution?.status);
+    return hideZero ? (note ? `<p class="muted">${escapeHtml(note)}</p>` : "") : `<p class="muted">已记录 ${calls.toLocaleString("zh-CN")} 次模型调用 · ${formatNumber(execution.token_usage)} tokens。${escapeHtml(note)}</p>`;
   }
 
   function skillQualityWarning(execution) {
@@ -1567,7 +1567,7 @@
       article_body_complete_length: "可发布正文长度不足",
       publishable_article_2000_to_4000_chars: "可发布正文不在 2000-4000 字范围内",
       publishable_article_available: "没有取得完整的可发布正文",
-      publishable_article_matches_review: "最终正文尚未完成对应的质量检查",
+      publishable_article_matches_review: "最终正文尚未完成对应的质量检查", core_answer_80_to_120_chars: "首段核心回答不在 80-120 字范围内",
       required_sections_present: "必需章节未全部生成",
       "required sections present": "必需章节未全部生成",
       "必需章节完整": "必需章节未全部生成",

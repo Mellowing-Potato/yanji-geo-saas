@@ -179,11 +179,11 @@ class ProjectPublicationAccountsTest extends TestCase
             file_put_contents($path, $response->getContent());
             $zip = new ZipArchive;
             $this->assertTrue($zip->open($path));
-            $this->assertSame(19, $zip->numFiles);
+            $this->assertSame(23, $zip->numFiles);
             $this->assertSame(file_get_contents(base_path('LICENSE')), $zip->getFromName('LICENSE'));
             $this->assertSame(file_get_contents(base_path('NOTICE')), $zip->getFromName('NOTICE'));
             $manifest = json_decode($zip->getFromName('manifest.json'), true);
-            $this->assertSame('0.6.0', $manifest['version']);
+            $this->assertSame('0.7.0', $manifest['version']);
             foreach (['src/instance-config.js', 'src/instance-runtime.js', 'src/adapter-framework.js', 'src/image-boundary.js', 'src/graphic-platforms.js', 'src/publishing-worker.js', 'src/weibo-worker.js', 'src/weibo-bridge.js', 'src/weibo-article.js', 'src/graphic-bridge.js', 'src/graphic-worker.js', 'src/graphic-article.js'] as $file) {
                 $this->assertNotFalse($zip->locateName($file));
             }

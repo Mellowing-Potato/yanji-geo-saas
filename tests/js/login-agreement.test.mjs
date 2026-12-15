@@ -17,7 +17,7 @@ function element(dataset = {}) {
     reportValidity() {this.validityChecked = true; return true;}};
 }
 function setup({terms = true, redirect = '', reset = false} = {}) {
-  const ids = Object.fromEntries(['email','name','password','confirmPassword','passwordFields','confirmFields','nameFields','backToLogin','forgotPassword','registerAccount','submitLogin','loginTitle','loginMessage','geoLoginForm',...(terms ? ['terms'] : [])].map(id => [id, element()]));
+  const ids = Object.fromEntries(['email','name','password','confirmPassword','passwordFields','confirmFields','nameFields','backToLogin','forgotPassword','registerAccount','loginAccessHint','submitLogin','loginTitle','loginMessage','geoLoginForm',...(terms ? ['terms'] : [])].map(id => [id, element()]));
   const modes = ['login','register','forgot'].map(mode => element({mode}));
   const calls = [], stored = new Map(); let redirected = '', removedQuery = false;
   const query = reset ? '?mode=reset&token=test-reset-token&email=local%40example.com' : '?redirect_to='+encodeURIComponent(redirect);
@@ -42,7 +42,8 @@ register.ids.password.value='test-password'; register.ids.confirmPassword.value=
 await register.submit(); assert.equal(register.calls.length,0);
 register.ids.confirmPassword.value='test-password'; register.ids.name.value='本地用户'; await register.submit();
 assert.equal(register.calls[0].path,'/api/v1/account/register');
-const reset=setup({terms:false,reset:true}); assert.equal(reset.removedQuery(),true); await reset.submit();
+const reset=setup({terms:false,reset:true}); assert.equal(reset.removedQuery(),true); assert.equal(reset.ids.loginAccessHint.hidden,true); await reset.submit();
 assert.equal(reset.calls[0].path,'/api/v1/account/reset-password'); assert.equal(reset.calls[0].body.token,'test-reset-token');
 assert.equal(reset.redirected(),''); assert.equal(reset.ids.password.value,''); assert.equal(reset.stored.size,0);
+assert.equal(gated.ids.loginAccessHint.hidden,false); gated.modes[2].dispatch('click'); assert.equal(gated.ids.loginAccessHint.hidden,true);
 console.log('Local login: optional agreements, credential submission, confirmation, safe redirect and reset-token handling passed.');

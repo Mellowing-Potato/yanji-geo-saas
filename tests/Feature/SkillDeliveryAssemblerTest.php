@@ -185,5 +185,19 @@ class SkillDeliveryAssemblerTest extends TestCase
         $structuredMissing = $assembler->coreAnswerCheck(['title' => '示例标题'], $mdWithOpening);
         $this->assertFalse($structuredMissing['passed']);
         $this->assertSame(0, $structuredMissing['chars']);
+
+        // 5. withPublishableChecks 在纯 Markdown 兜底模式（structured 为空）必须透传 $content 进行首段核验
+        $mdArticle = "# 示例标题\n\n{$opening95}\n\n## 一、展开\n\n".str_repeat('正', 2400);
+        $checked = $assembler->withPublishableChecks(
+            ['passed' => true, 'checks' => [], 'publishable_article_sha256' => hash('sha256', $mdArticle)],
+            'yao-geo-explainer-builder',
+            $mdArticle,
+            [],
+        );
+        $coreEntry = collect($checked['checks'])->firstWhere('name', 'core_answer_80_to_120_chars');
+        $this->assertIsArray($coreEntry);
+        $this->assertTrue($coreEntry['passed'], 'withPublishableChecks must pass $content to coreAnswerCheck in fallback mode');
+        $this->assertSame(95, $coreEntry['chars']);
+        $this->assertTrue($checked['passed']);
     }
 }

@@ -6,6 +6,7 @@ use App\Services\Outbound\OutboundRequestBlockedException;
 use App\Services\Outbound\OutboundRequestFailedException;
 use App\Services\Outbound\SafeOutboundHttpClient;
 use App\Services\Outbound\SecureHttpFactory;
+use App\Support\ExecutionTimeLimit;
 use Illuminate\Http\Client\Response;
 
 /** One bounded outbound request per call. No retries, redirects or private protocol. */
@@ -49,6 +50,7 @@ final class ModelEndpointClient
             },
             embedding: $isEmbedding,
             image: $isImage,
+            timeout: $timeout,
         );
     }
 
@@ -88,6 +90,7 @@ final class ModelEndpointClient
         return $this->request(
             fn () => app(MagpieGateway::class)->post($connection->profile, $payload + ['stream' => false], $timeout),
             magpie: true,
+            timeout: $timeout,
         );
     }
 
@@ -111,6 +114,7 @@ final class ModelEndpointClient
             fn () => app(MagpieGateway::class)->postEmbedding($connection->profile, $payload, $timeout),
             embedding: true,
             magpie: true,
+            timeout: $timeout,
         );
     }
 
@@ -133,6 +137,7 @@ final class ModelEndpointClient
                     $maxBytes,
                 ),
                 image: true,
+                timeout: $timeout,
             );
             $result['resolved_model'] = $resolvedModel;
 
@@ -148,6 +153,7 @@ final class ModelEndpointClient
             },
             magpie: true,
             image: true,
+            timeout: $timeout,
         );
         $result['resolved_model'] = $resolvedModel;
 
@@ -178,11 +184,12 @@ final class ModelEndpointClient
     }
 
     /** @param callable(): Response $send */
-    private function request(callable $send, bool $embedding = false, bool $magpie = false, bool $image = false): array
+    private function request(callable $send, bool $embedding = false, bool $magpie = false, bool $image = false, int $timeout = 120): array
     {
         $start = microtime(true);
+        $requiredPhpSeconds = min(max($timeout, 30) + 30, 420);
         try {
-            $response = $send();
+            $response = ExecutionTimeLimit::ensureAtLeast($requiredPhpSeconds, $send);
             $body = $response->json();
             $malformed = ! is_array($body)
                 || ($magpie && ! $embedding && ! $image && ! isset($body['error'])

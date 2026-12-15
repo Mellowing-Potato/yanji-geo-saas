@@ -1066,4 +1066,12 @@
   } else {
     init();
   }
+  document.addEventListener('click', function (event) {
+    var target = event && event.target;
+    if (!target || target.tagName !== 'INPUT' || target.disabled || target.readOnly) return;
+    var type = String(target.type || '').toLowerCase();
+    if ((type === 'date' || type === 'datetime-local') && typeof target.showPicker === 'function') {
+      try { target.showPicker(); } catch (error) { /* Native picker is optional. */ }
+    }
+  });
 })();

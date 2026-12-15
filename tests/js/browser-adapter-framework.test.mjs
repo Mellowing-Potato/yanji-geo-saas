@@ -16,7 +16,7 @@ test('adapter framework keeps storage-only permissions, no host_permissions, and
   const manifest = JSON.parse(read('browser-extension/manifest.json'));
   assert.deepEqual(manifest.permissions, ['storage']);
   assert.equal(manifest.host_permissions, undefined);
-  assert.equal(manifest.content_scripts.length, 4);
+  assert.equal(manifest.content_scripts.length, 5);
   assert.deepEqual(manifest.content_scripts[1].matches, [
     'https://zhuanlan.zhihu.com/write*',
     'https://zhuanlan.zhihu.com/p/*/edit*',
@@ -31,6 +31,11 @@ test('adapter framework keeps storage-only permissions, no host_permissions, and
     'https://mp.sohu.com/mpfe/v4/contentManagement/news/addarticle*',
     'https://mp.163.com/*',
     'https://baijiahao.baidu.com/builder/rc/edit*',
+    'https://editor.csdn.net/md*',
+    'https://juejin.cn/editor/drafts/*',
+    'https://cloud.tencent.com/developer/article/write*',
+    'https://creator.xiaohongshu.com/publish/publish*',
+    'https://www.zhihu.com/question/*',
   ]);
 
   const stored = new Map();

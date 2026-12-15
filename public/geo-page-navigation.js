@@ -1,6 +1,17 @@
 /* Shared tenant navigation for the four standalone workbench pages. */
 (function () {
   'use strict';
+  function openNativeDatePicker(event) {
+    var target = event && event.target;
+    if (!target || target.tagName !== 'INPUT' || target.disabled || target.readOnly) return;
+    var type = String(target.type || '').toLowerCase();
+    if (type !== 'date' && type !== 'datetime-local') return;
+    if (typeof target.showPicker !== 'function') return;
+    try { target.showPicker(); } catch (error) { /* Native picker is optional or blocked without user gesture. */ }
+  }
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    document.addEventListener('click', openNativeDatePicker);
+  }
   let workspaceShellState = null;
   let workspacePageSession = null, workspacePageProjectId = null;
   function initWorkspaceNavGroups(root = document) {

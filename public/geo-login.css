@@ -137,6 +137,16 @@ a:hover { text-decoration: underline; }
 code { color: var(--md-primary); font-family: var(--md-font-mono), monospace; }
 .footer { margin-top: var(--md-space-4); color: var(--md-text-muted); font-size: var(--md-fs-sm); line-height: var(--md-leading-ui); }
 .footer a { color: var(--md-primary); }
+.access-hint {
+  margin: var(--md-space-4) 0 0;
+  padding: var(--md-space-3) var(--md-space-4);
+  border: 1px solid var(--md-border);
+  border-radius: var(--md-radius-sm);
+  background: var(--md-bg-page);
+  color: var(--md-text-muted);
+  font-size: var(--md-fs-xs);
+  line-height: var(--md-leading-body);
+}
 
 [hidden] { display: none !important; }
 .code-row input { min-width: 0; }

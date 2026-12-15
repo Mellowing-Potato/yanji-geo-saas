@@ -213,6 +213,22 @@ test('running skill with prepared checkpoint shows normal progress instead of al
   });
   assert.match(runningText, /模型正在思考并生成结果/);
   assert.doesNotMatch(runningText, /原模型请求待核验/);
+  assert.doesNotMatch(runningText, /已记录 0 次模型调用/);
+  assert.doesNotMatch(runningText, /0 tokens/);
+
+  const runningNoStageZero = billingLine({
+    status: 'running',
+    token_usage: 0,
+    billing: { model_call_count: 0, recovery_stage: '' },
+  });
+  assert.equal(runningNoStageZero, '');
+
+  const runningWithCalls = billingLine({
+    status: 'running',
+    token_usage: 1200,
+    billing: { model_call_count: 1, recovery_stage: 'model_attempt_prepared' },
+  });
+  assert.match(runningWithCalls, /已记录 1 次模型调用 · 1200 tokens/);
 
   const unknownText = billingLine({
     status: 'failed',
@@ -220,6 +236,9 @@ test('running skill with prepared checkpoint shows normal progress instead of al
     billing: { model_call_count: 1, recovery_stage: 'model_attempt_unknown' },
   });
   assert.match(unknownText, /原模型请求待核验/);
+  assert.match(unknownText, /已记录 1 次模型调用/);
+
+  assert.match(skillsScript, /core_answer_80_to_120_chars:\s*"首段核心回答不在 80-120 字范围内"/);
 });
 
 test('localizeExecutionError translates legacy English skill fallback strings and wires into geo-entry-skills.js', () => {
@@ -267,4 +286,48 @@ test('portable desktop mode hides multi-tenant platformAdminSection while server
   assert.match(entrySrc, /const showPlatformAdmin = payload\?\.user\?\.role === "platform_admin" && config\.desktopMode !== true;/);
   assert.match(navSrc, /var showPlatformAdmin = user\.role === 'platform_admin' && sidebar\.dataset\.desktopMode !== 'true';/);
   assert.match(sidebarBlade, /data-desktop-mode=/);
+});
+
+test('clicking anywhere on date or datetime-local inputs invokes showPicker safely across workbench pages', () => {
+  const navSrc = readFileSync(new URL('../../public/geo-page-navigation.js', import.meta.url), 'utf8');
+  const listeners = new Map();
+  const doc = {
+    getElementById: () => null,
+    querySelectorAll: () => [],
+    addEventListener(type, fn) { listeners.set(type, fn); },
+  };
+  vm.runInNewContext(navSrc, {
+    document: doc,
+    window: { location: { search: '', pathname: '/manual-publish', origin: 'http://127.0.0.1:8010' }, addEventListener() {} },
+    localStorage: { getItem: () => null, setItem() {} },
+    URLSearchParams,
+    Number,
+    String,
+    JSON,
+  });
+  const onClick = listeners.get('click');
+  assert.equal(typeof onClick, 'function', 'geo-page-navigation.js must register a delegated click listener for date pickers');
+
+  let datetimeOpened = 0;
+  onClick({ target: { tagName: 'INPUT', type: 'datetime-local', disabled: false, readOnly: false, showPicker() { datetimeOpened++; } } });
+  assert.equal(datetimeOpened, 1);
+
+  let dateOpened = 0;
+  onClick({ target: { tagName: 'INPUT', type: 'date', disabled: false, readOnly: false, showPicker() { dateOpened++; } } });
+  assert.equal(dateOpened, 1);
+
+  let textOpened = 0;
+  onClick({ target: { tagName: 'INPUT', type: 'text', disabled: false, readOnly: false, showPicker() { textOpened++; } } });
+  assert.equal(textOpened, 0);
+
+  let disabledOpened = 0;
+  onClick({ target: { tagName: 'INPUT', type: 'datetime-local', disabled: true, readOnly: false, showPicker() { disabledOpened++; } } });
+  onClick({ target: { tagName: 'INPUT', type: 'date', disabled: false, readOnly: true, showPicker() { disabledOpened++; } } });
+  assert.equal(disabledOpened, 0);
+
+  // Unsupported browser (missing showPicker) or NotAllowedError must not throw.
+  assert.doesNotThrow(() => {
+    onClick({ target: { tagName: 'INPUT', type: 'datetime-local', disabled: false, readOnly: false } });
+    onClick({ target: { tagName: 'INPUT', type: 'datetime-local', disabled: false, readOnly: false, showPicker() { throw new Error('NotAllowedError'); } } });
+  });
 });

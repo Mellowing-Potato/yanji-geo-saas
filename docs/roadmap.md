@@ -58,7 +58,14 @@
     - [ ] 网易号真实账号草稿实测
     - [ ] 百家号真实账号草稿实测
 - [ ] **PUB-03 第二批垂直渠道**：CSDN、稀土掘金、腾讯云开发者社区（Markdown 草稿）、知乎回答草稿、小红书图文笔记草稿预填。
+  - 已完成后端 `GraphicBrowserDraftService` 扩展（Markdown / 纯文本 / 知乎问题回答）、前端 `public/geo-browser-drafts.js` 及 `0.7.0` 扩展 5 渠道草稿适配器，自动化测试已覆盖；以下 5 个渠道真实账号现场验收尚未执行，保持未勾选：
+    - [ ] CSDN Markdown 草稿真实账号实测
+    - [ ] 稀土掘金 Markdown 草稿真实账号实测
+    - [ ] 腾讯云开发者社区 Markdown 草稿真实账号实测
+    - [ ] 知乎回答草稿真实账号实测
+    - [ ] 小红书图文笔记草稿预填真实账号实测
 - [ ] **PUB-04 发布后回传公开链接**：使用者在平台完成公开发布后，由浏览器助手在用户确认后回填真实公开链接到发布单，衔接 GEO-08 漂移复核与 GEO-08B 回链漏斗；未拿到真实公开链接不登记为已发布。
+  - 已完成后端 `POST /api/v1/manual-publications/{id}/backfill-public-url`（强制 `user_confirmed=true` 与 `PublicationPlatform::acceptsPublishedUrl` 严格校验，完成后自动纳入 GEO-08 漂移复核目标与 GEO-08B 回链漏斗）、前端 `public/geo-public-url-backfill.js` 及 `0.7.0` 扩展只读公开页检测器（`public-url-rules.js` / `public-url-detector.js` / `public-url-worker.js` / `public-url-bridge.js`，权限保持仅 `storage`）；真实 Chrome + 真实公开发布页回传验收尚未执行，保持未勾选。
 
 ## TASK-002 便携部署（本地开发顺序）
 

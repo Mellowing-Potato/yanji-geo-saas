@@ -13,6 +13,7 @@ use App\Services\Publishing\ManualPublicationService;
 use App\Services\Publishing\PlatformPublicationDraftService;
 use App\Services\Publishing\ProjectPublicationAccounts;
 use App\Services\Publishing\PublicationCopyFormatter;
+use App\Services\Publishing\PublicationPlatform;
 use DomainException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -232,6 +233,61 @@ class ManualPublicationController extends Controller
         return response()->json([
             'data' => $publication,
             'message' => __('admin.manual_publications.message.transitioned'),
+        ]);
+    }
+
+    public function backfillPublicUrl(Request $request, int $id): JsonResponse
+    {
+        $user = $request->user();
+        $publication = ManualPublication::query()->whereKey($id)->firstOrFail();
+
+        $validated = $request->validate([
+            'public_url' => ['required', 'string', 'max:2000'],
+            'revision' => ['required', 'integer', 'min:1'],
+            'user_confirmed' => ['required', 'accepted'],
+            'source' => ['sometimes', 'string', 'in:browser_extension,manual'],
+            'helper_version' => ['nullable', 'string', 'max:24', 'regex:/^\d+(?:\.\d+){0,3}$/D'],
+            'result_note' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        $publicUrl = trim((string) $validated['public_url']);
+        if (! PublicationPlatform::acceptsPublishedUrl((string) $publication->platform, $publicUrl)) {
+            return response()->json([
+                'message' => '该链接不是有效的目标平台公开文章地址（编辑器、草稿页、后台、主页或含会话凭据的地址不能登记为已发布）。',
+            ], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        $source = (string) ($validated['source'] ?? 'browser_extension');
+        $prefix = $source === 'browser_extension'
+            ? '用户确认浏览器助手回传公开链接'.(! empty($validated['helper_version']) ? '（助手 '.$validated['helper_version'].'）' : '')
+            : '用户确认手动回填公开链接';
+        $note = trim((string) ($validated['result_note'] ?? ''));
+        $auditNote = $note !== '' ? $prefix.'：'.$note : $prefix;
+
+        try {
+            $completed = $this->service->transition(
+                $publication,
+                ManualPublication::STATUS_COMPLETED,
+                (int) $validated['revision'],
+                $user,
+                $publicUrl,
+                $auditNote,
+            );
+        } catch (DomainException $exception) {
+            return response()->json(['message' => $exception->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
+        } catch (ManualPublicationConflictException $exception) {
+            return response()->json(['message' => $exception->getMessage()], Response::HTTP_CONFLICT);
+        }
+
+        return response()->json([
+            'data' => $completed,
+            'linkage' => [
+                'geo08_drift_check_eligible' => true,
+                'geo08b_backlink_stage' => 'published_public_url',
+                'completion_url' => $completed->completion_url,
+                'article_id' => $completed->article_id,
+            ],
+            'message' => '已回填真实公开链接并完成发布单，已纳入 GEO-08 漂移复核与 GEO-08B 回链漏斗。',
         ]);
     }
 

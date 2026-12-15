@@ -26,13 +26,17 @@ class BrowserExtensionInstanceTest extends TestCase
             $this->assertStringNotContainsString('untrusted.example.test', $zip->getFromName('src/instance-config.js'));
             $this->assertStringContainsString('https://yanji.example.test', $zip->getFromName('README.md'));
             $this->assertStringContainsString($package->instance()['id'], $package->filename());
-            $this->assertSame(19, $zip->numFiles);
+            $this->assertSame(23, $zip->numFiles);
             $this->assertNotFalse($zip->locateName('src/adapter-framework.js'));
             $this->assertNotFalse($zip->locateName('src/image-boundary.js'));
             $this->assertNotFalse($zip->locateName('src/graphic-platforms.js'));
             $this->assertNotFalse($zip->locateName('src/graphic-bridge.js'));
             $this->assertNotFalse($zip->locateName('src/graphic-worker.js'));
             $this->assertNotFalse($zip->locateName('src/graphic-article.js'));
+            $this->assertNotFalse($zip->locateName('src/public-url-rules.js'));
+            $this->assertNotFalse($zip->locateName('src/public-url-detector.js'));
+            $this->assertNotFalse($zip->locateName('src/public-url-worker.js'));
+            $this->assertNotFalse($zip->locateName('src/public-url-bridge.js'));
             $this->assertSame(file_get_contents(base_path('LICENSE')), $zip->getFromName('LICENSE'));
             $this->assertSame(file_get_contents(base_path('NOTICE')), $zip->getFromName('NOTICE'));
             $this->assertFalse($zip->locateName('.env'));

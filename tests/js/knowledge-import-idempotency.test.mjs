@@ -24,7 +24,7 @@ test('workbench loads the versioned import coordinator before the knowledge hand
 
 function harness({ storage = new Map(), crypto = webcrypto } = {}) {
   const state = { selectedKbId: 31, selectedProject: { id: 21 }, session: { tenant: { id: 11, subdomain: 'workspace-a' }, user: { id: 101 } }, kbDocuments: [], knowledgeBases: [] };
-  const node = () => ({ textContent: '', disabled: false, handlers: {}, addEventListener(name, fn) { this.handlers[name] = fn; } });
+  const node = () => ({ textContent: '', dataset: {}, disabled: false, handlers: {}, addEventListener(name, fn) { this.handlers[name] = fn; } });
   const makeForm = () => {
     const form = node();
     form.file = { ...node(), files: [material()] }; form.url = { value: 'https://example.com/material' };
@@ -37,14 +37,14 @@ function harness({ storage = new Map(), crypto = webcrypto } = {}) {
   const upload = makeForm(), url = makeForm();
   const elements = { kbUploadForm: upload, kbIngestUrlForm: url, kbDetailMessage: node() };
   const calls = [];
-  const h = { state, upload, url, elements, calls, storage, reply: async () => ({ data: { id: 41 } }) };
+  const h = { state, upload, url, elements, calls, storage, statsReloaded: 0, reply: async () => ({ data: { id: 41 } }) };
   class BrowserFormData extends FormData {
     constructor(form) { super(); if (form) this.append('url', form.url.value); }
   }
   const sessionStorage = { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key) };
   const tenantSubdomain = () => state.session.tenant.subdomain;
-  const GEO = { state, elements, tenantSubdomain, setMessage: (node, text) => { if (node) node.textContent = text; },
-    validationMessage: error => error.message, formatNumber: String, loadKnowledgeStats() {},
+  const GEO = { state, elements, tenantSubdomain, setMessage: (node, text, variant = 'neutral') => { if (node) { node.textContent = text; node.dataset.variant = variant; } },
+    validationMessage: error => error.message, formatNumber: String, loadKnowledgeStats() { h.statsReloaded++; },
     api: async (path, options = {}) => {
       if (options.method === 'POST') { calls.push({ path, options, tenant: state.session.tenant.id, project: state.selectedProject.id }); return h.reply(path, options); }
       return { data: [] };
@@ -168,4 +168,27 @@ test('recrawl double click and lost response also reuse one keyed action', async
   response.reject(new Error('response lost')); await Promise.all([one, two]);
   h.reply = async () => ({ data: { id: 41 } }); await h.recrawl();
   assert.equal(h.calls[1].options.headers['X-Idempotency-Key'], key);
+});
+
+test('upload immediately refreshes top stats and clicking upload again after reset reassures without red error', async () => {
+  const h = harness();
+  await h.submit('upload');
+  assert.equal(h.statsReloaded, 1, 'top knowledge stats must refresh right after upload instead of staying at 0');
+  assert.equal(h.upload.resets, 1);
+  assert.equal(h.upload.file.files.length, 0);
+  assert.equal(h.upload.message.dataset.variant, 'success');
+  assert.match(h.upload.message.textContent, /same\.txt/);
+
+  // User casually clicks upload again right after upload reset the file input
+  await h.submit('upload');
+  assert.equal(h.calls.length, 1, 'no duplicate request sent when file input is empty');
+  assert.notEqual(h.upload.message.dataset.variant, 'danger', 'must not flash red error after a successful upload');
+  assert.match(h.upload.message.textContent, /same\.txt/);
+  assert.match(h.upload.message.textContent, /下方文档列表/);
+
+  // Switching to another KB clears the previous KB filename reminder
+  h.close();
+  h.state.selectedKbId = 32;
+  await h.submit('upload');
+  assert.doesNotMatch(h.upload.message.textContent, /same\.txt/);
 });

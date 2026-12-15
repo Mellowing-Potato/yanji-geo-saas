@@ -455,7 +455,7 @@ class SkillDeliveryAssembler
             'passed' => is_string($report['publishable_article_sha256'] ?? null)
                 && hash_equals($report['publishable_article_sha256'], hash('sha256', $content)),
         ];
-        $coreCheck = $structured === null ? null : $this->coreAnswerCheck($structured);
+        $coreCheck = $structured === null ? null : $this->coreAnswerCheck($structured, $content);
         $replacedChecks = [$check['name'], $reviewCheck['name'], 'core_answer_80_to_120_chars'];
         $originalChecks = is_array($report['checks'] ?? null) ? $report['checks'] : [];
         $hasFailedCheck = in_array(false, array_map(

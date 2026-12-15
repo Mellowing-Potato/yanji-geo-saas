@@ -987,6 +987,7 @@ Route::prefix('v1')
                 Route::get('{id}', [ManualPublicationController::class, 'show'])->whereNumber('id');
                 Route::put('{id}', [ManualPublicationController::class, 'update'])->whereNumber('id');
                 Route::post('{id}/transition', [ManualPublicationController::class, 'transition'])->whereNumber('id');
+                Route::post('{id}/backfill-public-url', [ManualPublicationController::class, 'backfillPublicUrl'])->whereNumber('id')->middleware('throttle:20,1,public-url-backfill');
                 Route::get('{id}/copy-payload', [ManualPublicationController::class, 'copyPayload'])->whereNumber('id');
                 Route::post('{id}/draft-preparation', [ManualPublicationController::class, 'preparePlatformDraft'])->whereNumber('id');
                 Route::post('{id}/platform-draft', [ManualPublicationController::class, 'confirmPlatformDraft'])->whereNumber('id');

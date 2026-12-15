@@ -41,11 +41,12 @@ class GraphicBrowserDraftController extends Controller
             'token' => ['required', 'uuid'],
             'stage' => ['required', 'in:filling,saving,saved,error'],
             'code' => ['sometimes', 'string', 'max:80', 'regex:/^[a-z_]+$/D'],
-            'title' => ['required_if:stage,saved', 'string', 'max:128'],
+            'title' => ['sometimes', 'nullable', 'string', 'max:128'],
             'text_hash' => ['required_if:stage,saved', 'string', 'regex:/^[a-f0-9]{64}$/D'],
             'helper_version' => ['required_if:stage,saved', 'string', 'max:24'],
             'published' => ['sometimes', 'boolean'],
             'draft_label' => ['sometimes', 'nullable', 'string', 'max:120'],
+            'draft_url' => ['sometimes', 'nullable', 'string', 'max:500'],
         ]);
 
         return $this->run(fn () => $drafts->progress(

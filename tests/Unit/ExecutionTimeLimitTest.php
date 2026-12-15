@@ -57,6 +57,37 @@ class ExecutionTimeLimitTest extends TestCase
         $this->assertSame($original, (int) ini_get('max_execution_time'));
     }
 
+    public function test_ensure_at_least_raises_bounded_limit_without_shortening_higher_or_cli_limits(): void
+    {
+        $original = (int) ini_get('max_execution_time');
+        try {
+            // Bounded HTTP limit (30s) is raised to 150s and restored afterwards.
+            set_time_limit(30);
+            $seen = null;
+            ExecutionTimeLimit::ensureAtLeast(150, function () use (&$seen): void {
+                $seen = (int) ini_get('max_execution_time');
+            });
+            $this->assertSame(150, $seen);
+            $this->assertSame(30, (int) ini_get('max_execution_time'));
+
+            // Higher worker limit (420s) is NOT shortened to 150s.
+            set_time_limit(420);
+            ExecutionTimeLimit::ensureAtLeast(150, function () use (&$seen): void {
+                $seen = (int) ini_get('max_execution_time');
+            });
+            $this->assertSame(420, $seen);
+
+            // Unlimited CLI (0) is NOT bounded to 150s.
+            set_time_limit(0);
+            ExecutionTimeLimit::ensureAtLeast(150, function () use (&$seen): void {
+                $seen = (int) ini_get('max_execution_time');
+            });
+            $this->assertSame(0, $seen);
+        } finally {
+            set_time_limit($original);
+        }
+    }
+
     #[DataProvider('survivingProbes')]
     public function test_finished_task_does_not_kill_later_work(string $mode, int $previous): void
     {

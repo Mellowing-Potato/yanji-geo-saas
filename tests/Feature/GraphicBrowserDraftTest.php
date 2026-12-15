@@ -230,19 +230,189 @@ class GraphicBrowserDraftTest extends TestCase
             ])
             ->assertUnprocessable();
 
-        [$csdnTenant, , , , $csdnPub] = $this->fixture('pub02-csdn', 'csdn');
-        $this->api($csdnTenant)
-            ->getJson('/api/v1/manual-publications/'.$csdnPub->id.'/browser-draft')
+        [$redditTenant, , , , $redditPub] = $this->fixture('pub02-reddit', 'reddit');
+        $this->api($redditTenant)
+            ->getJson('/api/v1/manual-publications/'.$redditPub->id.'/browser-draft')
             ->assertOk()
             ->assertJsonPath('data.supported', false);
-        $this->api($csdnTenant)
-            ->postJson('/api/v1/manual-publications/'.$csdnPub->id.'/browser-draft/start', [
-                'revision' => $csdnPub->revision,
-                'publication_title' => 'CSDN 标题',
+        $this->api($redditTenant)
+            ->postJson('/api/v1/manual-publications/'.$redditPub->id.'/browser-draft/start', [
+                'revision' => $redditPub->revision,
+                'publication_title' => 'Reddit 标题',
             ])
             ->assertUnprocessable();
 
-        $this->assertSame(0, BrowserDraftDelivery::withoutGlobalScopes()->where('platform', 'csdn')->count());
+        $this->assertSame(0, BrowserDraftDelivery::withoutGlobalScopes()->where('platform', 'reddit')->count());
+    }
+
+    public function test_pub03_vertical_channels_support_markdown_xiaohongshu_note_and_zhihu_answer_drafts(): void
+    {
+        // 1) CSDN / Juejin / Tencent Cloud: native Markdown drafts requiring helper >= 0.7.0
+        foreach (['csdn', 'juejin', 'tencent_cloud'] as $platform) {
+            [$tenant, , , , $publication] = $this->fixture('pub03-'.str_replace('_', '-', $platform), $platform);
+            $show = $this->api($tenant)
+                ->getJson('/api/v1/manual-publications/'.$publication->id.'/browser-draft')
+                ->assertOk()
+                ->json('data');
+            $this->assertTrue($show['supported'], $platform);
+            $this->assertSame('markdown', $show['mode'], $platform);
+            $this->assertSame('0.7.0', $show['min_helper_version'], $platform);
+
+            $started = $this->api($tenant)
+                ->postJson('/api/v1/manual-publications/'.$publication->id.'/browser-draft/start', [
+                    'revision' => $publication->revision,
+                    'publication_title' => '技术实践指南',
+                ])
+                ->assertOk()
+                ->json('data');
+            $payload = $started['payload'];
+            $this->assertSame('markdown', $payload['mode'], $platform);
+            $this->assertNull($payload['html'], $platform);
+            $this->assertStringContainsString('**加粗正文**', $payload['markdown'], $platform);
+
+            foreach (['filling', 'saving'] as $stage) {
+                $this->api($tenant)
+                    ->postJson('/api/v1/manual-publications/'.$publication->id.'/browser-draft/progress', [
+                        'delivery_id' => $payload['deliveryId'],
+                        'token' => $started['request_token'],
+                        'stage' => $stage,
+                    ])->assertOk();
+            }
+
+            // Helper 0.6.0 rejected for PUB-03 channels; 0.7.0 accepted.
+            $this->api($tenant)
+                ->postJson('/api/v1/manual-publications/'.$publication->id.'/browser-draft/progress', [
+                    'delivery_id' => $payload['deliveryId'],
+                    'token' => $started['request_token'],
+                    'stage' => 'saved',
+                    'title' => $payload['title'],
+                    'text_hash' => $payload['textHash'],
+                    'helper_version' => '0.6.0',
+                    'published' => false,
+                ])->assertUnprocessable();
+
+            $this->api($tenant)
+                ->postJson('/api/v1/manual-publications/'.$publication->id.'/browser-draft/progress', [
+                    'delivery_id' => $payload['deliveryId'],
+                    'token' => $started['request_token'],
+                    'stage' => 'saved',
+                    'title' => $payload['title'],
+                    'text_hash' => $payload['textHash'],
+                    'helper_version' => '0.7.0',
+                    'published' => false,
+                    'draft_label' => '草稿已保存',
+                ])->assertOk()->assertJsonPath('data.status', 'saved');
+            $this->assertSame('in_progress', $publication->fresh()->status, $platform);
+        }
+
+        // 2) Xiaohongshu image-note: title <= 20 chars, body <= 1000 chars, target=image
+        [$xhsTenant, , , , $xhsPub] = $this->fixture('pub03-xhs', 'xiaohongshu');
+        $this->api($xhsTenant)
+            ->postJson('/api/v1/manual-publications/'.$xhsPub->id.'/browser-draft/start', [
+                'revision' => $xhsPub->revision,
+                'publication_title' => str_repeat('字', 21),
+            ])->assertUnprocessable();
+        $xhsStarted = $this->api($xhsTenant)
+            ->postJson('/api/v1/manual-publications/'.$xhsPub->id.'/browser-draft/start', [
+                'revision' => $xhsPub->revision,
+                'publication_title' => '小红书图文笔记标题',
+            ])->assertOk()->json('data');
+        $this->assertSame('https://creator.xiaohongshu.com/publish/publish?from=menu&target=image', $xhsStarted['payload']['editorUrl']);
+        $this->assertSame('plain_text', $xhsStarted['payload']['mode']);
+
+        // 3) Zhihu answer draft: comment publication with valid Zhihu question URL
+        [$zhTenant, $zhUser, , $zhAccount] = $this->fixture('pub03-zh-ans', 'zhihu');
+        TenantContext::set($zhTenant);
+        $answerPub = app(ManualPublicationService::class)->create([
+            'type' => 'comment',
+            'persona_id' => $zhAccount->persona_id,
+            'account_id' => $zhAccount->id,
+            'assigned_user_id' => $zhUser->id,
+            'platform' => 'zhihu',
+            'target_url' => 'https://www.zhihu.com/question/123456789?utm_source=test',
+            'target_context' => 'GEO 如何做信源建设？',
+            'content' => '这是一条结构化知乎回答草稿内容。',
+        ], $zhUser);
+        $answerPub->update(['status' => 'in_progress', 'revision' => 2]);
+        TenantContext::forget();
+
+        $zhShow = $this->api($zhTenant)
+            ->getJson('/api/v1/manual-publications/'.$answerPub->id.'/browser-draft')
+            ->assertOk()
+            ->json('data');
+        $this->assertTrue($zhShow['supported']);
+        $this->assertSame('zhihu_answer', $zhShow['channel']);
+        $this->assertFalse($zhShow['requires_title']);
+        $this->assertSame('https://www.zhihu.com/question/123456789', $zhShow['editor_url']);
+
+        $zhStarted = $this->api($zhTenant)
+            ->postJson('/api/v1/manual-publications/'.$answerPub->id.'/browser-draft/start', [
+                'revision' => $answerPub->revision,
+            ])->assertOk()->json('data');
+        $this->assertSame('zhihu_answer', $zhStarted['payload']['platform']);
+        $this->assertFalse($zhStarted['payload']['requiresTitle']);
+        $this->assertSame('https://www.zhihu.com/question/123456789', $zhStarted['payload']['editorUrl']);
+    }
+
+    public function test_markdown_channel_exposes_rendered_text_hash_drafts_box_and_persists_sanitized_draft_url(): void
+    {
+        [$tenant, , , , $publication] = $this->fixture('pub03-juejin-url', 'juejin');
+
+        $show = $this->api($tenant)
+            ->getJson('/api/v1/manual-publications/'.$publication->id.'/browser-draft')
+            ->assertOk()
+            ->json('data');
+        $this->assertSame('https://juejin.cn/creator/content/drafts', $show['drafts_box_url']);
+
+        $started = $this->api($tenant)
+            ->postJson('/api/v1/manual-publications/'.$publication->id.'/browser-draft/start', [
+                'revision' => $publication->revision,
+                'publication_title' => '掘金草稿回读测试',
+            ])->assertOk()->json('data');
+
+        $payload = $started['payload'];
+        $this->assertMatchesRegularExpression('/^[a-f0-9]{64}$/', (string) ($payload['renderedTextHash'] ?? ''));
+        $this->assertNotSame($payload['textHash'], $payload['renderedTextHash']);
+
+        foreach (['filling', 'saving'] as $stage) {
+            $this->api($tenant)
+                ->postJson('/api/v1/manual-publications/'.$publication->id.'/browser-draft/progress', [
+                    'delivery_id' => $payload['deliveryId'],
+                    'token' => $started['request_token'],
+                    'stage' => $stage,
+                ])->assertOk();
+        }
+
+        // Foreign host draft_url is rejected.
+        $this->api($tenant)
+            ->postJson('/api/v1/manual-publications/'.$publication->id.'/browser-draft/progress', [
+                'delivery_id' => $payload['deliveryId'],
+                'token' => $started['request_token'],
+                'stage' => 'saved',
+                'title' => $payload['title'],
+                'text_hash' => $payload['textHash'],
+                'helper_version' => '0.7.0',
+                'published' => false,
+                'draft_label' => '保存成功',
+                'draft_url' => 'https://evil.example.com/editor/drafts/123',
+            ])->assertUnprocessable();
+
+        // Legitimate Juejin draft URL (with query stripped) is persisted and returned.
+        $saved = $this->api($tenant)
+            ->postJson('/api/v1/manual-publications/'.$publication->id.'/browser-draft/progress', [
+                'delivery_id' => $payload['deliveryId'],
+                'token' => $started['request_token'],
+                'stage' => 'saved',
+                'title' => $payload['title'],
+                'text_hash' => $payload['textHash'],
+                'helper_version' => '0.7.0',
+                'published' => false,
+                'draft_label' => '保存成功',
+                'draft_url' => 'https://juejin.cn/editor/drafts/7719096262658965544?v=2',
+            ])->assertOk()->json('data');
+
+        $this->assertSame('saved', $saved['status']);
+        $this->assertSame('https://juejin.cn/editor/drafts/7719096262658965544', $saved['draft_url']);
     }
 
     private function fixture(string $name, string $platform): array
