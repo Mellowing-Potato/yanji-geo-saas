@@ -12,17 +12,25 @@ function loadImageBoundary() {
   return ctx.YANJI_IMAGE_BOUNDARY;
 }
 
-test('adapter framework registers only zhihu and weibo without adding new platforms or host_permissions', () => {
+test('adapter framework keeps storage-only permissions, no host_permissions, and exact content script boundaries', () => {
   const manifest = JSON.parse(read('browser-extension/manifest.json'));
   assert.deepEqual(manifest.permissions, ['storage']);
   assert.equal(manifest.host_permissions, undefined);
-  assert.equal(manifest.content_scripts.length, 3);
+  assert.equal(manifest.content_scripts.length, 4);
   assert.deepEqual(manifest.content_scripts[1].matches, [
     'https://zhuanlan.zhihu.com/write*',
     'https://zhuanlan.zhihu.com/p/*/edit*',
   ]);
   assert.deepEqual(manifest.content_scripts[2].matches, [
     'https://card.weibo.com/article/v5/editor*',
+  ]);
+  assert.deepEqual(manifest.content_scripts[3].matches, [
+    'https://mp.toutiao.com/profile_v4/graphic/publish*',
+    'https://mp.weixin.qq.com/cgi-bin/appmsg*',
+    'https://mp.weixin.qq.com/cgi-bin/home*',
+    'https://mp.sohu.com/mpfe/v4/contentManagement/news/addarticle*',
+    'https://mp.163.com/*',
+    'https://baijiahao.baidu.com/builder/rc/edit*',
   ]);
 
   const stored = new Map();

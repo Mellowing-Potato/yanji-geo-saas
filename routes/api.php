@@ -1012,6 +1012,9 @@ Route::prefix('v1')
                 Route::get('{id}/weibo-draft', [\App\Http\Controllers\Api\V1\WeiboDraftController::class, 'show'])->whereNumber('id');
                 Route::post('{id}/weibo-draft/start', [\App\Http\Controllers\Api\V1\WeiboDraftController::class, 'start'])->whereNumber('id')->middleware('throttle:10,1');
                 Route::post('{id}/weibo-draft/progress', [\App\Http\Controllers\Api\V1\WeiboDraftController::class, 'progress'])->whereNumber('id')->middleware('throttle:60,1');
+                Route::get('{id}/browser-draft', [\App\Http\Controllers\Api\V1\GraphicBrowserDraftController::class, 'show'])->whereNumber('id');
+                Route::post('{id}/browser-draft/start', [\App\Http\Controllers\Api\V1\GraphicBrowserDraftController::class, 'start'])->whereNumber('id')->middleware('throttle:10,1,browser-draft-start');
+                Route::post('{id}/browser-draft/progress', [\App\Http\Controllers\Api\V1\GraphicBrowserDraftController::class, 'progress'])->whereNumber('id')->middleware('throttle:60,1,browser-draft-progress');
                 Route::get('settings/personas', [ManualPublicationSettingsController::class, 'listPersonas']);
                 Route::get('settings/accounts', [ManualPublicationSettingsController::class, 'listAccounts']);
 
