@@ -14,6 +14,7 @@ use App\Services\Outbound\OutboundRequestBlockedException;
 use App\Services\Outbound\OutboundRequestFailedException;
 use App\Services\Outbound\SafeOutboundHttpClient;
 use App\Services\Outbound\SecureHttpFactory;
+use App\Services\Publishing\PublicationPlatform;
 use App\Services\SkillAgent\PageFactExtractor;
 use App\Support\InstanceConfiguration;
 use App\Support\TenantContext;
@@ -169,7 +170,10 @@ final class PublicationDriftCheckService
                     continue;
                 }
                 $art = $articlesById->get($manual->article_id);
-                $platform = trim((string) ($manual->custom_platform ?: $manual->platform));
+                $rawPlatform = trim((string) $manual->platform);
+                $platform = $rawPlatform !== ''
+                    ? PublicationPlatform::label($rawPlatform, $manual->custom_platform)
+                    : trim((string) $manual->custom_platform);
                 $targets[] = [
                     'source_type' => ProjectPublicationCheck::SOURCE_MANUAL_PUBLICATION,
                     'source_id' => (int) $manual->id,
