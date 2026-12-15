@@ -1,5 +1,20 @@
 # 版本变化
 
+## v0.5.0（2026-12-15，目标版本准备中，尚未打标发布）— 国内开放信源发布链路、浏览器草稿助手 `0.7.0`、用户确认公开链接回传与全流程自测体验升级
+
+> 本节为目标版本 `v0.5.0` 的发布前准备记录；正式版本标签、四平台免 Docker 便携包与双架构 Docker 镜像尚未发布，`portable/release-pin.json` 与文档下载入口仍保留在已发布的 **`v0.4.3`**，待正式发行流全绿并通过校验后再统一切换。
+
+- **按平台一键复制与浏览器助手统一适配器框架（`PUB-01b` / `PUB-01c`，PR #83 · `373457e`）**：新增 `PublicationCopyFormatter`、`GET /api/v1/manual-publications/{id}/copy-payload` 与 `public/geo-publication-copy.js`，按目标平台生成可直接粘贴格式（微信公众号内联样式 HTML、头条/百家号/搜狐号/网易号通用富文本、CSDN/稀土掘金/腾讯云开发者社区原生 Markdown），严格遵循剪贴板接口可用性核验与诚实失败提示；新增 `browser-extension/src/adapter-framework.js` 与 `image-boundary.js`，收敛知乎/微博桥接与 worker、统一 `PROBE` 版本/实例绑定与 `published: false` 草稿回执，补齐公开 HTTPS / 最多 20 张 / 拒绝内网与危险标签图片边界。
+- **第一批 5 家国内图文渠道浏览器草稿助手（`PUB-02`，PR #84 · `28f7074`，实验适配）**：新增 `GraphicBrowserDraftService`、`browser-draft` API、`public/geo-browser-drafts.js`（微信公众号浏览器草稿与现有官方 API 并存）与扩展 5 平台适配器（今日头条、微信公众号、搜狐号、网易号、百家号），坚持只保存草稿、发布按钮黑名单与写入回读校验；上述 5 渠道均标注实验适配，待逐个真实账号验收。
+- **第二批 5 家垂直渠道与用户确认后回传公开链接（`PUB-03` / `PUB-04`，PR #85 · `cc09638`）**：扩展 `0.7.0` 浏览器助手（权限保持仅 `storage`）支持 CSDN、稀土掘金、腾讯云开发者社区原生 Markdown 草稿、知乎回答草稿与小红书图文笔记预填（均为实验适配）；新增 `POST /api/v1/manual-publications/{id}/backfill-public-url`、`public/geo-public-url-backfill.js` 与扩展只读公开页检测器，使用者在目标平台手动公开发布并打开公开文章页后，经 `user_confirmed=true` 人工确认与 `PublicationPlatform::acceptsPublishedUrl` 严格校验回填真实公开链接，自动衔接 GEO-08 漂移复核与 GEO-08B 回链漏斗（未拿到真实公开链接绝不登记为已发布）。
+- **端到端真机自测缺陷修复与 9 项工作台交互升级（PR #85 · `b95f179`..`60d4612` & PR #86 · `a704aa5`）**：
+  - 修复本机便携免登入口直进工作台、知识库重复点选文件不清空已上传列表、工具调用期间隐藏误导性 `已记录 0 次模型调用 · 0 tokens`、日期输入框点击即弹选择器、新建发布单自动切到详情与风险扫描可读摘要、稀土掘金 CodeMirror 草稿写入与预览归一化回读校验；
+  - 落地 9 项全流程自测交互改进（PR #86）：代理 Fake-IP（`198.18.0.0/15`）出站拦截附带可操作中文排障指引（贯穿 GEO-08/GEO-04/URL 导入与知识库抓取，安全边界零放松）、发布单终态隐藏过时推进提示、草稿态开放一键复制并新增顶部一键「开始发布（进入进行中）」及便携单人模式一键「确认定稿」（保留风险闸门、审计流转与多人审稿模式）、扩展检测不到公开文章页时引导跳出发布成功过渡页（如 `/published`）、质量门禁拦截产物提供零额外扣费「预填修正要求重生成」与严格草稿态「转存为文章库草稿」（修复真实 DOM `NodeList` 兼容）、素材页「AI 生成配图」/「批量生成标题」升级为次按钮并补充空态直达入口、多段落提示卡纵向堆叠与统一 `billing_pending` 措辞、GEO-08 复核时间改本地时区并中文化平台名，以及裸 URL 与紧随中文标点间自动补空格避免掘金等平台把标点吞进超链接。
+
+**本轮准备阶段已跑：** PR #83（`373457e`，`Tests` [#49210853574](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49210853574) / `Portable Runtime Verification` [#49210853558](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49210853558)）、PR #84（`28f7074`，[#49241643239](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49241643239) / [#49241643283](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49241643283)）、PR #85（`cc09638`，[#49468069993](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49468069993) / [#49468069761](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49468069761)）与 PR #86（`a704aa5`，[#49480079348](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49480079348) / [#49480079426](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49480079426)）均在合入 `main` 前一次性通过全部 6/6 检查（双架构 SQLite + PostgreSQL PHPUnit、全量 `npm run test:js`、依赖漏洞与许可审计、双架构 Linux 11 技能便携渲染、原生 Windows x64 便携冷装恢复与 `PR Body Check`）；macOS Apple Silicon 本机 Chrome 隔离实例（`127.0.0.1:8010`）已完成以本产品真实走通「知识库导入 → 品牌事实卡 → 科普解释文章生成 → AI 配图 → 发布单草稿/一键复制 → 稀土掘金草稿写入与人工公开发布 → 扩展公开链接回传（`PUB-04`）→ GEO-08B 登记与 GEO-08 代理 Fake-IP 排障提示」全流程自测，以及 PR #86 全部 9 项交互改动的真机浏览器逐项核验。本版本准备提交将在打标后经 `.github/workflows/release.yml` 复跑完整双架构测试与 12 项发行流。
+
+**未跑 / 待验收：** `v0.5.0` 正式打标发布与 12 项发行流验收（含 `macos-arm64` 便携包与四项公开标准安装入口）；稀土掘金 `60d4612` 预览归一化自动绿灯回读的二次全新草稿现场复验与关闭本机 TUN 代理后的公网 GEO-08 真实回链抓取；`PUB-02`（今日头条、微信公众号浏览器草稿、搜狐号、网易号、百家号）与 `PUB-03` 其余 4 渠道（CSDN、腾讯云开发者社区、知乎回答、小红书图文笔记）的真实账号现场实测；以及历史延续待验收项（带杀软/沙箱 Windows 个人机跨版本升级、OpenAI 真实联网调用、真实 Webhook 投递、跨天定时巡检、Linux amd64 Docker 手工流程与 Windows 本机桌面浏览器核验）。
+
 ## v0.4.3（2026-12-14，已发布）— 便携版无壳层调度器 `yanji:scheduler`、控制端点超时与身份报错解耦及 AI 助手排障护栏
 
 已通过 [GitHub Release v0.4.3](https://github.com/Mellowing-Potato/yanji-geo-saas/releases/tag/v0.4.3) 正式发布，对应构建源 `703427c6df0fbcef9772c7e907e6d5ccd3910e85`，统一 `SHA256SUMS` 摘要为 `b441caa7eaf67c2996d091a0966d1c347e6d10ca0365c61a41b94ec7a0d844cc`；`v0.4.2`、`v0.4.1`、`v0.4.0`、`v0.3.1`、`v0.3.0`、`v0.2.0`、`v0.1.3`、`v0.1.2`、`v0.1.1` 与 `v0.1.0` 的历史标签与资产保持不变。

@@ -43,29 +43,29 @@
 
 按国产 AI 搜索（豆包 / 元宝 / DeepSeek / 通义 / Kimi / 文心）常引用的开放信源排序。浏览器助手始终只保存草稿，公开发布由使用者完成；任何渠道适配在真实账号逐个实测前不写成可用。
 
-- [x] **PUB-01 发布底座**：分三步提交（自动化测试已通过；真实桌面浏览器、各平台粘贴与 Chrome 扩展实机加载待验收）。
+- [x] **PUB-01 发布底座**：分三步提交（自动化测试与 `v0.5.0` 本机稀土掘金一键复制/扩展链路已通过；其余目标平台粘贴与完整跨平台实机加载待验收）。
   - [x] **PUB-01a 平台注册表与公开链接校验**：在 `PublicationPlatform` 与 `ManualPublicationAccount::PLATFORMS` 增加今日头条、百家号、搜狐号、网易号、CSDN、稀土掘金、腾讯云开发者社区；为每个新平台固定公开文章链接格式，拒绝编辑器、后台、主页和带会话参数的地址；用固定测试锁定前后端与语言包三处平台清单一致。仅支持人工发布记录与回链登记，不代表自动发布。
-    - 已随 PR #82（`0a496fd`）合入 `main` 并通过双架构 `Tests`（`#49044099746`）；7 个新增平台真实账号公开链接格式实测与桌面浏览器手工点击待验收。
+    - 已随 PR #82（`0a496fd`）合入 `main` 并通过双架构 `Tests`（`#49044099746`）；稀土掘金公开链接格式已完成真机公开发布核验，其余 6 个新增平台真实账号公开链接格式实测待验收。
   - [x] **PUB-01b 按平台一键复制**：发布单按目标平台生成可直接粘贴的格式（公众号内联样式 HTML、头条/百家号/搜狐号/网易号通用富文本、CSDN/掘金/腾讯云社区原生 Markdown），剪贴板接口缺失或被拒时提示手动复制，不误报成功。
-    - 新增 `PublicationCopyFormatter`、`GET /api/v1/manual-publications/{id}/copy-payload`、`public/geo-publication-copy.js` 及前后端回归测试，已通过本机 SQLite PHPUnit 与 JS 测试；PostgreSQL/CI 矩阵与真实桌面浏览器粘贴实测未跑。
+    - 已随 PR #83（`373457e`）合入 `main` 并通过双架构 `Tests`（[#49210853574](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49210853574)）与 `Portable Runtime Verification`（[#49210853558](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49210853558)），PR #86（`e182ee6`）补充裸 URL 与中文标点间距保护及草稿态可见入口；已在 macOS Chrome 实测稀土掘金原生 Markdown 一键复制与剪贴板故障注入，其余平台真实编辑器粘贴实测待验收。
   - [x] **PUB-01c 浏览器助手适配器框架**：把知乎、微博两个现有脚本收敛为共用实例绑定、版本校验与草稿回执的适配器结构，补齐带图草稿的图片处理边界；不新增平台、不改变“只保存草稿”的约束。
-    - 新增 `browser-extension/src/adapter-framework.js` 与 `browser-extension/src/image-boundary.js`，收敛知乎/微博桥接与 worker、统一 `PROBE` 版本/实例校验与 `published: false` 草稿回执、补齐公开 HTTPS/≤20 张/禁内网与危险标签图片边界并升至 `0.5.0`；PostgreSQL/CI 矩阵与真实 Chrome 扩展实机加载未跑。
+    - 已随 PR #83（`373457e`）合入 `main` 并通过双架构 CI（[#49210853574](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49210853574) / [#49210853558](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49210853558)），已在 macOS Chrome 开发者模式加载解包扩展实测 `PROBE` 握手、版本校验与草稿流转；知乎/微博真实账号带图草稿实测待验收。
 - [ ] **PUB-02 第一批图文渠道草稿助手**：今日头条、微信公众号（浏览器草稿，与现有官方接口并存）、搜狐号、网易号、百家号；每个平台需真实账号验收后才勾选。
-  - 已完成后端 `GraphicBrowserDraftService` / `browser-draft` API、前端 `public/geo-browser-drafts.js`（微信公众号与现有官方接口并存）及 `0.6.0` 扩展 5 平台适配器（`graphic-platforms.js` / `graphic-bridge.js` / `graphic-worker.js` / `graphic-article.js`，严格草稿只写、发布按钮黑名单与图片边界校验），自动化测试已覆盖；以下 5 个渠道真实账号现场验收均尚未执行，保持未勾选：
+  - 已随 PR #84（`28f7074`）合入 `main` 并通过 6/6 CI（`Tests` [#49241643239](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49241643239) / `Portable Runtime Verification` [#49241643283](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49241643283)）；后端 `GraphicBrowserDraftService` / `browser-draft` API、前端 `public/geo-browser-drafts.js`（微信公众号与现有官方接口并存）及扩展 5 平台适配器均已合入且标注实验适配；以下 5 个渠道真实账号现场验收均尚未执行，保持未勾选：
     - [ ] 今日头条真实账号草稿实测
     - [ ] 微信公众号浏览器草稿真实账号实测（与官方接口并存验证）
     - [ ] 搜狐号真实账号草稿实测
     - [ ] 网易号真实账号草稿实测
     - [ ] 百家号真实账号草稿实测
 - [ ] **PUB-03 第二批垂直渠道**：CSDN、稀土掘金、腾讯云开发者社区（Markdown 草稿）、知乎回答草稿、小红书图文笔记草稿预填。
-  - 已完成后端 `GraphicBrowserDraftService` 扩展（Markdown / 纯文本 / 知乎问题回答）、前端 `public/geo-browser-drafts.js` 及 `0.7.0` 扩展 5 渠道草稿适配器，自动化测试已覆盖；以下 5 个渠道真实账号现场验收尚未执行，保持未勾选：
+  - 已随 PR #85（`cc09638`）合入 `main` 并通过 6/6 CI（`Tests` [#49468069993](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49468069993) / `Portable Runtime Verification` [#49468069761](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49468069761)）；稀土掘金真机草稿写入已跑通且针对 CodeMirror 预览归一化补丁 `60d4612` 待二次全新草稿自动绿灯复验，其余 4 个渠道真实账号现场验收均尚未执行，全部 5 项保持未勾选：
     - [ ] CSDN Markdown 草稿真实账号实测
     - [ ] 稀土掘金 Markdown 草稿真实账号实测
     - [ ] 腾讯云开发者社区 Markdown 草稿真实账号实测
     - [ ] 知乎回答草稿真实账号实测
     - [ ] 小红书图文笔记草稿预填真实账号实测
 - [ ] **PUB-04 发布后回传公开链接**：使用者在平台完成公开发布后，由浏览器助手在用户确认后回填真实公开链接到发布单，衔接 GEO-08 漂移复核与 GEO-08B 回链漏斗；未拿到真实公开链接不登记为已发布。
-  - 已完成后端 `POST /api/v1/manual-publications/{id}/backfill-public-url`（强制 `user_confirmed=true` 与 `PublicationPlatform::acceptsPublishedUrl` 严格校验，完成后自动纳入 GEO-08 漂移复核目标与 GEO-08B 回链漏斗）、前端 `public/geo-public-url-backfill.js` 及 `0.7.0` 扩展只读公开页检测器（`public-url-rules.js` / `public-url-detector.js` / `public-url-worker.js` / `public-url-bridge.js`，权限保持仅 `storage`）；真实 Chrome + 真实公开发布页回传验收尚未执行，保持未勾选。
+  - 已随 PR #85（`cc09638`）与 PR #86（`a1b3359`）合入 `main` 并通过 6/6 CI；后端 `POST /api/v1/manual-publications/{id}/backfill-public-url`（强制 `user_confirmed=true` 与 `PublicationPlatform::acceptsPublishedUrl` 严格校验）、前端 `public/geo-public-url-backfill.js` 及 `0.7.0` 扩展只读公开页检测器（权限保持仅 `storage`）已在 macOS Chrome 完成稀土掘金真实公开发布页公开链接回传与 GEO-08B/GEO-08 联动验收；其余平台真实公开发布页回传验收尚未执行，保持未勾选。
 
 ## TASK-002 便携部署（本地开发顺序）
 
@@ -78,6 +78,8 @@
 - [ ] **P1/P7 发布验收**：已完成无 Mercure/Vulcain Web 运行时自建（macOS arm64、Linux aarch64/x86_64、Windows x64，Brotli 升至 1.2.1）、14 项 C 依赖 CVE 核对、随包 Python/字体审计及发布工作流（`.github/workflows/release.yml`）全绿发行 `v0.1.0`（四平台原生冷安装验收含 `linux-x86_64` 均已通过）；Intel Mac (`macos-x64`) 不纳入首批范围；剩余 Windows 本机桌面浏览器手工复核。
 
 ## 等待维护者实测
+
+- [ ] **v0.5.0 国内开放信源发布链路、浏览器草稿助手 `0.7.0`、用户确认公开链接回传与全流程自测体验升级（目标版本准备中，尚未打标发布）**：汇合 PR #83（`373457e`，`PUB-01b` 按平台一键复制与 `PUB-01c` 统一适配器框架）、PR #84（`28f7074`，`PUB-02` 第一批 5 家图文渠道草稿实验适配）、PR #85（`cc09638`，`PUB-03` 第二批 5 家垂直渠道实验适配、`PUB-04` 用户确认公开链接回传与 8 项端到端真机自测修复）及 PR #86（`a704aa5`，9 项全流程自测交互改进，覆盖代理 Fake-IP 中文排障指引、发布单一键开始发布/单人快速定稿/草稿复制、质量门禁零扣费重试与转存草稿、素材页生图入口强化、GEO-08 本地时区/中文化与裸 URL 标点间距修复）。上述 4 个 PR 均已通过 6/6 双架构 CI 与原生 Windows 便携验收，macOS Chrome 隔离实例已完成稀土掘金全流程发布回链与 9 项交互改动的逐项真机实测；`portable/release-pin.json` 与下载入口仍保持在 `v0.4.3`，待正式打标并完成 12 项发行流后切换。**尚未执行：** `v0.5.0` 正式打标发行流（含 `macos-arm64` 与四项公开入口）、稀土掘金 `60d4612` 自动绿灯二次复验与非 TUN 代理下公网 GEO-08 实抓、`PUB-02`（5 渠道）与 `PUB-03` 其余 4 渠道真实账号验收，以及历史延续待验收项；不因自动化 CI 通过而勾选本项。
 
 - [ ] **v0.4.3 便携版无壳层调度器 `yanji:scheduler`、控制端点超时与身份报错解耦及 AI 助手排障护栏（v0.4.3 已发布，剩余真实 Windows 个人机与延续实测见下）**：针对 Windows 真实升级过程中 `schedule:work` 经 `cmd.exe` 二次套壳被安全软件/沙箱拦截报 `Access is denied.` 导致启动心跳超时回滚，以及 `stop` 超时被误报为身份不匹配诱发 AI 助手误判 `run/control.json` 问题，已在 `ba07136` 新增 `App\Console\Commands\PortableSchedulerCommand`（启动即写入首次心跳、到期任务经 `bypass_shell => true` 直接拉起、保留 `YANJI_UPGRADE_HOLD` 与 `withoutOverlapping()`），拆分 `Supervisor::classifyControlReply()` 超时/断连/身份错误并补充脱敏启动日志摘录与 `Access is denied.` 放行提示，并在 `docs/INSTALL-AGENT.md` 固化 `control.json` 与 `.env` 字段红线。构建源 `703427c6df0fbcef9772c7e907e6d5ccd3910e85`，清单 SHA-256 `b441caa7eaf67c2996d091a0966d1c347e6d10ca0365c61a41b94ec7a0d844cc`；[发行流 #49220622262](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49220622262) 全部 **12 项任务一次全绿通过**（无重跑，覆盖双架构测试/审计、四平台便携打包与冷装验收、双架构镜像、17 项正式资产及 macOS/Windows 各两项公开标准安装入口验收），`portable/release-pin.json` 与文档摘要已切换至 `v0.4.3`。**尚未执行：** 真实带杀软/WorkBuddy 沙箱的 Windows 个人电脑跨版本升级现场复测，以及 `v0.4.2` 延续待验收项；不因正式发布或自动化 CI 通过而勾选本项，待维护者完成现场实测后关闭。
 
