@@ -21,7 +21,137 @@
 
 </details>
 
-> **目录**：[核心能力与六阶段工作流](#核心能力与六阶段工作流) · [快速安装（v0.5.0）](#快速安装v050) · [三分钟上手流程](#三分钟上手流程) · [界面预览](#界面预览) · [能力与边界](#能力与边界) · [言及与 GEOFlow 的区别](#言及与-geoflow-的区别) · [渠道支持](#渠道支持) · [常见问题 FAQ](#常见问题-faq) · [已验证与待验证](#已验证与待验证) · [许可与来源](#许可来源与品牌)
+> **目录**：[快速安装（v0.5.0）](#快速安装v050) · [三分钟上手流程](#三分钟上手流程) · [核心能力与六阶段工作流](#核心能力与六阶段工作流) · [界面预览](#界面预览) · [能力与边界](#能力与边界) · [言及与 GEOFlow 的区别](#言及与-geoflow-的区别) · [渠道支持](#渠道支持) · [常见问题 FAQ](#常见问题-faq) · [已验证与待验证](#已验证与待验证) · [许可与来源](#许可来源与品牌)
+
+---
+
+## 快速安装（v0.5.0）
+
+**先用 10 秒选对方式（普通 Windows 10/11 与苹果 M1–M4 芯片 Mac 全部免 Docker，不需要提前安装 Docker、PHP、Python 或 Node）：**
+
+- **能顺畅访问 GitHub（最快）**：用下方 **方式一：免 Docker 一键在线安装**。
+- **国内访问 GitHub 慢或下载中断（最稳）**：看 **方式一内的「先下载离线包再本地安装」**（或查看完整图文保姆步骤 [PORTABLE.md](PORTABLE.md)）。
+- **想让 WorkBuddy / Claude Code / Cursor 帮你装**：直接复制 **方式二** 里的完整指令发给 AI 助手（防止 AI 误装 Docker/PHP 或踩沙箱坑）。
+- **仅服务器长期运行 / PostgreSQL / Intel 老款 Mac**：使用 **方式三：Docker 自部署**。
+
+全部平台安装包、校验清单、对应源码及 Docker 镜像见 [GitHub Release v0.5.0](https://github.com/Mellowing-Potato/yanji-geo-saas/releases/tag/v0.5.0)，版本变更见 [更新日志](CHANGELOG.md)。
+
+### 方式一：免 Docker 一键便携安装（推荐，开箱即用）
+
+引导脚本仅允许 HTTPS，自动校验当前正式资产的 `SHA256SUMS` 固定摘要（`97fe4e22e13f4895f9cbe9a7c1f6329cb9a3ca5883deaca919efa19d5f1c36cd`）及包内全部文件哈希，并提供 `yanji` / `yanji.cmd` 管理命令（启动、停止、状态、体检 `doctor`、备份、恢复、升级）。请使用本轮正式清单摘要，不混用旧版文件。
+
+**Windows 10 / 11（64 位）：** 按键盘 `Win + X` → 选「终端」或「Windows PowerShell」（**不要选“以管理员身份运行”，也不要用黑框 CMD 命令提示符**），粘贴回车：
+
+```powershell
+irm https://github.com/Mellowing-Potato/yanji-geo-saas/releases/download/v0.5.0/get-yanji.ps1 | iex
+```
+
+**macOS（Apple Silicon M1–M4）与 Linux（x86_64 / ARM64）：** 打开「终端（Terminal）」，粘贴回车：
+
+```sh
+curl -fsSL https://github.com/Mellowing-Potato/yanji-geo-saas/releases/download/v0.5.0/get-yanji.sh | sh
+```
+
+> 首次安装会依次显示下载、校验、初始化和服务启动进度；服务首次就绪可能等待约一分钟。全新便携实例无需邮箱和密码，完成后自动打开 `http://127.0.0.1:8000`；已安装同版本时免重复下载直接启动，已有旧版本时自动备份并平滑升级。日常可直接在本机浏览器访问 `http://127.0.0.1:8000`（若开启本地代理请将 `127.0.0.1` 设为直连），也可双击桌面“言及工作台”入口或运行 `yanji open` 自动拉起服务并打开。Intel Mac（`macos-x64`）请使用下方 Docker 部署。
+
+<details>
+<summary><strong>国内网络慢/断连？展开查看「离线 3 文件本地安装」保姆步骤（不踩路径坑）</strong></summary>
+
+1. 从 [GitHub Release v0.5.0](https://github.com/Mellowing-Potato/yanji-geo-saas/releases/tag/v0.5.0)（或可信离线渠道）下载你电脑对应的 **3 个文件**，放到**同一个文件夹**（例如默认「下载」文件夹），**不要手动解压压缩包，不要改文件名**（若出现 `SHA256SUMS (1)` 或 `.txt` 请改回 `SHA256SUMS`）：
+   - **Windows 10/11（64 位）**：`SHA256SUMS` + `install-local.ps1` + `yanji-windows-x86_64.zip`（注意别下成仓库右上角 `Code → Download ZIP` 源码包，也别下成 Linux 包）
+   - **苹果 Mac（M1–M4）**：`SHA256SUMS` + `install-local.sh` + `yanji-macos-arm64.tar.gz`
+   - **Linux**：`SHA256SUMS` + `install-local.sh` + `yanji-linux-x86_64.tar.gz`（或 `yanji-linux-aarch64.tar.gz`）
+2. **Windows 执行步骤（切忌用管理员打开 PowerShell 导致落在 `C:\Windows\system32>`）**：
+   - 打开存放这 3 个文件的文件夹 → 单击文件夹**顶部地址栏** → 输入 `powershell` 按 **回车**（确认窗口开头显示的是你的下载文件夹路径，不是 `C:\Windows\system32>`），再粘贴回车：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install-local.ps1 -Manifest .\SHA256SUMS -ManifestSha256 97fe4e22e13f4895f9cbe9a7c1f6329cb9a3ca5883deaca919efa19d5f1c36cd
+```
+
+   - 若 3 个文件就在默认「下载」文件夹，也可以直接一起粘贴下面两行回车：
+
+```powershell
+cd "$HOME\Downloads"
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install-local.ps1 -Manifest .\SHA256SUMS -ManifestSha256 97fe4e22e13f4895f9cbe9a7c1f6329cb9a3ca5883deaca919efa19d5f1c36cd
+```
+
+3. **苹果 Mac（M1–M4）与 Linux 执行步骤**：在终端进入存放 3 个文件的文件夹后执行（macOS 浏览器下载需先清隔离属性）：
+
+```sh
+cd ~/Downloads && xattr -dr com.apple.quarantine ./SHA256SUMS ./install-local.sh ./yanji-macos-arm64.tar.gz 2>/dev/null || true
+sh ./install-local.sh --manifest ./SHA256SUMS --manifest-sha256 97fe4e22e13f4895f9cbe9a7c1f6329cb9a3ca5883deaca919efa19d5f1c36cd
+```
+
+更多目录自定义与日常管理命令见 [PORTABLE.md](PORTABLE.md)。
+
+</details>
+
+> **便携版使用方式：** 本机单人模式仅监听 `127.0.0.1`，校验回环同源与 Cookie+Token 绑定后直接进入工作台；已有账号实例或显式账号模式保留原登录方式。维护者已确认 Mac 候选包的安装、更新、免登录工作台和本机 Magpie 服务检测与目录读取。Magpie 模型激活与真实推理未跑；检测到服务和目录不等于已切换模型来源。
+
+### 方式二：交给 AI 智能体安装（WorkBuddy / Claude Code / Cursor 等）或克隆仓库一键运行
+
+- **直接复制下方整段指令发给 AI 助手（比只发仓库链接更稳，防止 AI 误装 Docker/PHP 或在云端沙箱空跑）：**
+
+```text
+请在我这台电脑本机安装开源软件「言及（Yanji）v0.5.0 免 Docker 便携版」（仓库：https://github.com/Mellowing-Potato/yanji-geo-saas）。
+请严格遵守以下规则，不要自由发挥：
+1. 先确认你是在我本机执行命令（不是云端容器/远程沙箱）；如在云端沙箱无法操作本机，请直接告诉我。
+2. 严禁安装 Docker、PHP、Composer、Node.js 或 Python；严禁 git clone 源码后手工搭建环境；严禁手工修改 .env、current-release.txt 或 run/control.json。
+3. 按我的系统直接执行官方免 Docker 一行命令（Windows 请用普通 PowerShell，不要强切管理员）：
+   - Windows x64：irm https://github.com/Mellowing-Potato/yanji-geo-saas/releases/download/v0.5.0/get-yanji.ps1 | iex
+   - macOS（M1–M4）/ Linux：curl -fsSL https://github.com/Mellowing-Potato/yanji-geo-saas/releases/download/v0.5.0/get-yanji.sh | sh
+4. 若 GitHub 下载超时，或我已经下载了离线 3 文件（SHA256SUMS、install-local 脚本、平台压缩包），请先 cd 进入文件目录、核对未解压且无 (1)/.txt 后缀，再按 docs/INSTALL-AGENT.md 执行对应的本地校验安装命令（SHA-256：97fe4e22e13f4895f9cbe9a7c1f6329cb9a3ca5883deaca919efa19d5f1c36cd）。
+5. 若 Windows 报 Access is denied. / 拒绝访问，说明被安全软件或沙箱拦截，请提示我在安全软件放行 %LOCALAPPDATA%\Yanji\program 后改在普通本机 PowerShell 运行，不要反复修改实例文件。
+6. 安装完成确认服务就绪后，提醒我在本机系统浏览器打开 http://127.0.0.1:8000 确认工作台可用。
+```
+
+> **致 AI 智能体：** 收到“帮我安装 / 启动 / 更新”请求时，请遵循 [AGENTS.md](AGENTS.md) 与 [docs/INSTALL-AGENT.md](docs/INSTALL-AGENT.md)，优先使用上方免 Docker 便携安装入口，或克隆后直接运行根目录 `.\install.ps1`（Windows）/ `sh install.sh`（macOS/Linux），无需配置 Docker、PHP 或 Node 开发环境。
+
+- **已下载或克隆本仓库：** 直接双击根目录 `install.cmd`（Windows PowerShell 运行 `.\install.ps1`），或 macOS / Linux 运行 `sh install.sh`（Docker 部署传 `sh install.sh --docker`）。已安装同版本时直接秒开，已有旧版本时自动停写备份并跨版本平滑升级，保留全部项目、数据库与模型 Key。
+
+### 方式三：Docker 自部署（仅服务器、PostgreSQL 或 Intel 老款 Mac）
+
+普通 Windows 与苹果 M1–M4 芯片 Mac 请直接用上方「方式一」；仅适用于服务器部署、PostgreSQL / pgvector 生产环境或 Intel Mac。先安装并启动 Docker，再克隆仓库并进入项目目录运行：
+
+```bash
+git clone https://github.com/Mellowing-Potato/yanji-geo-saas.git yanji
+cd yanji
+bash scripts/install.sh
+```
+
+脚本会交互创建首个管理员并启动 `web`、`worker`、`scheduler` 与 `postgres` 四个容器服务。镜像与备份恢复、升级和代理 DNS 排障见 [INSTALL.md](INSTALL.md) 与 [v0.5.0 Release](https://github.com/Mellowing-Potato/yanji-geo-saas/releases/tag/v0.5.0)。
+
+<details>
+<summary><strong>安装与启动常见报错速查（遇到直接对照解决）</strong></summary>
+
+| 报错现象 | 常见原因 | 一步解决办法 |
+| --- | --- | --- |
+| `.\install-local.ps1 不存在`（提示符为 `PS C:\Windows\system32>`） | 用管理员打开了 PowerShell，或没有进入存放 3 个离线文件的文件夹 | 关掉管理员窗口；打开存放 3 个文件的文件夹，单击顶部地址栏输入 `powershell` 按回车，再粘贴安装命令 |
+| `'irm' 不是内部或外部命令` | 误打开了黑色 CMD 命令提示符而不是 PowerShell | 按 `Win + X` 选择「终端」或「Windows PowerShell」（普通非管理员）再粘贴 |
+| 找不到 `SHA256SUMS` / 缺少平台包 / 校验失败 | 漏下文件、下错系统包、手动解压了压缩包，或浏览器改名成 `SHA256SUMS (1)` / `.txt` | 确认对应系统的 3 个文件都在同一目录、压缩包保持未解压、文件名完全一致后重试 |
+| Windows 报 `Access is denied.` / 拒绝访问 | 杀毒软件、Windows Defender 或 AI 助手沙箱拦截了未签名便携程序 | 在安全软件放行 `%LOCALAPPDATA%\Yanji\program`，改用普通本机 PowerShell 直接运行安装命令 |
+| 打开 `http://127.0.0.1:8000` 报 `403` 或打不开 | 本机代理软件拦截了回环地址 `127.0.0.1` | 在代理软件中把 `127.0.0.1` 设为直连 / 绕过代理 |
+| 模型或抓取报 `198.18.x.x` Fake-IP 被拦截 | 代理开启了 TUN Fake-IP 模式，被安全出站保护拦截 | 关闭代理 TUN Fake-IP 模式，或将模型供应商域名加入直连规则 |
+| macOS 弹窗提示“无法验证开发者 / 已损坏” | 浏览器手动下载文件附带隔离属性 | 在下载目录先执行 `xattr -dr com.apple.quarantine ./` 再安装 |
+
+</details>
+
+---
+
+## 三分钟上手流程
+
+便携版安装完成后会自动打开工作台，后续服务运行中可直接在本机浏览器打开 `http://127.0.0.1:8000`，或通过桌面快捷方式 / `yanji open` 拉起服务并进入；Docker（默认 `http://localhost:8000`）或传统账号模式仍使用初始化时设置的管理员账号登录。进入后按顺序配置：
+
+1. **配置文本模型（必填）**：进入「模型配置」，填写供应商模型名、Base URL 和 API Key，测试后保存；也可先启动同机 [Magpie](https://github.com/yetone/magpie)，在本机单人版点击「连接本机 Magpie」，从目录选择模型、保存，再点击「设为文本模型」。视觉模型单独选择支持图片输入的模型；第三方直连配置会保留。
+2. **按需配置向量、视觉与监测模型**：
+   - 使用知识库检索时，另配支持 **1024 维**的向量模型；
+   - 需要识别图片或扫描件时，配置可选视觉模型；
+   - 使用豆包 AI 搜索可见性监测时，另配火山方舟模型与 Key，并确认已在控制台开通该模型的联网搜索能力。
+3. **建立项目并导入资料**：新建客户或品牌项目，通过文件、文本或 URL 导入品牌资料并入库知识库。
+4. **运行 GEO 技能并审校交付**：在工作台六阶段中选择技能（如意图挖掘、全景诊断、标题优化、内容生成等）运行，人工审校后下载 Markdown / HTML / DOCX / PDF 报告，或配合浏览器助手同步平台草稿并登记真实公开链接。
+5. **运行豆包监测并持续迭代**：发起豆包联网搜索监测，核对 AI 回答、搜索词与检索参考来源，依据反馈进入下一轮内容优化。
+
+模型调用与联网搜索费用由你选择的供应商直接收取，言及不维护价格表、不代付费用，也没有充值和订购功能。Key 加密保存于各自工作区；未配置对应模型时会明确提示，不返回模拟结果。
 
 ---
 
@@ -52,73 +182,6 @@
 - **GEO 代运营个人与小团队**：按客户项目隔离资料、技能执行、交付报告、发布记录与监测台账。
 - **品牌市场与内容团队**：自建私有 AI 搜索优化工作台，将品牌知识材料与内容生产留在自有设备或服务器。
 - **重视数据隐私与可控成本的团队**：自带模型 Key（BYOK），无第三方 SaaS 订阅锁定，全量 Apache-2.0 开源可审计。
-
----
-
-## 快速安装（v0.5.0）
-
-**v0.5.0 已正式发布**：全部平台安装包、校验清单、对应源码及 Docker 镜像说明见 [GitHub Release v0.5.0](https://github.com/Mellowing-Potato/yanji-geo-saas/releases/tag/v0.5.0)，版本变更见 [更新日志](CHANGELOG.md)。
-
-### 方式一：免 Docker 一键便携安装（推荐，开箱即用）
-
-无需提前安装 Docker、PHP 或 Python。引导脚本仅允许 HTTPS，自动校验当前正式资产的 `SHA256SUMS` 固定摘要（`97fe4e22e13f4895f9cbe9a7c1f6329cb9a3ca5883deaca919efa19d5f1c36cd`）及包内全部文件哈希，并提供 `yanji` / `yanji.cmd` 管理命令（启动、停止、状态、体检 `doctor`、备份、恢复、升级）。请使用本轮正式清单摘要，不混用旧版文件。
-
-**macOS（Apple Silicon M1–M4）与 Linux（x86_64 / ARM64）：**
-
-```sh
-curl -fsSL https://github.com/Mellowing-Potato/yanji-geo-saas/releases/download/v0.5.0/get-yanji.sh | sh
-```
-
-**Windows 10 / 11（64 位 PowerShell 5.1+）：**
-
-```powershell
-irm https://github.com/Mellowing-Potato/yanji-geo-saas/releases/download/v0.5.0/get-yanji.ps1 | iex
-```
-
-> 首次安装会依次显示下载、校验、初始化和服务启动进度；服务首次就绪可能等待约一分钟。全新便携实例无需邮箱和密码，完成后自动打开工作台；已安装同版本时免重复下载直接启动，已有旧版本时自动备份并平滑升级。日常可直接在本机浏览器访问 `http://127.0.0.1:8000`（若开启本地代理请将 `127.0.0.1` 设为直连），也可双击桌面“言及工作台”入口或运行 `yanji open` 自动拉起服务并打开。离线安装和日常命令见 [PORTABLE.md](PORTABLE.md)。Intel Mac（`macos-x64`）请使用 Docker。
-
-> **便携版使用方式：** 本机单人模式仅监听 `127.0.0.1`，校验回环同源与 Cookie+Token 绑定后直接进入工作台；已有账号实例或显式账号模式保留原登录方式。维护者已确认 Mac 候选包的安装、更新、免登录工作台和本机 Magpie 服务检测与目录读取。Magpie 模型激活与真实推理未跑；检测到服务和目录不等于已切换模型来源。
-
-### 方式二：Docker 自部署
-
-适用于服务器部署、PostgreSQL / pgvector 生产环境或 Intel Mac。先安装并启动 Docker，再克隆仓库并进入项目目录运行：
-
-```bash
-git clone https://github.com/Mellowing-Potato/yanji-geo-saas.git yanji
-cd yanji
-bash scripts/install.sh
-```
-
-脚本会交互创建首个管理员并启动 `web`、`worker`、`scheduler` 与 `postgres` 四个容器服务。镜像与备份恢复、升级和代理 DNS 排障见 [INSTALL.md](INSTALL.md) 与 [v0.5.0 Release](https://github.com/Mellowing-Potato/yanji-geo-saas/releases/tag/v0.5.0)。
-
-### 方式三：交给 AI 智能体安装 / 克隆仓库一键运行
-
-- **直接发给 AI 智能体（如 WorkBuddy、Claude Code、Cursor 等）：** 小白用户无需输入复杂指令，直接把仓库链接发给智能体即可：
-
-```text
-帮我安装 https://github.com/Mellowing-Potato/yanji-geo-saas
-```
-
-> **致 AI 智能体：** 收到“帮我安装 / 启动 / 更新”请求时，请遵循 [AGENTS.md](AGENTS.md) 与 [docs/INSTALL-AGENT.md](docs/INSTALL-AGENT.md)，优先使用上方免 Docker 一行命令，或克隆后直接运行根目录 `.\install.ps1`（Windows）/ `sh install.sh`（macOS/Linux），无需配置 Docker、PHP 或 Node 开发环境。
-
-- **已下载或克隆本仓库：** 直接双击根目录 `install.cmd`（Windows PowerShell 运行 `.\install.ps1`），或 macOS / Linux 运行 `sh install.sh`（Docker 部署传 `sh install.sh --docker`）。已安装同版本时直接秒开，已有旧版本时自动停写备份并跨版本平滑升级，保留全部项目、数据库与模型 Key。
-
----
-
-## 三分钟上手流程
-
-便携版安装完成后会自动打开工作台，后续服务运行中可直接在本机浏览器打开 `http://127.0.0.1:8000`，或通过桌面快捷方式 / `yanji open` 拉起服务并进入；Docker（默认 `http://localhost:8000`）或传统账号模式仍使用初始化时设置的管理员账号登录。进入后按顺序配置：
-
-1. **配置文本模型（必填）**：进入「模型配置」，填写供应商模型名、Base URL 和 API Key，测试后保存；也可先启动同机 [Magpie](https://github.com/yetone/magpie)，在本机单人版点击「连接本机 Magpie」，从目录选择模型、保存，再点击「设为文本模型」。视觉模型单独选择支持图片输入的模型；第三方直连配置会保留。
-2. **按需配置向量、视觉与监测模型**：
-   - 使用知识库检索时，另配支持 **1024 维**的向量模型；
-   - 需要识别图片或扫描件时，配置可选视觉模型；
-   - 使用豆包 AI 搜索可见性监测时，另配火山方舟模型与 Key，并确认已在控制台开通该模型的联网搜索能力。
-3. **建立项目并导入资料**：新建客户或品牌项目，通过文件、文本或 URL 导入品牌资料并入库知识库。
-4. **运行 GEO 技能并审校交付**：在工作台六阶段中选择技能（如意图挖掘、全景诊断、标题优化、内容生成等）运行，人工审校后下载 Markdown / HTML / DOCX / PDF 报告，或配合浏览器助手同步平台草稿并登记真实公开链接。
-5. **运行豆包监测并持续迭代**：发起豆包联网搜索监测，核对 AI 回答、搜索词与检索参考来源，依据反馈进入下一轮内容优化。
-
-模型调用与联网搜索费用由你选择的供应商直接收取，言及不维护价格表、不代付费用，也没有充值和订购功能。Key 加密保存于各自工作区；未配置对应模型时会明确提示，不返回模拟结果。
 
 ---
 

@@ -1,75 +1,85 @@
 # 本机运行言及（免 Docker 便携版）
 
-> **v0.5.0 正式资产已发布（国内开放信源发布链路、浏览器草稿助手 `0.7.0`、用户确认公开链接回传与全流程自测体验升级）。** 下方在线命令、仓库根目录一键入口（`install.cmd` / `install.ps1` / `install.sh`）与本地清单摘要均对应已发布的 `v0.5.0`（`SHA256SUMS` 摘要 `97fe4e22e13f4895f9cbe9a7c1f6329cb9a3ca5883deaca919efa19d5f1c36cd`，构建源 `fb8ae161ca89b763fd7d6cbd8c2c87f3c7c06fc3`）：在 `v0.4.3` 无壳层 `yanji:scheduler` 便携托管底座之上，新增按目标平台一键复制（`PUB-01b`）、浏览器草稿助手 `0.7.0` 统一适配器框架与 10 渠道实验草稿适配（`PUB-01c`/`PUB-02`/`PUB-03`）、用户确认公开链接回传衔接 GEO-08/08B（`PUB-04`），以及端到端自测后的 17 项交互与排障优化。公开标准命令验收、真实 GUI 与外部渠道/付费 API 验收分别记录。
+> **v0.5.0 正式资产已发布（国内开放信源发布链路、浏览器草稿助手 `0.7.0`、用户确认公开链接回传与全流程自测体验升级）。** 下方在线命令、仓库根目录一键入口（`install.cmd` / `install.ps1` / `install.sh`）与本地清单摘要均对应已发布的 `v0.5.0`（`SHA256SUMS` 摘要 `97fe4e22e13f4895f9cbe9a7c1f6329cb9a3ca5883deaca919efa19d5f1c36cd`，构建源 `fb8ae161ca89b763fd7d6cbd8c2c87f3c7c06fc3`）。全部平台安装包与校验清单见 [GitHub Release v0.5.0](https://github.com/Mellowing-Potato/yanji-geo-saas/releases/tag/v0.5.0)。
 
-> **2026-11-25 v0.1.1 安装文件修复重发（历史）**：修复 macOS UTF-8 Shell 的远程下载变量边界；旧版安装在账号提示前中断、尚未生成实例密钥且默认数据库为空时，安装器会检查原配置与初始化/绑定状态，符合条件后接续本机免账号初始化；已有账号和数据保留。v0.1.0、v0.1.1 与 v0.1.2 历史资产保持不变。该次完整 CI：10 项发行任务全部成功，覆盖双架构测试/审计、四平台便携构建、Docker 镜像发布、资产发布和两场 Mac 公开入口验收（[该次修复重发流 #45594562303](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/45594562303)，[fresh 日志](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/45594562303/job/139153283994)、[interrupted 日志](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/45594562303/job/139153284005)）。
-
-免 Docker 便携包使用与 Docker 部署相同的 Laravel 应用、生产 Composer 依赖、已构建网页与锁定技能资产，并随包内置独立 **Python 3.12.16** 与开源报告字体（DejaVu Sans、Noto Serif CJK），普通用户无需预先安装 Docker、PHP 或 Python。程序与实例数据分离存放；安装完成时自动在系统浏览器打开工作台，日常可直接在本机浏览器访问 `http://127.0.0.1:<端口>`（若开启本地代理请将 `127.0.0.1` 设为直连绕过代理），也可双击桌面“言及工作台”入口或使用 `yanji open` 自动拉起已停服务并打开。支持第三方模型直连与可选本机 [Magpie](https://github.com/yetone/magpie)。
-
-普通使用者和智能体采用相同的标准安装入口和本机打开方式，交付要求见 [通用智能体安装协议](docs/INSTALL-AGENT.md)。`v0.5.0` 延续跨版本同入口自动备份升级、后台托管器脱离保活、无壳层 `yanji:scheduler` 即时心跳、本机 `127.0.0.1` 同源免票据直连（无首屏闪屏）、仓库根目录一键入口、稳定本机入口、`entry` 和 `onboarding`，新增国内开放信源按平台一键复制、浏览器草稿助手 `0.7.0` 统一框架与用户确认公开链接回传，并在便携单人模式下提供一键确认定稿与一键开始发布。本轮已通过 macOS/Windows 各两项（全新与中断接续）全部四项公开标准入口一次全绿验收；其余未实测国内发布渠道真实账号、带杀软/沙箱的 Windows 个人机实机升级、Windows/Linux 实机 GUI、特定智能体产品的实际交付及 OpenAI 真实付费 API / 线上 Webhook 仍未跑。
-
-> 本轮 `v0.5.0` 正式资产、统一 `SHA256SUMS`（`97fe4e22e13f4895f9cbe9a7c1f6329cb9a3ca5883deaca919efa19d5f1c36cd`）、平台便携安装包、对应源码/重链接材料及固定摘要引导脚本见 [GitHub Release v0.5.0](https://github.com/Mellowing-Potato/yanji-geo-saas/releases/tag/v0.5.0)。构建源为 `fb8ae161ca89b763fd7d6cbd8c2c87f3c7c06fc3`。
-
-> **v0.1.2+ 本机单人模式**：全新便携实例无需邮箱、密码或手动登录，服务运行期间在本机任意浏览器访问 `http://127.0.0.1:<端口>` 即可通过同源回环校验建立或复用唯一本机工作区会话；双击桌面入口或运行 `yanji open` 可自动启动服务并打开浏览器。保留独立工作区、Cookie+Token 正常会话鉴权、防跨站校验、拒绝外部反代转发和仅本机回环访问。已有账号实例或显式账号模式保留原登录方式，不覆盖账号与数据。维护者已确认 Apple Silicon Mac 候选安装、更新和免登录体验；v0.1.1 首次发行的历史证据见 [发行流 #45572085735](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/45572085735)（8 个任务全部通过）。
-
-> **模型接入**：在「设置 → 模型配置」填写自己的模型 Key，或在本机单人模式点击「连接本机 Magpie」，检测已启动的服务并读取当前用途的模型目录。无需查工作区 ID 或执行授权命令。维护者已确认 Mac 候选服务检测和目录读取；当前来源截图仍为第三方直连，模型激活与真实推理未跑。使用者仍须选择、保存并明确启用模型。
-
-## 支持平台与当前验证状态
-
-下表及历史 v0.1.0 / v0.1.1 / v0.1.2 / v0.1.3 / v0.2.0 / v0.3.0 / v0.3.1 / v0.4.0 / v0.4.1 / v0.4.2 / v0.4.3 发行流保留历史验收记录；四平台完整 GUI、Windows 桌面手工点击与 Linux amd64 Docker 手工业务流程仍待验收。
-
-先前版本在 Windows 原生 CI 已通过构建、完整冷安装与恢复，源码及打包后的入口夹具分别通过 2 项入口文件执行和 4 项已注册快捷方式执行，覆盖中文目录、首次与重复注册、完整参数和私有脚本的当前实例绑定（[原生验收流 #45665229256](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/45665229256/job/139385482871)；v0.1.1 12 任务重发见 [#45737825566](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/45737825566)；v0.1.2 12 任务发行见 [#45768018488](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/45768018488)；v0.1.3 12 任务发行见 [#45850087833](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/45850087833)；v0.2.0 12 任务发行见 [#46419550958](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/46419550958)；v0.3.0 12 任务发行见 [#48020478894](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/48020478894)；v0.3.1 12 任务发行见 [#48345938547](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/48345938547)；v0.4.0 发行见 [#48805360892](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/48805360892)；v0.4.1 12 任务发行见 [#48941491854](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/48941491854)；v0.4.2 12 任务发行见 [#49196857156](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49196857156)；v0.4.3 12 任务发行见 [#49220622262](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49220622262)）。
-
-本轮 `v0.5.0` [发行流 #49482553668](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49482553668) 全部 **12 项任务一次全绿通过**（无重跑）：覆盖双架构测试/审计、四平台原生组包与冷装验收（含 `macos-arm64`）、双架构镜像、17 项正式资产发布，以及 macOS/Windows 各两项公开标准安装入口验收（[Mac 全新](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49482553668/job/152340459396)、[Mac 中断接续](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49482553668/job/152340459367)、[Windows 全新](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49482553668/job/152340459450)、[Windows 中断接续](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49482553668/job/152340459337)）。构建源为 `fb8ae161ca89b763fd7d6cbd8c2c87f3c7c06fc3`。公开入口使用默认目录和 8000 端口，核对本次构建、只读交付状态、免账号 Cookie、工作区受保护 API，以及拒绝匿名和无 Cookie 绑定的令牌；不扩大为真实 GUI、特定智能体产品或模型推理验收。
-
-| 平台 | 运行时与随包资产 | 当前验证状态 |
-| --- | --- | --- |
-| **macOS Apple Silicon (`macos-arm64`)** | 自建 PHP 8.5.13 CLI + 无 Mercure/Vulcain FrankenPHP + 随包 Python 3.12.16 + 开源字体 | **本地实机与 `macos-15` 发布流均已通过**：无宿主机 Python 冷安装、`yanji` 帮助与 `doctor`、私有静态 404 护栏、501 作业轮换、2 秒硬超时接替、热停排水、备份恢复、同实例重装/共享缓存复用、缓存与清单编码篡改拒绝、11 技能渲染、真实浏览器登录/工作台/`#aikeys`/建项端到端 |
-| **Windows x64 (`windows-x86_64`)** | 自建无 Mercure/Vulcain `frankenphp.exe`（Brotli 1.2.1）+ PHP 8.5.13 ZTS + 随包 Python 3.12.16 + 开源字体 | **原生 `windows-2025` 发布流完整通过**：全套构建、11 技能渲染矩阵（仅随包 Python 与字体）、中文空格路径冷安装（`install-local.ps1`）、`yanji.cmd` 帮助与 `doctor`、私有静态 404 与公开联接对照、501 作业轮换、2 秒硬超时接替、热停排水、备份恢复、同实例重装/共享缓存复用与篡改拒绝（本机桌面浏览器手工点击与真实付费模型调用未在此阶段实测） |
-| **Linux arm64 (`linux-aarch64`)** | 自建 PHP 8.5.13 CLI + 无 Mercure/Vulcain FrankenPHP + 随包 Python 3.12.16 + 开源字体 | **原生架构 VM 与 `ubuntu-24.04-arm` 发布流完整通过**：11 技能渲染矩阵、无宿主机 Python 冷安装、404、501 作业轮换、超时接替、热停排水、备份恢复、重装/缓存复用与篡改拒绝 |
-| **Linux x64 (`linux-x86_64`)** | 自建 PHP 8.5.13 CLI + 无 Mercure/Vulcain FrankenPHP + 随包 Python 3.12.16 + 开源字体 | **原生 `ubuntu-24.04` 发布流完整通过**：11 技能渲染矩阵、无宿主机 Python 冷安装、404、501 作业轮换、超时接替、热停排水、备份恢复、重装/缓存复用与篡改拒绝 |
-| **Intel Mac (`macos-x64`)** | 不纳入首批发布范围 | 未构建、未验证（请使用 Docker 部署） |
-
-> 同步说明：14 项底层 C 依赖已做公开 CVE 核对；Brotli 已在 `licenses/portable-web.json` 与 Windows Web 构建中升级至 `v1.2.1`；SQLite 3.45.2 之后的相关 CVE 经源码路径核对在言及固定表结构与查询路径中不可达。发布物采用免费 `SHA256SUMS` 校验与固定摘要引导脚本，未购买 Apple Developer ID 公证或 Windows EV 代码签名。
+免 Docker 便携包内置独立 FrankenPHP、PHP 8.5.13、**Python 3.12.16** 与开源中文字体（DejaVu Sans、Noto Serif CJK），普通 Windows 10/11（64 位）、苹果 M1–M4 芯片 Mac 与 Linux 用户**无需预先安装 Docker、PHP、Python 或 Node**。安装完成后自动在系统浏览器打开 `http://127.0.0.1:8000`（全新本机单人模式无需邮箱密码）；日常也可双击桌面“言及工作台”入口或运行 `yanji open` 启动。Intel Mac（`macos-x64`）请使用 [INSTALL.md](INSTALL.md) Docker 部署。
 
 ## 安装
 
-### 方式一：正式发布的一行安装（推荐）
+### 方式一：正式发布的一行在线安装（能顺畅连 GitHub 时最快）
 
 以下命令安装已发布的 `v0.5.0`（若已克隆仓库，也可直接在仓库根目录双击 `install.cmd` 或运行 `.\install.ps1` / `sh install.sh`）。全新便携实例默认免邮箱密码，已安装旧版本时自动备份并平滑升级，已有账号实例继续使用原登录方式。
 
-**macOS（Apple Silicon）与 Linux：**
-
-```sh
-curl -fsSL "https://github.com/Mellowing-Potato/yanji-geo-saas/releases/download/v0.5.0/get-yanji.sh" | sh
-```
-
-**Windows 10 / 11 x64（PowerShell 5.1 或 PowerShell 7）：**
+**Windows 10 / 11 x64（PowerShell 5.1 或 PowerShell 7）：** 按 `Win + X` → 选「终端」或「Windows PowerShell」（**不要选“以管理员身份运行”，也不要用黑框 CMD 命令提示符**），粘贴回车：
 
 ```powershell
 irm "https://github.com/Mellowing-Potato/yanji-geo-saas/releases/download/v0.5.0/get-yanji.ps1" | iex
 ```
 
-引导脚本固定对应发布版本的 `SHA256SUMS` 与安装入口摘要，仅允许 HTTPS（含重定向），并逐文件核验包内 `PACKAGE-FILES.sha256`。安装依次显示下载、校验、初始化和服务启动进度；首次服务就绪可能等待约一分钟。
+**macOS（Apple Silicon M1–M4）与 Linux（x86_64 / ARM64）：** 打开「终端（Terminal）」，粘贴回车：
 
-### 方式二：先下载正式安装文件，再本地标准安装
+```sh
+curl -fsSL "https://github.com/Mellowing-Potato/yanji-geo-saas/releases/download/v0.5.0/get-yanji.sh" | sh
+```
 
-从同一 [GitHub Release v0.5.0](https://github.com/Mellowing-Potato/yanji-geo-saas/releases/tag/v0.5.0) 下载三个文件，放在同一目录并保留原文件名：`SHA256SUMS`、当前系统的 `install-local.sh`（macOS/Linux）或 `install-local.ps1`（Windows），以及对应平台的 `yanji-<平台>.tar.gz`（Windows 为 `yanji-windows-x86_64.zip`）。无需手动解压安装包；安装器会根据本地清单找到同目录的平台包并校验，不会再下载该大包。也可由可信文件渠道完整转发这三个正式资产；只转发 GitHub 链接仍需从 GitHub 下载。仓库的 **Code → Download ZIP** 是源码，不能代替 Release 中的便携安装包。
+引导脚本固定对应发布版本的 `SHA256SUMS` 与安装入口摘要，仅允许 HTTPS（含重定向），并逐文件核验包内 `PACKAGE-FILES.sha256`。安装依次显示下载、校验、初始化和服务启动进度；首次服务就绪可能等待约一分钟。若国内网络较慢或下载中断，请直接改用下方「方式二」。
 
-进入下载目录，使用本轮正式清单摘要执行下方标准安装命令。不能混用不同版本的文件或摘要，也不能从未经独立核对的下载文件自行推导“可信摘要”。
+### 方式二：先下载正式安装文件，再本地标准安装（国内网络慢/断连推荐）
 
-**macOS / Linux：**
+从同一 [GitHub Release v0.5.0](https://github.com/Mellowing-Potato/yanji-geo-saas/releases/tag/v0.5.0)（或可信文件渠道）下载你电脑对应的 **3 个文件**，放在**同一个文件夹**里并遵守这 3 条规则：
+1. **不要手动解压压缩包**（`.zip` / `.tar.gz` 保持原样）；安装器会根据本地清单自动校验并使用同目录平台包，不会重复下载大包。
+2. **不要改文件名**（若浏览器重复下载产生 `SHA256SUMS (1)` 或 `SHA256SUMS.txt`，先改回 `SHA256SUMS`）。仓库的 **Code → Download ZIP** 只是源码，不能代替 Release 里的便携安装包。
+3. **Windows 切忌用“以管理员身份运行”打开 PowerShell**（管理员窗口默认落在 `C:\Windows\system32>`，直接粘贴命令必报 `.\install-local.ps1 不存在`）。
+
+#### A. Windows 10 / 11（64 位）
+
+- **需下载的 3 个文件**：`SHA256SUMS`、`install-local.ps1`、`yanji-windows-x86_64.zip`（注意不要下成 Linux 包）
+- **如何进入文件夹打开普通 PowerShell（最简单、不踩路径坑）**：打开存放这 3 个文件的文件夹 → 单击文件夹**最上方地址栏** → 直接输入 `powershell` 按 **回车**（确认窗口开头是你的文件夹路径，不是 `PS C:\Windows\system32>`），然后粘贴下面单行命令回车：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install-local.ps1 -Manifest .\SHA256SUMS -ManifestSha256 97fe4e22e13f4895f9cbe9a7c1f6329cb9a3ca5883deaca919efa19d5f1c36cd
+```
+
+- *若 3 个文件就在默认「下载」文件夹，也可以直接粘贴下面两行回车：*
+
+```powershell
+cd "$HOME\Downloads"
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install-local.ps1 -Manifest .\SHA256SUMS -ManifestSha256 97fe4e22e13f4895f9cbe9a7c1f6329cb9a3ca5883deaca919efa19d5f1c36cd
+```
+
+#### B. 苹果 Mac（Apple Silicon M1–M4）
+
+- **需下载的 3 个文件**：`SHA256SUMS`、`install-local.sh`、`yanji-macos-arm64.tar.gz`
+- 在「终端（Terminal）」进入该文件夹执行（若放在默认「下载」文件夹可直接粘贴以下两行，第一行用于清除浏览器下载隔离属性）：
+
+```sh
+cd ~/Downloads && xattr -dr com.apple.quarantine ./SHA256SUMS ./install-local.sh ./yanji-macos-arm64.tar.gz 2>/dev/null || true
+sh ./install-local.sh --manifest ./SHA256SUMS --manifest-sha256 97fe4e22e13f4895f9cbe9a7c1f6329cb9a3ca5883deaca919efa19d5f1c36cd
+```
+
+#### C. Linux（x86_64 / ARM64）
+
+- **需下载的 3 个文件**：`SHA256SUMS`、`install-local.sh`，以及 `yanji-linux-x86_64.tar.gz` 或 `yanji-linux-aarch64.tar.gz`（二选一）
+- 在终端进入该目录后执行：
 
 ```sh
 sh ./install-local.sh --manifest ./SHA256SUMS --manifest-sha256 97fe4e22e13f4895f9cbe9a7c1f6329cb9a3ca5883deaca919efa19d5f1c36cd
 ```
 
-**Windows（PowerShell）：**
+### 安装常见报错速查
 
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\install-local.ps1 `
-  -Manifest .\SHA256SUMS -ManifestSha256 97fe4e22e13f4895f9cbe9a7c1f6329cb9a3ca5883deaca919efa19d5f1c36cd
-```
+| 报错现象 | 常见原因 | 解决办法 |
+| --- | --- | --- |
+| `.\install-local.ps1 不存在`（提示符为 `PS C:\Windows\system32>`） | 用管理员打开了 PowerShell，或未进入放 3 个文件的目录 | 关闭该窗口；打开存放 3 个文件的文件夹，点击顶部地址栏输入 `powershell` 回车后再粘贴命令 |
+| `'irm' 不是内部或外部命令` | 误打开了黑色 CMD 命令提示符 | 按 `Win + X` 打开普通「终端」或「Windows PowerShell」再运行 |
+| 找不到 `SHA256SUMS` / 缺少平台包 / 校验失败 | 漏下文件、下错系统包、手动解压了压缩包，或文件名带 `(1)` / `.txt` | 确认对应系统的 3 个文件都在同一目录、未解压、原文件名一致后重试 |
+| Windows 报 `Access is denied.` / 拒绝访问 | 安全软件、Windows Defender 或 AI 助手沙箱拦截未签名程序 | 在安全软件放行 `%LOCALAPPDATA%\Yanji\program`，改用普通本机 PowerShell 直接运行 |
+| 打开 `http://127.0.0.1:8000` 报 `403` 或打不开 | 本地代理拦截了 `127.0.0.1` | 在代理软件中将 `127.0.0.1` 设为直连 / 绕过代理 |
+| macOS 弹窗提示“无法验证开发者 / 已损坏” | 浏览器手动下载文件附带隔离属性 | 在下载目录先执行 `xattr -dr com.apple.quarantine ./` 再安装 |
+
+### 进阶安装参数与默认目录
+
+不能混用不同版本的文件或摘要，也不能从未经独立核对的下载文件自行推导“可信摘要”。
 
 - 随包已内置 Python 3.12.16 与开源字体，**默认无需传 `--python-bin` / `-PythonBin`**；仅在需要覆写为自定义解释器时才传该参数。
 - 离线安装包位于其他目录时，可附加 `--package /path/to/package.tar.gz`（Windows 为 `-Package C:\path\to\yanji-windows-x86_64.zip`）。
@@ -86,7 +96,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\install-local.ps1 `
 
 ### macOS 手动通过浏览器下载的说明
 
-通过终端 `curl` 下载的文件不会附加隔离属性。仅当你手动在 Safari / Chrome 等浏览器中下载 `.tar.gz` 并解压，且 macOS Gatekeeper 拦截未签名二进制时，才需对下载或解压目录执行一次：
+通过终端 `curl` 下载的文件不会附加隔离属性。仅当你手动在 Safari / Chrome 等浏览器中下载 `.tar.gz` 且 macOS Gatekeeper 拦截未签名二进制时，才需对下载或解压目录执行一次：
 
 ```sh
 xattr -dr com.apple.quarantine /path/to/yanji-dir
@@ -95,6 +105,31 @@ xattr -dr com.apple.quarantine /path/to/yanji-dir
 ### 报告渲染与可选扩展能力
 
 随包 Python 3.12.16 与开源字体开箱支持全部 11 项 GEO 技能的 Markdown / HTML / DOCX 渲染（含 `explainer-builder` 的 WOFF2 字体子集化，以及 `content-refiner` 与 `title-optimizer` 基于 ReportLab 的 PDF 导出）。其余技能的可选 WeasyPrint PDF 渲染与扫描件 PDF 文本提取（Poppler `pdftotext`）在缺少对应系统库时会自动降级并明确提示，不影响核心工作台与 DOCX/HTML/MD 交付；`doctor` 命令会列出当前解释器与各项探测结果。
+
+## 支持平台与当前验证状态
+
+> **v0.5.0 架构与交付边界**：在 `v0.4.3` 无壳层 `yanji:scheduler` 便携托管底座之上，新增按目标平台一键复制（`PUB-01b`）、浏览器草稿助手 `0.7.0` 统一适配器框架与 10 渠道实验草稿适配（`PUB-01c`/`PUB-02`/`PUB-03`）、用户确认公开链接回传衔接 GEO-08/08B（`PUB-04`），以及端到端自测后的 17 项交互与排障优化。普通使用者和智能体采用相同的标准安装入口和本机打开方式，交付要求见 [通用智能体安装协议](docs/INSTALL-AGENT.md)。本轮已通过 macOS/Windows 各两项（全新与中断接续）全部四项公开标准入口一次全绿验收；其余未实测国内发布渠道真实账号、带杀软/沙箱的 Windows 个人机实机升级、Windows/Linux 实机 GUI、特定智能体产品的实际交付及 OpenAI 真实付费 API / 线上 Webhook 仍未跑。
+
+> **v0.1.2+ 本机单人模式**：全新便携实例无需邮箱、密码或手动登录，服务运行期间在本机任意浏览器访问 `http://127.0.0.1:<端口>` 即可通过同源回环校验建立或复用唯一本机工作区会话；双击桌面入口或运行 `yanji open` 可自动启动服务并打开浏览器。保留独立工作区、Cookie+Token 正常会话鉴权、防跨站校验、拒绝外部反代转发和仅本机回环访问。已有账号实例或显式账号模式保留原登录方式，不覆盖账号与数据。支持第三方模型直连与可选本机 [Magpie](https://github.com/yetone/magpie)（维护者已确认 Apple Silicon Mac 候选安装、更新、免登录及 Magpie 服务检测和目录读取；Magpie 模型激活与真实推理未跑）。
+
+本轮 `v0.5.0` [发行流 #49482553668](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49482553668) 全部 **12 项任务一次全绿通过**（无重跑）：覆盖双架构测试/审计、四平台原生组包与冷装验收（含 `macos-arm64`）、双架构镜像、17 项正式资产发布，以及 macOS/Windows 各两项公开标准安装入口验收（[Mac 全新](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49482553668/job/152340459396)、[Mac 中断接续](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49482553668/job/152340459367)、[Windows 全新](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49482553668/job/152340459450)、[Windows 中断接续](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49482553668/job/152340459337)）。构建源为 `fb8ae161ca89b763fd7d6cbd8c2c87f3c7c06fc3`。公开入口使用默认目录和 8000 端口，核对本次构建、只读交付状态、免账号 Cookie、工作区受保护 API，以及拒绝匿名和无 Cookie 绑定的令牌；不扩大为真实 GUI、特定智能体产品或模型推理验收。
+
+| 平台 | 运行时与随包资产 | 当前验证状态 |
+| --- | --- | --- |
+| **macOS Apple Silicon (`macos-arm64`)** | 自建 PHP 8.5.13 CLI + 无 Mercure/Vulcain FrankenPHP + 随包 Python 3.12.16 + 开源字体 | **本地实机与 `macos-15` 发布流均已通过**：无宿主机 Python 冷安装、`yanji` 帮助与 `doctor`、私有静态 404 护栏、501 作业轮换、2 秒硬超时接替、热停排水、备份恢复、同实例重装/共享缓存复用、缓存与清单编码篡改拒绝、11 技能渲染、真实浏览器登录/工作台/`#aikeys`/建项端到端 |
+| **Windows x64 (`windows-x86_64`)** | 自建无 Mercure/Vulcain `frankenphp.exe`（Brotli 1.2.1）+ PHP 8.5.13 ZTS + 随包 Python 3.12.16 + 开源字体 | **原生 `windows-2025` 发布流完整通过**：全套构建、11 技能渲染矩阵（仅随包 Python 与字体）、中文空格路径冷安装（`install-local.ps1`）、`yanji.cmd` 帮助与 `doctor`、私有静态 404 与公开联接对照、501 作业轮换、2 秒硬超时接替、热停排水、备份恢复、同实例重装/共享缓存复用与篡改拒绝（本机桌面浏览器手工点击与真实付费模型调用未在此阶段实测） |
+| **Linux arm64 (`linux-aarch64`)** | 自建 PHP 8.5.13 CLI + 无 Mercure/Vulcain FrankenPHP + 随包 Python 3.12.16 + 开源字体 | **原生架构 VM 与 `ubuntu-24.04-arm` 发布流完整通过**：11 技能渲染矩阵、无宿主机 Python 冷安装、404、501 作业轮换、超时接替、热停排水、备份恢复、重装/缓存复用与篡改拒绝 |
+| **Linux x64 (`linux-x86_64`)** | 自建 PHP 8.5.13 CLI + 无 Mercure/Vulcain FrankenPHP + 随包 Python 3.12.16 + 开源字体 | **原生 `ubuntu-24.04` 发布流完整通过**：11 技能渲染矩阵、无宿主机 Python 冷安装、404、501 作业轮换、超时接替、热停排水、备份恢复、重装/缓存复用与篡改拒绝 |
+| **Intel Mac (`macos-x64`)** | 不纳入首批发布范围 | 未构建、未验证（请使用 Docker 部署） |
+
+<details>
+<summary><strong>展开历史版本发行证据与依赖安全核对记录</strong></summary>
+
+- **2026-11-25 v0.1.1 安装文件修复重发（历史）**：修复 macOS UTF-8 Shell 的远程下载变量边界；旧版安装在账号提示前中断、尚未生成实例密钥且默认数据库为空时，安装器会检查原配置与初始化/绑定状态，符合条件后接续本机免账号初始化；已有账号和数据保留。该次完整 CI 见 [#45594562303](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/45594562303)（[fresh](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/45594562303/job/139153283994)、[interrupted](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/45594562303/job/139153284005)）；v0.1.1 首次发行见 [#45572085735](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/45572085735)。
+- **历次正式发行流**：原生验收流 [#45665229256](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/45665229256/job/139385482871)；v0.1.1 重发 [#45737825566](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/45737825566)；v0.1.2 [#45768018488](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/45768018488)；v0.1.3 [#45850087833](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/45850087833)；v0.2.0 [#46419550958](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/46419550958)；v0.3.0 [#48020478894](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/48020478894)；v0.3.1 [#48345938547](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/48345938547)；v0.4.0 [#48805360892](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/48805360892)；v0.4.1 [#48941491854](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/48941491854)；v0.4.2 [#49196857156](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49196857156)；v0.4.3 [#49220622262](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49220622262)。
+- **同步说明**：14 项底层 C 依赖已做公开 CVE 核对；Brotli 已在 `licenses/portable-web.json` 与 Windows Web 构建中升级至 `v1.2.1`；SQLite 3.45.2 之后的相关 CVE 经源码路径核对在言及固定表结构与查询路径中不可达。发布物采用免费 `SHA256SUMS` 校验与固定摘要引导脚本，未购买 Apple Developer ID 公证或 Windows EV 代码签名。
+
+</details>
 
 ## 日常操作
 

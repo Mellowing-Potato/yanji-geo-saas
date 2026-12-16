@@ -8,6 +8,13 @@
 
 ## 安装与使用入口
 
+> **执行前 5 条硬红线（防止 AI 助手跑偏）：**
+> 1. **确认目标环境**：只操作用户本机；若当前处于云端容器/远程沙箱，立刻告知用户并交付步骤，绝不假装本机已安装。
+> 2. **严禁折腾开发环境**：普通 Windows x64、Apple Silicon Mac 与 Linux 一律走免 Docker 便携包；**严禁**安装 Docker、PHP、Composer、Node.js 或 Python，也**严禁** `git clone` 后自行编译部署（仅 Intel Mac 或用户明确要求服务器部署时才走 Docker）。
+> 3. **Windows 必须用普通 PowerShell 且先进入文件目录**：不要强切“管理员 PowerShell”（默认落在 `C:\Windows\system32` 会直接报 `.\install-local.ps1 不存在`），也不要用 `cmd.exe` 执行 PowerShell 语法。
+> 4. **离线 3 文件不得解压、不得改名**：使用本地离线包前，先核对同一目录下 `SHA256SUMS`、`install-local.*` 与对应平台压缩包均存在、压缩包保持未解压、且文件名无浏览器附加的 `(1)` / `.txt` 后缀。
+> 5. **GitHub 断连不降级源码编译**：在线下载超时或失败时，直接引导用户改用同版本的本地离线 3 文件安装，不要退化为拉源码硬搭环境。
+
 1. 按操作系统和使用者需求，优先使用免 Docker 便携安装：若已克隆仓库，可直接执行仓库根目录 `.\install.ps1`（Windows）或 `sh install.sh`（macOS/Linux）；若未克隆仓库，直接执行下方标准一行安装命令，或按 [Docker 安装](https://github.com/Mellowing-Potato/yanji-geo-saas/blob/main/INSTALL.md) 部署容器。全程沿用发行的 HTTPS、清单摘要与包内文件校验，不换成智能体自制的免鉴权安装方式。
 2. 保留安装器给出的当前实例管理入口。便携实例的 `yanji` / `yanji.cmd` 路径用于后续检查和启停；不要假定它已加入 `PATH`，也不要假定实例目录、端口或工作区 ID。
 3. 服务启动就绪后：在 `v0.1.2+` 本机单人模式下，人类可直接在本机系统浏览器打开 `http://127.0.0.1:<端口>` 进入工作台，或双击“言及工作台”快捷入口 / 运行 `open` 自动拉起服务并打开浏览器（若用户开启了本地代理，提醒将 `127.0.0.1` 设为直连绕过代理）；若目标环境仍运行旧版 `v0.1.1` 包，则通过本机入口或 `open` 打开系统默认浏览器。
@@ -21,18 +28,21 @@ curl -fsSL https://github.com/Mellowing-Potato/yanji-geo-saas/releases/download/
 ```
 
 ```powershell
-# Windows x64 PowerShell 5.1 / 7
+# Windows x64 普通 PowerShell 5.1 / 7（不要用管理员模式或 cmd.exe）
 irm https://github.com/Mellowing-Potato/yanji-geo-saas/releases/download/v0.5.0/get-yanji.ps1 | iex
 ```
 
-也可先下载再安装：从同一正式 Release 取得 `SHA256SUMS`、本系统的 `install-local.sh` / `install-local.ps1` 和对应平台安装包，三者保留原名放在同一目录，无需手动解压。安装器可按本地清单使用同目录的平台包，不会重复下载该大包；仓库 **Code → Download ZIP** 只是源码。具体文件与当前可信摘要见 [标准本地安装步骤](../PORTABLE.md#安装)。进入该目录后，将 `YANJI_RELEASE_MANIFEST`（PowerShell 为 `YanjiReleaseManifest`）设为本地清单路径，`YANJI_RELEASE_SHA256`（PowerShell 为 `YanjiReleaseSha256`）设为从官方说明独立核对的清单摘要，再执行：
+也可先下载再安装：从同一正式 Release（或用户已下载的可信离线渠道）取得 `SHA256SUMS`、本系统的 `install-local.sh` / `install-local.ps1` 和对应平台安装包（Windows 为 `yanji-windows-x86_64.zip`，macOS Apple Silicon 为 `yanji-macos-arm64.tar.gz`，Linux 为 `yanji-linux-x86_64.tar.gz` 或 `yanji-linux-aarch64.tar.gz`），三者保留原名放在同一目录，无需手动解压。安装器可按本地清单使用同目录的平台包，不会重复下载该大包；仓库 **Code → Download ZIP** 只是源码。具体文件与当前可信摘要见 [标准本地安装步骤](../PORTABLE.md#安装)。**先 `cd` 进入存放这 3 个文件的目录**（切勿停留在 `C:\Windows\system32`），再直接执行对应 `v0.5.0` 命令（或将自定义版本路径与摘要赋值给 `YANJI_RELEASE_MANIFEST` / `YANJI_RELEASE_SHA256` 后传入）：
 
 ```sh
-sh install-local.sh --manifest "$YANJI_RELEASE_MANIFEST" --manifest-sha256 "$YANJI_RELEASE_SHA256"
+# macOS Apple Silicon（若文件经浏览器手动下载，先清隔离属性）与 Linux
+# xattr -dr com.apple.quarantine ./SHA256SUMS ./install-local.sh ./yanji-macos-arm64.tar.gz 2>/dev/null || true
+sh ./install-local.sh --manifest ./SHA256SUMS --manifest-sha256 97fe4e22e13f4895f9cbe9a7c1f6329cb9a3ca5883deaca919efa19d5f1c36cd
 ```
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\install-local.ps1 -Manifest "$YanjiReleaseManifest" -ManifestSha256 "$YanjiReleaseSha256"
+# Windows x64 普通 PowerShell（先 cd 到存放 3 个文件的目录，如 cd "$HOME\Downloads"）
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install-local.ps1 -Manifest .\SHA256SUMS -ManifestSha256 97fe4e22e13f4895f9cbe9a7c1f6329cb9a3ca5883deaca919efa19d5f1c36cd
 ```
 
 在线和先下载后安装都使用同一正式发行及其配套清单，不另设智能体专用下载渠道；不能混用重发前后的文件或摘要。Docker 安装则在已安装并运行 Docker 的本机，依次执行 `git clone https://github.com/Mellowing-Potato/yanji-geo-saas.git yanji`、`cd yanji`、`bash scripts/install.sh`，由使用者完成管理员登录设置。

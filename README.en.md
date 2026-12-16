@@ -21,7 +21,137 @@
 
 </details>
 
-> **Contents**: [Core Capabilities & 6-Stage GEO Workflow](#core-capabilities--6-stage-geo-workflow) · [Quick Install (v0.5.0)](#quick-install-v050) · [3-Minute Getting Started](#3-minute-getting-started) · [Screenshots](#screenshots) · [Capabilities & Boundaries](#capabilities--boundaries) · [Yanji vs. GEOFlow](#yanji-vs-geoflow) · [Channel Support](#channel-support) · [FAQ](#frequently-asked-questions-faq) · [Verified vs. Unverified](#verified-vs-unverified) · [License & Attribution](#license-attribution--branding)
+> **Contents**: [Quick Install (v0.5.0)](#quick-install-v050) · [3-Minute Getting Started](#3-minute-getting-started) · [Core Capabilities & 6-Stage GEO Workflow](#core-capabilities--6-stage-geo-workflow) · [Screenshots](#screenshots) · [Capabilities & Boundaries](#capabilities--boundaries) · [Yanji vs. GEOFlow](#yanji-vs-geoflow) · [Channel Support](#channel-support) · [FAQ](#frequently-asked-questions-faq) · [Verified vs. Unverified](#verified-vs-unverified) · [License & Attribution](#license-attribution--branding)
+
+---
+
+## Quick Install (v0.5.0)
+
+**Pick your install path in 10 seconds (standard Windows 10/11 x64 and Apple Silicon Mac require no Docker, PHP, Python, or Node):**
+
+- **Fastest (direct GitHub access)**: Use **Option 1: One-Line No-Docker Portable Install** below.
+- **Slow or unstable GitHub access**: Expand the **Offline 3-File Local Install** steps inside Option 1 (or see [PORTABLE.md](PORTABLE.md)).
+- **Installing via an AI assistant (WorkBuddy / Claude Code / Cursor)**: Copy the full prompt in **Option 2** so the agent stays on the portable path instead of setting up Docker/PHP or running inside a cloud sandbox.
+- **Server deployment / PostgreSQL / Intel Mac**: Use **Option 3: Docker Self-Hosting**.
+
+Platform packages, checksums, corresponding source/relink kits, and Docker image details are on [GitHub Release v0.5.0](https://github.com/Mellowing-Potato/yanji-geo-saas/releases/tag/v0.5.0). See [CHANGELOG.md](CHANGELOG.md).
+
+### Option 1: One-Line No-Docker Portable Install (Recommended)
+
+Requires no pre-installed Docker, PHP, or Python. The bootstrapper enforces HTTPS (including redirects), verifies the pinned `SHA256SUMS` digest (`97fe4e22e13f4895f9cbe9a7c1f6329cb9a3ca5883deaca919efa19d5f1c36cd`) and every file inside the archive, and provides a local `yanji` / `yanji.cmd` CLI (`start`, `stop`, `status`, `doctor`, `backup`, `restore`, `upgrade`).
+
+**Windows 10 / 11 (64-bit):** Press `Win + X` → choose **Terminal** or **Windows PowerShell** (**do not choose "Administrator" and do not use Command Prompt `cmd.exe`**), then paste and press Enter:
+
+```powershell
+irm https://github.com/Mellowing-Potato/yanji-geo-saas/releases/download/v0.5.0/get-yanji.ps1 | iex
+```
+
+**macOS (Apple Silicon M1–M4) & Linux (x86_64 / ARM64):** Open **Terminal**, then paste and press Enter:
+
+```sh
+curl -fsSL https://github.com/Mellowing-Potato/yanji-geo-saas/releases/download/v0.5.0/get-yanji.sh | sh
+```
+
+> Installation displays download, integrity-check, initialization, and service-start progress. Initial readiness may take about a minute. Fresh portable instances need no email or password; matching installed versions start immediately without re-downloading, and older installed versions automatically back up and upgrade in place. Once running, open `http://127.0.0.1:8000` directly in your local browser (configure `127.0.0.1` to bypass any local proxy), double-click the desktop shortcut, or run `yanji open`. Intel Mac (`macos-x64`) requires Docker below.
+
+<details>
+<summary><strong>Offline 3-File Local Install (Step-by-Step, Beginner-Safe)</strong></summary>
+
+1. Download the **3 matching files** for your OS from [GitHub Release v0.5.0](https://github.com/Mellowing-Potato/yanji-geo-saas/releases/tag/v0.5.0) into the **same folder** (e.g., `Downloads`). **Do not manually unzip the archive, and do not rename the files** (if your browser renamed `SHA256SUMS` to `SHA256SUMS (1)` or `SHA256SUMS.txt`, rename it back to `SHA256SUMS`):
+   - **Windows 10/11 x64**: `SHA256SUMS` + `install-local.ps1` + `yanji-windows-x86_64.zip` (do not use GitHub's `Code → Download ZIP` source archive)
+   - **macOS Apple Silicon (M1–M4)**: `SHA256SUMS` + `install-local.sh` + `yanji-macos-arm64.tar.gz`
+   - **Linux**: `SHA256SUMS` + `install-local.sh` + `yanji-linux-x86_64.tar.gz` (or `yanji-linux-aarch64.tar.gz`)
+2. **Windows (avoid Administrator PowerShell defaulting to `C:\Windows\system32>`)**:
+   - Open the folder containing those 3 files → click the **top address bar** → type `powershell` and press **Enter** (verify the prompt shows your folder path, not `C:\Windows\system32>`), then run:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install-local.ps1 -Manifest .\SHA256SUMS -ManifestSha256 97fe4e22e13f4895f9cbe9a7c1f6329cb9a3ca5883deaca919efa19d5f1c36cd
+```
+
+   - If all 3 files are in your default `Downloads` folder, you can paste both lines together:
+
+```powershell
+cd "$HOME\Downloads"
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install-local.ps1 -Manifest .\SHA256SUMS -ManifestSha256 97fe4e22e13f4895f9cbe9a7c1f6329cb9a3ca5883deaca919efa19d5f1c36cd
+```
+
+3. **macOS Apple Silicon & Linux**: Open Terminal in that folder and run (first line clears browser quarantine on macOS):
+
+```sh
+cd ~/Downloads && xattr -dr com.apple.quarantine ./SHA256SUMS ./install-local.sh ./yanji-macos-arm64.tar.gz 2>/dev/null || true
+sh ./install-local.sh --manifest ./SHA256SUMS --manifest-sha256 97fe4e22e13f4895f9cbe9a7c1f6329cb9a3ca5883deaca919efa19d5f1c36cd
+```
+
+See [PORTABLE.md](PORTABLE.md) for custom directories and daily CLI commands.
+
+</details>
+
+> **Portable access:** Single-user portable instances bind strictly to `127.0.0.1` and establish or reuse the owner session via same-origin loopback checks plus Cookie+Token binding. Existing account-based instances and explicit account credentials keep their original sign-in flow. The maintainer confirmed candidate installation, update, passwordless access, local Magpie service detection, and model listing on Apple Silicon Mac. Magpie activation and real inference in this new flow remain untested.
+
+### Option 2: Install via an AI Assistant (WorkBuddy / Claude Code / Cursor) or Repo Root Entry
+
+- **Copy this full prompt to your AI assistant (far more reliable than pasting a bare URL):**
+
+```text
+Install Yanji v0.5.0 (no-Docker portable edition) on my local machine (repo: https://github.com/Mellowing-Potato/yanji-geo-saas).
+Follow these rules strictly:
+1. Confirm you are executing on my actual local machine (not a cloud container or remote sandbox). If you only have a remote sandbox, tell me immediately instead of pretending to install.
+2. Do NOT install Docker, PHP, Composer, Node.js, or Python; do NOT git clone the repo to build from source; do NOT manually unzip portable archives; do NOT manually edit .env, current-release.txt, or run/control.json.
+3. Run the official no-Docker one-line installer for my OS (on Windows use a regular non-admin PowerShell):
+   - Windows x64: irm https://github.com/Mellowing-Potato/yanji-geo-saas/releases/download/v0.5.0/get-yanji.ps1 | iex
+   - macOS (Apple Silicon) / Linux: curl -fsSL https://github.com/Mellowing-Potato/yanji-geo-saas/releases/download/v0.5.0/get-yanji.sh | sh
+4. If GitHub downloads time out or I already downloaded the 3 offline files (SHA256SUMS, install-local script, platform archive), cd into that exact folder first, verify all 3 files exist without extra (1)/.txt suffixes and remain zipped, then run the verified local installer from docs/INSTALL-AGENT.md with SHA-256 97fe4e22e13f4895f9cbe9a7c1f6329cb9a3ca5883deaca919efa19d5f1c36cd.
+5. If Windows reports "Access is denied.", tell me to allow %LOCALAPPDATA%\Yanji\program in antivirus/Defender and run the installer in a regular local PowerShell instead of modifying instance files inside a sandbox.
+6. After confirming services are ready, tell me to open http://127.0.0.1:8000 in my system browser to verify the workbench.
+```
+
+> **Note for AI Agents:** When asked to install, start, or update Yanji, follow [AGENTS.md](AGENTS.md) and [docs/INSTALL-AGENT.md](docs/INSTALL-AGENT.md): use the no-Docker portable release installer above or run root `.\install.ps1` (Windows) / `sh install.sh` (macOS/Linux) without setting up Docker, PHP, or Node dev environments.
+
+- **From a cloned repository:** Double-click `install.cmd` / run `.\install.ps1` on Windows, or run `sh install.sh` on macOS/Linux (pass `--docker` for Docker). Matching installed releases open immediately without re-downloading; older installed releases automatically back up and upgrade in place while preserving all projects, database records, and encrypted API keys.
+
+### Option 3: Docker Self-Hosting (Servers, PostgreSQL, or Intel Mac Only)
+
+Standard Windows and Apple Silicon Mac users should use Option 1 above. Best for server deployments, PostgreSQL + `pgvector`, or Intel Mac. Ensure Docker is running, then clone the repository and run the installer inside the project directory:
+
+```bash
+git clone https://github.com/Mellowing-Potato/yanji-geo-saas.git yanji
+cd yanji
+bash scripts/install.sh
+```
+
+The script creates the initial admin interactively and starts `web`, `worker`, `scheduler`, and `postgres` containers. See [INSTALL.md](INSTALL.md) and [v0.5.0 Release](https://github.com/Mellowing-Potato/yanji-geo-saas/releases/tag/v0.5.0) for image, backup/restore, upgrade, and proxy DNS guidance.
+
+<details>
+<summary><strong>Common Install & Startup Troubleshooting</strong></summary>
+
+| Symptom | Likely Cause | Fix |
+| --- | --- | --- |
+| `.\install-local.ps1` not found (prompt shows `PS C:\Windows\system32>`) | Opened Administrator PowerShell or not inside the folder holding the 3 files | Close that window; open the folder with the 3 files, click its top address bar, type `powershell` + Enter, and run the command there |
+| `'irm' is not recognized` | Opened Command Prompt (`cmd.exe`) instead of PowerShell | Press `Win + X` and open regular **Terminal** / **Windows PowerShell** |
+| Missing `SHA256SUMS` / platform package / checksum mismatch | Missing file, wrong OS archive, manually unzipped archive, or browser renamed file to `SHA256SUMS (1)` / `.txt` | Keep all 3 matching files in one folder, un-extracted, with exact original names |
+| Windows `Access is denied.` | Antivirus, Windows Defender, or agent sandbox blocked the unsigned portable binary | Allow `%LOCALAPPDATA%\Yanji\program` in security software and run the installer in a regular local PowerShell |
+| `http://127.0.0.1:8000` returns `403` or fails to load | Local proxy intercepted loopback `127.0.0.1` | Configure your proxy to bypass `127.0.0.1` |
+| Model/fetch error mentions `198.18.x.x` Fake-IP | Proxy TUN Fake-IP mode blocked by outbound security guard | Disable proxy TUN Fake-IP or add model provider domains to direct rules |
+| macOS blocks unsigned binary ("damaged" / "unverified developer") | Browser quarantine attribute on manually downloaded archive | Run `xattr -dr com.apple.quarantine ./` in the download folder before installing |
+
+</details>
+
+---
+
+## 3-Minute Getting Started
+
+Portable installation opens the workbench automatically; while running, open `http://127.0.0.1:8000` directly in your local browser, or use the desktop shortcut / `yanji open` to start services and enter. Docker (default `http://localhost:8000`) and account-based instances still require the initial admin sign-in. Then configure:
+
+1. **Configure a Text Model (Required)**: Enter your provider model name, Base URL and API Key, test and save. Alternatively, start local [Magpie](https://github.com/yetone/magpie), click “Connect local Magpie” in the single-user portable instance, choose a catalog model, save, and explicitly select it for text. Vision is configured separately and requires an image-capable model; direct provider settings are preserved.
+2. **Configure Optional Models as Needed**:
+   - **Knowledge Base (RAG)**: Configure a **1024-dimensional** embedding model.
+   - **Image / Scanned PDF Recognition**: Configure an optional vision model.
+   - **Doubao AI Visibility Monitoring**: Configure a Volcengine Ark model and API Key with web search (`web_search`) enabled in your Ark console.
+3. **Create a Project & Import Brand Materials**: Create a client or brand project and import documents, plain text, or URLs into the knowledge base.
+4. **Run GEO Skills & Review Outputs**: Execute skills across the 6-stage workbench, manually review outputs, download Markdown / HTML / DOCX / PDF reports, or sync drafts via the browser assistant.
+5. **Monitor Doubao Visibility & Iterate**: Run web-search visibility queries, inspect answers, search terms, and citations, and refine content in the next iteration.
+
+All model and search fees are billed directly by your chosen providers. Yanji stores keys encrypted per workspace and never fabricates mock results when a model is unconfigured.
 
 ---
 
@@ -52,75 +182,6 @@ While classic SEO tools optimize for keyword rankings in traditional search engi
 - **GEO Agencies & Freelance Consultants**: Manage separate client brands, knowledge bases, deliverable reports, draft status, and visibility logs in one project workbench.
 - **Brand Marketing & Content Teams**: Self-host an AI search optimization workbench so brand materials and API credentials stay on your own machine or infrastructure.
 - **Privacy- and Cost-Conscious Teams**: Apache-2.0 open-source codebase with BYOK direct provider connections and zero SaaS lock-in.
-
----
-
-## Quick Install (v0.5.0)
-
-**v0.5.0 is released.** Platform packages, checksums, corresponding source/relink kits and Docker image details are on [GitHub Release v0.5.0](https://github.com/Mellowing-Potato/yanji-geo-saas/releases/tag/v0.5.0). See [CHANGELOG.md](CHANGELOG.md).
-
-### Option 1: One-Line No-Docker Portable Install (Recommended)
-
-Requires no pre-installed Docker, PHP, or Python. The bootstrapper enforces HTTPS (including redirects), verifies the pinned `SHA256SUMS` digest (`97fe4e22e13f4895f9cbe9a7c1f6329cb9a3ca5883deaca919efa19d5f1c36cd`) and every file inside the archive, and provides a local `yanji` / `yanji.cmd` CLI (`start`, `stop`, `status`, `doctor`, `backup`, `restore`, `upgrade`).
-
-**macOS (Apple Silicon M1–M4) & Linux (x86_64 / ARM64):**
-
-```sh
-curl -fsSL https://github.com/Mellowing-Potato/yanji-geo-saas/releases/download/v0.5.0/get-yanji.sh | sh
-```
-
-**Windows 10 / 11 (64-bit PowerShell 5.1+):**
-
-```powershell
-irm https://github.com/Mellowing-Potato/yanji-geo-saas/releases/download/v0.5.0/get-yanji.ps1 | iex
-```
-
-> Installation displays download, integrity-check, initialization and service-start progress. Initial readiness may take about a minute. Fresh portable instances need no email or password; matching installed versions start immediately without re-downloading, and older installed versions automatically back up and upgrade in place. Once running, open `http://127.0.0.1:8000` directly in your local browser (configure `127.0.0.1` to bypass any local proxy), double-click the desktop shortcut, or run `yanji open`. See [PORTABLE.md](PORTABLE.md) for offline installs and operations. Intel Mac (`macos-x64`) requires Docker.
-
-You can also download the matching platform archive from [GitHub Release v0.5.0](https://github.com/Mellowing-Potato/yanji-geo-saas/releases/tag/v0.5.0) first, then follow the standard local installation steps in [PORTABLE.md](PORTABLE.md).
-
-> **Portable access:** Single-user portable instances bind strictly to `127.0.0.1` and establish or reuse the owner session via same-origin loopback checks plus Cookie+Token binding. Existing account-based instances and explicit account credentials keep their original sign-in flow. The maintainer confirmed candidate installation, update, passwordless access, local Magpie service detection and model listing on Apple Silicon Mac. Magpie activation and real inference in this new flow remain untested.
-
-### Option 2: Docker Self-Hosting
-
-Best for server deployments, PostgreSQL + `pgvector`, or Intel Mac. Ensure Docker is running, then clone the repository and run the installer inside the project directory:
-
-```bash
-git clone https://github.com/Mellowing-Potato/yanji-geo-saas.git yanji
-cd yanji
-bash scripts/install.sh
-```
-
-The script creates the initial admin interactively and starts `web`, `worker`, `scheduler` and `postgres` containers. See [INSTALL.md](INSTALL.md) and [v0.5.0 Release](https://github.com/Mellowing-Potato/yanji-geo-saas/releases/tag/v0.5.0) for image, backup/restore, upgrade and proxy DNS guidance.
-
-### Option 3: Install via an AI Assistant / One-Click Repo Entry
-
-- **Delegate to any AI assistant (WorkBuddy, Claude Code, Cursor, etc.):** Simply paste the repository link:
-
-```text
-Install and start https://github.com/Mellowing-Potato/yanji-geo-saas
-```
-
-> **Note for AI Agents:** When asked to install, start, or update Yanji, follow [AGENTS.md](AGENTS.md) and [docs/INSTALL-AGENT.md](docs/INSTALL-AGENT.md): use the one-line no-Docker release installer above or run root `.\install.ps1` (Windows) / `sh install.sh` (macOS/Linux) without setting up Docker, PHP, or Node dev environments.
-
-- **From a cloned repository:** Double-click `install.cmd` / run `.\install.ps1` on Windows, or run `sh install.sh` on macOS/Linux (pass `--docker` for Docker). Matching installed releases open immediately without re-downloading; older installed releases automatically back up and upgrade in place while preserving all projects, database records, and encrypted API keys.
-
----
-
-## 3-Minute Getting Started
-
-Portable installation opens the workbench automatically; while running, open `http://127.0.0.1:8000` directly in your local browser, or use the desktop shortcut / `yanji open` to start services and enter. Docker (default `http://localhost:8000`) and account-based instances still require the initial admin sign-in. Then configure:
-
-1. **Configure a Text Model (Required)**: Enter your provider model name, Base URL and API Key, test and save. Alternatively, start local [Magpie](https://github.com/yetone/magpie), click “Connect local Magpie” in the single-user portable instance, choose a catalog model, save, and explicitly select it for text. Vision is configured separately and requires an image-capable model; direct provider settings are preserved.
-2. **Configure Optional Models as Needed**:
-   - **Knowledge Base (RAG)**: Configure a **1024-dimensional** embedding model.
-   - **Image / Scanned PDF Recognition**: Configure an optional vision model.
-   - **Doubao AI Visibility Monitoring**: Configure a Volcengine Ark model and API Key with web search (`web_search`) enabled in your Ark console.
-3. **Create a Project & Import Brand Materials**: Create a client or brand project and import documents, plain text, or URLs into the knowledge base.
-4. **Run GEO Skills & Review Outputs**: Execute skills across the 6-stage workbench, manually review outputs, download Markdown / HTML / DOCX / PDF reports, or sync drafts via the browser assistant.
-5. **Monitor Doubao Visibility & Iterate**: Run web-search visibility queries, inspect answers, search terms, and citations, and refine content in the next iteration.
-
-All model and search fees are billed directly by your chosen providers. Yanji stores keys encrypted per workspace and never fabricates mock results when a model is unconfigured.
 
 ---
 
