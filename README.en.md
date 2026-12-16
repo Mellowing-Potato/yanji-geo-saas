@@ -175,17 +175,23 @@ The screenshots below use **sample project data** to illustrate UI layout (not l
 
 ## Channel Support
 
-| Channel | Implementation & Verification Scope |
-| --- | --- |
-| Zhihu Articles | Verified plain-text draft sync via instance-bound browser assistant; final publishing is performed manually by you |
-| Juejin (Markdown) | `v0.5.0` live-tested on macOS Chrome for native Markdown one-click copy, draft write, manual publish, and extension public URL backfill (`PUB-04`) wired into GEO-08B/GEO-08; follow-up auto-green readback re-test of `60d4612` on a fresh draft pending |
-| WeChat Official Account | Inline HTML one-click copy, official draft API, and experimental browser draft adapter implemented; real account verification pending |
-| Toutiao, Baijiahao, Sohu, NetEase | `v0.5.0` ships strict public URL validation, rich-text one-click copy, and experimental browser draft adapters with automated tests; live real-account draft & backfill verification pending |
-| CSDN, Tencent Cloud Developer, Zhihu Answers, Xiaohongshu Notes | `v0.5.0` ships per-platform one-click copy and `0.7.0` experimental browser draft adapters with automated tests; live real-account draft & backfill verification pending |
-| Weibo Articles | Plain-text draft adapter and automated tests implemented; real account verification and image transfer not yet verified |
-| WordPress & HTTP Endpoints | Website channel interfaces implemented; real remote publishing not yet verified |
+`v0.5.0` ships **16 built-in media platforms + custom platforms + 2 direct website channels**. The browser extension (`0.7.0`, requesting only the `storage` permission) is downloaded from your own instance, trusts only that configured origin, keeps cookies/passwords locally, **saves drafts without ever clicking publish**, and only backfills a verified public URL after your explicit confirmation:
 
-The browser extension (`0.7.0`, requesting only the `storage` permission) is downloaded from your own instance, trusts only that configured origin, keeps cookies/passwords locally, saves drafts without auto-publishing, and only backfills a verified public URL after your explicit confirmation. See [browser-extension/README.md](browser-extension/README.md).
+| Category | Platforms | Capabilities & Verification Status |
+| --- | --- | --- |
+| Live-Tested (Drafts / Backfill) | **Zhihu Articles**, **Juejin** | Zhihu articles verified for plain-text draft sync; Juejin live-tested on macOS Chrome for native Markdown one-click copy, draft write, manual publish, and extension public URL backfill (`PUB-04`) wired into GEO-08B/GEO-08 (follow-up fresh-draft auto-green readback re-test of `60d4612` pending) |
+| Domestic Graphic Channels (Experimental) | **WeChat Official Account**, **Toutiao**, **Baijiahao**, **Sohu**, **NetEase** | Per-platform one-click copy (WeChat inline HTML; Toutiao/Baijiahao/Sohu/NetEase generic rich text), experimental browser draft adapters (WeChat coexists with official draft API), and strict public URL validation/backfill; automated tests pass, live real-account verification pending |
+| Tech & Vertical Communities (Experimental) | **CSDN**, **Tencent Cloud Developer**, **Zhihu Answers**, **Xiaohongshu Notes**, **Weibo Articles** | Native Markdown one-click copy & experimental draft adapters for CSDN/Tencent Cloud, draft prefill for Zhihu answers & Xiaohongshu notes, plain-text draft sync for Weibo articles, and public URL validation; automated tests pass, live real-account & Weibo image-transfer verification pending |
+| Registry & Backlink Tracking | **Douyin**, **Bilibili**, **Reddit**, **X (Twitter)**, **LinkedIn**, **Custom Platform** | Account registry, publish tickets, content copy, and public URL logging wired into GEO-08B backlink funnels and GEO-08 drift verification (custom platform supports any self-hosted or niche vertical site; does not imply auto-publishing) |
+| Direct Website Channels | **WordPress**, **Generic HTTP Endpoint** | Built-in REST / HTTP website interfaces (WordPress also generates a crawler-analytics beacon plugin); requires site credentials, real remote publishing not yet verified |
+
+See [browser-extension/README.md](browser-extension/README.md) for extension packaging and security details.
+
+### AI Platform & Crawler Coverage
+
+- **Automated Web-Search Visibility Monitoring (3 official APIs, BYOK)**: **Volcengine Ark (Doubao)** and **Alibaba Bailian (DashScope / Qwen)** have both been live-tested with real web-search calls; **OpenAI / ChatGPT** official Responses `web_search` adapter passes offline contract & CI tests (live paid call pending). DeepSeek, Tencent Yuanbao, Kimi, ERNIE Bot, and Perplexity do not currently have automated monitoring APIs integrated and can be spot-checked manually against the same fixed question set.
+- **AI Search Indexing & Citation Scope**: Once structured articles, Brand Fact Card facts, and FAQs produced in Yanji are published to client websites and the open public media platforms above, any web-connected AI search engine (Doubao, Qwen, DeepSeek, Yuanbao, Kimi, ERNIE Bot, ChatGPT Search, Perplexity, Google AI Overviews, etc.) can crawl and cite them; Yanji never promises rankings or guaranteed citations.
+- **Site Audits & AI Crawler Analytics**: Read-only `robots.txt` audits separate search retrieval crawlers (`Bytespider`, `OAI-SearchBot`, `PerplexityBot`, `Googlebot`) from model training crawlers (`GPTBot`, `ClaudeBot`, `Google-Extended`); crawler traffic analytics recognizes `Bytespider`, `GPTBot / ChatGPT-User / OAI-SearchBot`, `ClaudeBot / Claude-SearchBot`, `PerplexityBot`, `Google-Extended / GoogleOther`, `Applebot-Extended`, `PetalBot`, `Meta-ExternalAgent`, `Amazonbot`, `Cohere`, `YouBot`, `DuckAssistBot`, and classic search bots (Baidu, Sogou, 360, Bing, Google).
 
 ---
 
@@ -198,7 +204,7 @@ Yes. Yanji is licensed under [Apache-2.0](LICENSE) and fully self-hosted. It inc
 No. Starting with `v0.1.0`, Yanji ships **no-Docker portable packages** for **macOS Apple Silicon (M1–M4)**, **Windows 10/11 x64**, **Linux x86_64**, and **Linux ARM64**, bundling standalone PHP 8.5.13, AGPL-free FrankenPHP, Python 3.12.16, and open-source report fonts. Docker Compose remains available for servers, PostgreSQL/`pgvector`, and **Intel Mac**.
 
 ### 3. Which AI models and search monitoring engines are supported?
-Text, vision, and 1024-dim embedding models connect directly to compatible API providers; text and vision can also connect to local [Magpie](https://github.com/yetone/magpie). Starting with `v0.2.0`, AI search visibility monitoring supports multi-connection management with official Responses `web_search` adapters for **Volcengine Ark (Doubao)**, **Alibaba Bailian (DashScope)**, and **OpenAI** (each requiring web search enabled on your own provider account; Doubao has been live-verified while DashScope and OpenAI adapters currently pass offline contract & CI tests, with live paid API verification pending).
+Text, vision, AI image generation, and 1024-dim embedding models connect directly to compatible API providers; text, vision, image generation, and discovered 1024-dim embedding models can also connect to local [Magpie](https://github.com/yetone/magpie). AI search visibility monitoring supports multi-connection management with official Responses `web_search` adapters for **Volcengine Ark (Doubao)**, **Alibaba Bailian (DashScope)**, and **OpenAI** (each requiring web search enabled on your own provider account; Doubao and DashScope have been live-verified while OpenAI currently passes offline contract & CI tests, with live paid API verification pending).
 
 ### 4. Is client data isolated when running multiple GEO projects?
 Yes. Each account operates inside a strictly isolated workspace; other users and platform administrators cannot view workspace data or encrypted API keys, and private report files are blocked from public static serving (HTTP 404).
