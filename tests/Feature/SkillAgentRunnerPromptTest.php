@@ -138,8 +138,10 @@ class SkillAgentRunnerPromptTest extends TestCase
             $this->assertStringContainsString('品牌知识图谱事实与能力边界（最高优先级）', $prompt, $path);
             $this->assertStringContainsString('不得升级成官网实测或第三方已核验事实', $prompt, $path);
             $this->assertStringContainsString('不得为通过质量检查而乱绑证据', $prompt, $path);
-            $this->assertStringContainsString('当前系统只接入豆包自动监测', $prompt, $path);
+            $this->assertStringNotContainsString('只接入豆包', $prompt, $path);
+            $this->assertStringContainsString('豆包（火山方舟）、通义千问（阿里云百炼）与 OpenAI Responses 联网监测', $prompt, $path);
             $this->assertStringContainsString('不得写成已接入、固定监测、自动监测或本次已覆盖', $prompt, $path);
+            $this->assertStringContainsString('未实际完成采样前均不得写成已覆盖', $prompt, $path);
         }
     }
 
@@ -155,6 +157,8 @@ class SkillAgentRunnerPromptTest extends TestCase
         $this->assertStringContainsString('evidence', $prompt);
         $this->assertStringContainsString('page_recommendations', $prompt);
         $this->assertStringContainsString('不要使用 tracking 的 summary_cards + sections 结构', $prompt);
+        $this->assertStringNotContainsString('只接入豆包', $prompt);
+        $this->assertStringContainsString('豆包（火山方舟）、通义千问（阿里云百炼）与 OpenAI Responses 联网监测', $prompt);
         $this->assertStringNotContainsString('- summary_cards (array)', $prompt);
         $this->assertStringNotContainsString('- sections (array)', $prompt);
     }
@@ -171,9 +175,16 @@ class SkillAgentRunnerPromptTest extends TestCase
         foreach ($this->prompts($runner, $assets, $brief) as $path => $prompt) {
             $this->assertStringContainsString('知识库来源与能力边界（最高优先级）', $prompt, $path);
             $this->assertStringContainsString('不得声称网站可访问、内容为空、页面缺失或已完成核验', $prompt, $path);
-            $this->assertStringContainsString('当前系统只接入豆包自动监测', $prompt, $path);
+            $this->assertStringNotContainsString('只接入豆包', $prompt, $path);
+            $this->assertStringContainsString('豆包（火山方舟）、通义千问（阿里云百炼）与 OpenAI Responses 联网监测', $prompt, $path);
+            $this->assertStringContainsString('不得写成当前目标平台、已接入或已覆盖', $prompt, $path);
+            $this->assertStringContainsString('未实际完成采样前均不得写成已覆盖', $prompt, $path);
             $this->assertStringContainsString('缺失项只进入采集清单', $prompt, $path);
         }
+
+        $registryPrompt = app(RenderSchemaRegistry::class)->buildSchemaPrompt('yao-geo-knowledge-base-builder');
+        $this->assertStringNotContainsString('只接入豆包', (string) $registryPrompt);
+        $this->assertStringContainsString('豆包（火山方舟）、通义千问（阿里云百炼）与 OpenAI Responses 联网监测', (string) $registryPrompt);
     }
 
     public function test_explainer_evidence_digest_is_prioritized_and_strictly_bounded(): void

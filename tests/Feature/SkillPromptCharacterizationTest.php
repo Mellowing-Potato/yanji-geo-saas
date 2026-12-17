@@ -41,8 +41,10 @@ class SkillPromptCharacterizationTest extends TestCase
         'pipeline_render_user' => ['65bb3ae20568921ca4583db52f1aa9729beb7fd9244706759c11d9bcc83aaa19', 3845],
         'pipeline_no_render_user' => ['f346b8614c90e19be375a2937ddf74a0481279541678c47f5aff41e503fa5f1a', 2792],
         'fallback_yao-geo-explainer-builder' => ['e83f85823c863586f3802c8cdda2b0eb934a5fdca176338418b3a73767595c01', 1713],
-        'fallback_yao-geo-brand-graph' => ['8632608254cfde31900ce8664a2ace7c7e285f3ac8308ce3238f6ab641bf3915', 1585],
-        'fallback_yao-geo-knowledge-base-builder' => ['55062a5b80f7c6c27377390e9f68b39c40a527ae395d5880dd4deb91bae9e7a8', 1256],
+        // M0: align monitoring capability boundary with GEO-01 (Doubao + Bailian Qwen + OpenAI Responses);
+        // unconfigured/unsupported engines stay unintegrated/manual candidates and unsampled runs cannot claim coverage.
+        'fallback_yao-geo-brand-graph' => ['3fbd7e1ce8a45afcb4e0605e4e943d62ecb1d50a32810a859ea42f08e55d0126', 1817],
+        'fallback_yao-geo-knowledge-base-builder' => ['fc95ae873e4c3c1d7822d09e8f289fa7bb03c31526d8709f282b5c0d0d96c450', 1488],
         'fallback_yao-geo-intent-miner' => ['a593578308a868527c0cbd75d3e82f0f94ff32fa735822579c395720d7a85fa3', 332],
     ];
 
@@ -172,6 +174,11 @@ class SkillPromptCharacterizationTest extends TestCase
             $this->assertFingerprint('fallback_'.$skillId, $prompt);
             $this->assertStringContainsString('## Skill ID', $prompt);
             $this->assertStringContainsString('## 前置阶段输出', $prompt);
+            if (in_array($skillId, ['yao-geo-brand-graph', 'yao-geo-knowledge-base-builder'], true)) {
+                $this->assertStringNotContainsString('只接入豆包', $prompt);
+                $this->assertStringContainsString('豆包（火山方舟）、通义千问（阿里云百炼）与 OpenAI Responses 联网监测', $prompt);
+                $this->assertStringContainsString('未实际完成采样前均不得写成已覆盖', $prompt);
+            }
         }
     }
 
