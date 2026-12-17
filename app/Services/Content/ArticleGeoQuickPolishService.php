@@ -9,6 +9,7 @@ use App\Services\Contracts\AiProvider;
 use App\Services\Geo\FactCards\BrandFactPageConsistencyService;
 use App\Services\Geo\ProjectContentEntityProfileService;
 use App\Services\Geo\ProjectWritingGroundTruthBuilder;
+use PHPUnit\Framework\Exception;
 use Throwable;
 
 /**
@@ -138,7 +139,10 @@ final class ArticleGeoQuickPolishService
                 'error_code' => 'model_unavailable',
                 'error' => $e->getMessage() ?: '当前工作区未配置可用对话模型 Key，本次未发送请求、未产生费用。',
             ];
-        } catch (Throwable) {
+        } catch (Throwable $e) {
+            if (class_exists(Exception::class, false) && $e instanceof Exception) {
+                throw $e;
+            }
             if ($modelAttemptStarted) {
                 return [
                     'pending' => true,

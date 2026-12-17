@@ -35,6 +35,9 @@ class EnsureApiIdempotency
         $recoverablePolishAttempt = $request->isMethod('POST')
             && preg_match('#^api/v1/articles/([1-9][0-9]*)/quick-polish$#D', $routeKey, $polishRouteMatch) === 1;
         $polishArticleId = $recoverablePolishAttempt ? (int) $polishRouteMatch[1] : 0;
+        if ($recoverablePolishAttempt && $request->user() !== null && ! $request->user()->hasPermission('article:edit')) {
+            return $next($request);
+        }
         $recoverablePaidAssist = $recoverableTitleAttempt || $recoverablePolishAttempt;
         $recoverableSkillAttempt = $request->isMethod('POST')
             && $routeKey === 'api/v1/skills/execute-async';
