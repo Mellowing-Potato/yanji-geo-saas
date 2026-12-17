@@ -4,6 +4,7 @@ namespace App\Services\SiteAudit;
 
 use App\Models\Project;
 use App\Models\ProjectSiteAudit;
+use App\Services\Content\ArticleGeoReadinessAnalyzer;
 use App\Services\Geo\FactCards\BrandFactPageConsistencyService;
 use App\Services\Outbound\OutboundRequestBlockedException;
 use App\Services\Outbound\OutboundRequestFailedException;
@@ -63,6 +64,7 @@ class ClientSiteTechnicalAuditService
         private readonly JsonLdConsistencyAnalyzer $jsonLdAnalyzer,
         private readonly LlmsTxtDraftBuilder $llmsBuilder,
         private readonly BrandFactPageConsistencyService $factConsistency = new BrandFactPageConsistencyService,
+        private readonly ArticleGeoReadinessAnalyzer $contentReadinessAnalyzer = new ArticleGeoReadinessAnalyzer,
     ) {}
 
     /**
@@ -209,15 +211,47 @@ class ClientSiteTechnicalAuditService
                     'official_same_as_urls' => $sameAsInput,
                 ],
             );
+            $jsonLdBlocks = is_array($extractedFacts['json_ld_blocks_detail'] ?? null)
+                ? $extractedFacts['json_ld_blocks_detail']
+                : [];
             $jsonLdDiagnosis['brand_fact_consistency'] = $this->factConsistency->evaluate(
                 project: $project,
                 visibleText: (string) ($extractedFacts['visible_prose_text'] ?? ''),
                 pageTitle: (string) ($extractedFacts['head']['title'] ?? ''),
-                jsonLdBlocks: is_array($extractedFacts['json_ld_blocks_detail'] ?? null)
-                    ? $extractedFacts['json_ld_blocks_detail']
-                    : [],
+                jsonLdBlocks: $jsonLdBlocks,
                 now: CarbonImmutable::parse($auditedAtIso),
             );
+            $hasCleanActiveFactCards = ((int) ($jsonLdDiagnosis['brand_fact_consistency']['active_cards_checked_count'] ?? 0) > 0)
+                && ((int) ($jsonLdDiagnosis['brand_fact_consistency']['high_severity_count'] ?? 0) === 0);
+            $parsedFinal = ArticleGeoReadinessAnalyzer::sanitizeAndParseUrl($finalUrl);
+            $fullReadiness = $this->contentReadinessAnalyzer->analyze($rawBody, [
+                'format' => 'html',
+                'site_domain' => $parsedFinal['host'] ?? null,
+                'canonical_url' => $canonicalInfo['resolved_url'] ?? null,
+                'json_ld_blocks' => $jsonLdBlocks,
+                'has_entity_fact_card' => $hasCleanActiveFactCards,
+            ]);
+            $jsonLdDiagnosis['content_readiness'] = [
+                'status' => 'evaluated',
+                'overall_score' => $fullReadiness['overall_score'],
+                'grade' => $fullReadiness['grade'],
+                'readiness_cap' => $fullReadiness['readiness_cap'],
+                'cap_applied' => $fullReadiness['cap_applied'],
+                'lang' => $fullReadiness['lang'],
+                'dimensions' => $fullReadiness['dimensions'],
+                'paragraphs' => [
+                    'total_count' => $fullReadiness['paragraphs']['total_count'],
+                    'direct_ready_count' => $fullReadiness['paragraphs']['direct_ready_count'],
+                    'rewritable_count' => $fullReadiness['paragraphs']['rewritable_count'],
+                    'low_density_count' => $fullReadiness['paragraphs']['low_density_count'],
+                    'direct_ready_rate_pct' => $fullReadiness['paragraphs']['direct_ready_rate_pct'],
+                ],
+                'evidence_blocks' => $fullReadiness['evidence_blocks'],
+                'metrics' => $fullReadiness['metrics'],
+                'rag_funnel' => $fullReadiness['rag_funnel'],
+                'top_issues' => array_slice($fullReadiness['issues'], 0, 8),
+                'issue_count' => count($fullReadiness['issues']),
+            ];
         } else {
             $skipReason = match (true) {
                 ! $wildcardAllowed => '目标路径被站点 robots.txt 的 User-agent: * 规则禁止，本工具遵守协议未解析正文与 JSON-LD。',
@@ -247,6 +281,10 @@ class ClientSiteTechnicalAuditService
                     'high_severity_count' => 0,
                     'stale_reference_count' => 0,
                     'findings' => [],
+                ],
+                'content_readiness' => [
+                    'status' => 'skipped_unavailable_html',
+                    'skip_reason' => $skipReason,
                 ],
             ];
         }
@@ -388,6 +426,10 @@ class ClientSiteTechnicalAuditService
             'same_as_links_used' => [],
             'manual_review_notes' => [$skipReason],
             'deployment_notice' => JsonLdConsistencyAnalyzer::DEPLOYMENT_NOTICE,
+            'content_readiness' => [
+                'status' => 'skipped_unavailable_html',
+                'skip_reason' => $skipReason,
+            ],
         ];
 
         return ProjectSiteAudit::query()->create([
