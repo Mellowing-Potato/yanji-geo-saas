@@ -620,4 +620,94 @@
   align-items: center;
   gap: var(--md-space-2);
 }
+.geo-app .geo-polish-sec {
+  display: flex;
+  flex-direction: column;
+  gap: var(--md-space-3);
+}
+.geo-app .geo-polish-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--md-space-3);
+  padding: var(--md-space-3) var(--md-space-4);
+  border: 1px solid var(--md-border);
+  border-radius: var(--md-radius-sm);
+  background: var(--md-surface);
+}
+.geo-app .geo-polish-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--md-space-2);
+}
+.geo-app .geo-polish-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: var(--md-space-3);
+}
+.geo-app .geo-polish-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--md-space-2);
+}
+.geo-app .geo-polish-note {
+  margin: 0;
+  font-size: var(--md-fs-xs);
+  color: var(--md-text-muted);
+  line-height: var(--md-leading-snug);
+}
+.geo-app .geo-polish-preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--md-space-3);
+  padding: var(--md-space-3);
+  border: 1px solid var(--md-primary-border);
+  border-radius: var(--md-radius-sm);
+  background: var(--md-surface-soft);
+}
+.geo-app .geo-polish-diff-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: var(--md-space-3);
+}
+.geo-app .geo-polish-diff-pane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--md-space-2);
+  padding: var(--md-space-3);
+  border: 1px solid var(--md-border-subtle);
+  border-radius: var(--md-radius-xs);
+  background: var(--md-surface);
+  min-width: 0;
+}
+.geo-app .geo-polish-pre {
+  margin: 0;
+  max-height: 240px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--md-font-mono);
+  font-size: var(--md-fs-xs);
+  color: var(--md-text-secondary);
+  line-height: var(--md-leading-ui);
+}
+.geo-app .geo-polish-list {
+  margin: 0;
+  padding-left: var(--md-space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--md-space-1);
+  font-size: var(--md-fs-compact);
+  color: var(--md-text-secondary);
+}
+.geo-app .geo-polish-warn {
+  padding: var(--md-space-2) var(--md-space-3);
+  border: 1px solid var(--md-warning-border);
+  border-radius: var(--md-radius-xs);
+  background: var(--md-warning-soft);
+  color: var(--md-warning-ink);
+  font-size: var(--md-fs-xs);
+}
 /* A4 · END */
