@@ -201,6 +201,8 @@ function createHarness(options = {}) {
   };
 
   const clDrawerBody = makeEl('clDrawerBody');
+  const clDrawerClose = makeEl('clDrawerClose', 'BUTTON');
+  const clDrawerMask = makeEl('clDrawerMask', 'DIV');
   const clArticlePreview = makeEl('clArticlePreview');
   const clDistSec = makeEl('clDistSec');
   const clVerSec = makeEl('clVerSec');
@@ -229,7 +231,7 @@ function createHarness(options = {}) {
 
   const GEO = {
     state,
-    elements: { clDrawerBody },
+    elements: { clDrawerBody, clDrawerClose, clDrawerMask },
     api: async (url, init) => {
       apiCalls.push({ url, init });
       if (options.apiHandler) return options.apiHandler(url, init);
@@ -264,6 +266,7 @@ function createHarness(options = {}) {
       }
       return null;
     },
+    addEventListener: () => {},
     createElement: (tag) => {
       const el = new MockElement('', String(tag).toUpperCase());
       el._ownerMap = map;
@@ -285,7 +288,7 @@ function createHarness(options = {}) {
 
   runInContext(scriptSource, context);
 
-  return { GEO, state, map, apiCalls, viewLoaders, clDrawerBody, clVerSec, verRowVal, restoreBtn, siteAuditJsonLdFindings, findingsStack, makeEl };
+  return { GEO, state, map, apiCalls, viewLoaders, clDrawerBody, clDrawerClose, clDrawerMask, clVerSec, verRowVal, restoreBtn, siteAuditJsonLdFindings, findingsStack, makeEl };
 }
 
 test('geo-article-readiness adheres to real window.GEO contract, token CSS, and zero inline styles', () => {
@@ -523,4 +526,129 @@ test('in-editor preview posts to /api/v1/articles/geo-readiness/preview without 
   assert.equal(res?.model_calls, 0);
   assert.equal(out.hidden, false);
   assert.match(out.innerHTML, /当前编辑稿 GEO 就绪度预览/);
+});
+
+test('in-editor form preview preserves article seo_title, seo_description, and canonical_url to avoid score drift', async () => {
+  let postedPayload = null;
+  const h = createHarness({
+    state: {
+      clDrawerArticle: {
+        id: 101,
+        project_id: 11,
+        version: 2,
+        title: '旧标题',
+        seo: {
+          title: '企业自建 GEO 内容工作台 2026 选型实操指南',
+          description: '详解自部署 GEO 内容工作台的定义边界、四维指标对比表与三步落地流程，帮助技术团队降低幻觉风险并提升检索引用率。',
+          canonical_url: 'https://example.com/guides/geo-workbench',
+        },
+      },
+    },
+    apiHandler: (url, init) => {
+      if (url === '/api/v1/articles/geo-readiness/preview') {
+        postedPayload = JSON.parse(init.body);
+      }
+      return sampleReadinessResponse({ article_id: null });
+    },
+  });
+
+  const form = h.makeEl('clArticleEditForm', 'FORM');
+  const titleInput = h.makeEl('', 'INPUT');
+  titleInput.name = 'title';
+  titleInput.value = '新编辑标题';
+  const bodyInput = h.makeEl('', 'TEXTAREA');
+  bodyInput.name = 'body_markdown';
+  bodyInput.value = '# 新编辑标题\n\n编辑后的正文内容包含 15ms 实测延迟指标。';
+  form.appendChild(titleInput);
+  form.appendChild(bodyInput);
+  h.clDrawerBody.appendChild(form);
+  const out = h.makeEl('clEditorGeoPreviewOutput');
+  form.appendChild(out);
+
+  await h.GEO.previewArticleGeoReadiness();
+
+  assert.ok(postedPayload, 'preview endpoint must receive JSON payload');
+  assert.equal(postedPayload.project_id, 11);
+  assert.equal(postedPayload.title, '新编辑标题');
+  assert.equal(postedPayload.seo_title, '企业自建 GEO 内容工作台 2026 选型实操指南');
+  assert.equal(
+    postedPayload.seo_description,
+    '详解自部署 GEO 内容工作台的定义边界、四维指标对比表与三步落地流程，帮助技术团队降低幻觉风险并提升检索引用率。',
+  );
+  assert.equal(postedPayload.canonical_url, 'https://example.com/guides/geo-workbench');
+
+  // Also verify flat seo_title / seo_description / canonical_url fields on clDrawerArticle
+  h.state.clDrawerArticle = {
+    id: 101,
+    project_id: 11,
+    version: 2,
+    title: '旧标题',
+    seo_title: '扁平字段 SEO 标题',
+    seo_description: '扁平字段 SEO 描述',
+    canonical_url: 'https://example.com/flat-canonical',
+  };
+  await h.GEO.previewArticleGeoReadiness();
+  assert.equal(postedPayload.seo_title, '扁平字段 SEO 标题');
+  assert.equal(postedPayload.seo_description, '扁平字段 SEO 描述');
+  assert.equal(postedPayload.canonical_url, 'https://example.com/flat-canonical');
+});
+
+test('closing drawer via closure-internal close button or loading reset clears stale version comparison on same article reopen', async () => {
+  const h = createHarness({
+    apiHandler: (url) => sampleReadinessResponse({
+      version_comparison: url.includes('compare_version_id=77')
+        ? {
+          compared_version: { id: 77, version: 1, title: 'v1' },
+          delta: { overall_score: 20, grade_before: 'C', grade_after: 'A', direct_ready_rate_pct: 30, evidence_blocks: { completed_count_delta: 3 }, issues_resolved_count: 2 },
+        }
+        : null,
+    }),
+  });
+
+  // 1) Compare version 77 on Article #101
+  await h.GEO.loadArticleGeoReadiness(h.state.clDrawerArticle, '77');
+  assert.match(h.apiCalls.at(-1).url, /compare_version_id=77/);
+
+  // 2) Simulate closure-internal clCloseDrawer() via #clDrawerClose click (does NOT call GEO.clCloseDrawer)
+  h.clDrawerClose.dispatch('click');
+  h.clDrawerMask.hidden = true;
+  h.state.clDrawerArticle = null;
+
+  // Reopen the SAME Article #101 via internal render + syncDrawerEnhancements
+  h.clDrawerMask.hidden = false;
+  h.state.clDrawerArticle = { id: 101, project_id: 11, version: 2, title: '示例文章' };
+  const sec = h.map.get('clGeoReadinessSec');
+  if (sec) sec.remove();
+  h.GEO.syncArticleReadinessDrawer();
+  await Promise.resolve();
+
+  assert.equal(
+    h.apiCalls.at(-1).url,
+    '/api/v1/articles/101/geo-readiness',
+    'reopening same article after #clDrawerClose click must not retain compare_version_id=77',
+  );
+
+  // 3) Compare version 77 again, then simulate closure-internal clOpenDrawer transitioning through .cl2-loading
+  await h.GEO.loadArticleGeoReadiness(h.state.clDrawerArticle, '77');
+  assert.match(h.apiCalls.at(-1).url, /compare_version_id=77/);
+
+  const previewNode = h.map.get('clArticlePreview');
+  if (previewNode) previewNode.remove();
+  const sec2 = h.map.get('clGeoReadinessSec');
+  if (sec2) sec2.remove();
+  h.clDrawerBody.innerHTML = '<div class="cl2-loading">加载中…</div>';
+  h.GEO.syncArticleReadinessDrawer();
+
+  // Finish loading same article detail
+  h.clDrawerBody.innerHTML = '';
+  const freshPreview = h.makeEl('clArticlePreview');
+  h.clDrawerBody.appendChild(freshPreview);
+  h.GEO.syncArticleReadinessDrawer();
+  await Promise.resolve();
+
+  assert.equal(
+    h.apiCalls.at(-1).url,
+    '/api/v1/articles/101/geo-readiness',
+    'transitioning through .cl2-loading must reset compare_version_id for same article',
+  );
 });

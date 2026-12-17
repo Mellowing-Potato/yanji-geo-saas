@@ -602,8 +602,7 @@ final class ArticleGeoReadinessAnalyzer
         $paragraphs = [];
         $currentParagraphLines = [];
         $currentHeading = '';
-        $currentSectionLines = [];
-        $sectionTexts = [];
+        $tableTexts = [];
         $tableCount = 0;
         $inTable = false;
         $orderedStepGroups = 0;
@@ -653,14 +652,6 @@ final class ArticleGeoReadinessAnalyzer
                     $h3Count++;
                 }
 
-                if (($level === 2 || $level === 3) && $currentSectionLines !== []) {
-                    $sectionTexts[] = [
-                        'split_level' => $level,
-                        'text' => trim(implode("\n", $currentSectionLines)),
-                    ];
-                    $currentSectionLines = [];
-                }
-
                 if (preg_match('/(?:核心事实|品牌事实|快速事实|关键事实|事实速览|核心参数|产品档案|关键信息速览|Key\s+Facts|Fact\s+Sheet|At\s+a\s+Glance)/iu', $headingText) === 1) {
                     $hasFactCardSection = true;
                 }
@@ -707,18 +698,22 @@ final class ArticleGeoReadinessAnalyzer
                 }
 
                 if ($inTable) {
-                    $cellText = $this->cleanMarkdownInline(trim(str_replace('|', ' · ', $trimmed), ' ·'));
+                    $cellText = $this->extractMarkdownTableRowText($trimmed);
                     if ($cellText !== '') {
-                        $currentSectionLines[] = $cellText;
+                        $tableTexts[] = $cellText;
                     }
 
                     continue;
                 }
 
-                // 若下一行是表格分隔线，本行为表头，不计入散文段落
+                // 若下一行是表格分隔线，本行为表头，收集进 $tableTexts 供全文指标扫描但不计入散文段落
                 $nextTrimmed = isset($lines[$idx + 1]) ? trim($lines[$idx + 1]) : '';
                 if (preg_match('/^\|?\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)+\|?$/', $nextTrimmed) === 1) {
                     $flushParagraph();
+                    $headerText = $this->extractMarkdownTableRowText($trimmed);
+                    if ($headerText !== '') {
+                        $tableTexts[] = $headerText;
+                    }
 
                     continue;
                 }
@@ -731,7 +726,6 @@ final class ArticleGeoReadinessAnalyzer
                 $flushParagraph();
                 $currentOrderedRun++;
                 $stepText = $this->cleanMarkdownInline($trimmed);
-                $currentSectionLines[] = $stepText;
                 $paragraphs[] = [
                     'text' => $stepText,
                     'heading' => $currentHeading,
@@ -751,7 +745,6 @@ final class ArticleGeoReadinessAnalyzer
                 $flushParagraph();
                 $quoteBody = $this->cleanMarkdownInline(ltrim($trimmed, "> \t"));
                 if ($quoteBody !== '') {
-                    $currentSectionLines[] = $quoteBody;
                     $paragraphs[] = [
                         'text' => $quoteBody,
                         'heading' => $currentHeading,
@@ -769,7 +762,6 @@ final class ArticleGeoReadinessAnalyzer
                 $flushParagraph();
                 $itemText = $this->cleanMarkdownInline($ulm[1]);
                 if ($itemText !== '') {
-                    $currentSectionLines[] = $itemText;
                     $paragraphs[] = [
                         'text' => $itemText,
                         'heading' => $currentHeading,
@@ -787,18 +779,11 @@ final class ArticleGeoReadinessAnalyzer
             }
 
             $currentParagraphLines[] = $trimmed;
-            $currentSectionLines[] = $this->cleanMarkdownInline($trimmed);
         }
 
         $flushParagraph();
         if ($currentOrderedRun >= 2) {
             $orderedStepGroups++;
-        }
-        if ($currentSectionLines !== []) {
-            $sectionTexts[] = [
-                'split_level' => 2,
-                'text' => trim(implode("\n", $currentSectionLines)),
-            ];
         }
 
         // 若正文内无 # H1 但外部传入了 options['title']（如 Article 模型独立存储 title），补齐单 H1
@@ -811,9 +796,9 @@ final class ArticleGeoReadinessAnalyzer
         $links = $this->extractMarkdownLinks($withoutCodeFences);
         $images = $this->extractMarkdownImages($withoutCodeFences);
         $plainText = trim(implode("\n", array_filter([
-            $h1List[0] ?? '',
             implode("\n", array_map(static fn (array $h): string => $h['text'], $headings)),
             implode("\n", array_column($paragraphs, 'text')),
+            implode("\n", $tableTexts),
         ])));
 
         $seoTitle = trim((string) ($options['seo_title'] ?? ''));
@@ -1092,13 +1077,22 @@ final class ArticleGeoReadinessAnalyzer
 
         $pattern = '/^\s*(?:[-*+]\s+|>\s+)?(?:\*{1,2}|_{1,2}|`)?'.$labelPattern.'(?:\*{1,2}|_{1,2}|`)?\s*[:：]\s*(.+)$/imu';
         if (preg_match($pattern, $markdown, $m) === 1) {
-            $value = trim($m[1]);
-            $value = trim($value, " \t\"'“”‘’`");
+            $value = preg_replace('/^[\s"\'“”‘’`]+|[\s"\'“”‘’`]+$/u', '', trim($m[1])) ?? trim($m[1]);
 
             return $this->cleanMarkdownInline($value);
         }
 
         return '';
+    }
+
+    private function extractMarkdownTableRowText(string $trimmedRow): string
+    {
+        $cells = array_values(array_filter(
+            array_map('trim', explode('|', trim($trimmedRow, "| \t"))),
+            static fn (string $cell): bool => $cell !== ''
+        ));
+
+        return $cells !== [] ? $this->cleanMarkdownInline(implode(' · ', $cells)) : '';
     }
 
     private function isEmbeddedMetaLine(string $trimmedLine): bool

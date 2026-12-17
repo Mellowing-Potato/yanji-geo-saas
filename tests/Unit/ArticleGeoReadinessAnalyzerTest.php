@@ -423,4 +423,45 @@ HTML;
         $this->assertContains('html_outdated_copyright_year', $codes);
         $this->assertContains('images_missing_alt', $codes);
     }
+
+    public function test_markdown_tables_contribute_quantified_numbers_hype_and_negative_pivots_without_entering_paragraphs(): void
+    {
+        $markdown = <<<'MD'
+# 企业部署方案对比说明
+
+本文按部署架构与运维边界整理两类方案的核心差异供技术团队评估参考。
+
+| 评估指标 | 本地自托管方案 | 传统外部方案 |
+| --- | --- | --- |
+| 检索响应耗时 | 平均延迟 12ms，单节点内存低于 256MB | 依赖公网往返约 180ms |
+| 断网容灾能力 | 支持 72 小时本地队列，不是简单缓存，而是持久化日志 | 断网即停服 |
+| 宣传口径核查 | 架构行业领先，全网最强 | 标准商业支持 |
+MD;
+
+        $result = $this->analyzer->analyze($markdown);
+        $issueCodes = array_column($result['issues'], 'code');
+
+        $this->assertSame(1, $result['metrics']['table_count']);
+        $this->assertSame(1, $result['paragraphs']['total_count'], '表格行不得混入散文段落分母');
+        $this->assertGreaterThanOrEqual(4, $result['metrics']['quantified_number_count'], '表格内的带单位数字必须被计入');
+        $this->assertTrue($result['evidence_blocks']['M3_key_facts_numbers']['present']);
+        $this->assertContains('vague_hype_terms', $issueCodes, '表格内的模糊夸张词必须被检出');
+        $this->assertContains('行业领先', $result['metrics']['vague_hype_terms']);
+        $this->assertContains('negative_pivot_pattern', $issueCodes, '表格内的否定转向句式必须被检出');
+    }
+
+    public function test_markdown_h1_numbers_and_volume_are_counted_once_without_duplication(): void
+    {
+        $markdown = <<<'MD'
+# 提升 25% 检索命中率指南
+
+结构化改写是指将长文按语义边界拆成独立知识单元的编辑方法。
+MD;
+
+        $result = $this->analyzer->analyze($markdown);
+        $this->assertSame(1, $result['metrics']['quantified_number_count'], 'H1 中的带单位数字 25% 只能计数 1 次，不得因重复拼接翻倍');
+
+        $onlyH1 = $this->analyzer->analyze('# 十个中文字符标题测试');
+        $this->assertSame(10, $onlyH1['metrics']['volume'], '纯 H1 文本字数不得双倍计数');
+    }
 }

@@ -482,10 +482,30 @@
     if (!payload && form) {
       const titleInput = form.querySelector?.('[name="title"]');
       const bodyInput = form.querySelector?.('[name="body_markdown"]');
+      const seoTitleInput = form.querySelector?.('[name="seo_title"]');
+      const seoDescInput = form.querySelector?.('[name="seo_description"]');
+      const canonicalInput = form.querySelector?.('[name="canonical_url"]');
+      const currentArticle = state.clDrawerArticle || {};
+      const currentSeo = currentArticle.seo && typeof currentArticle.seo === "object"
+        ? currentArticle.seo
+        : {};
+      const resolvedSeoTitle = String(
+        seoTitleInput?.value ?? currentArticle.seo_title ?? currentSeo.title ?? ""
+      ).trim();
+      const resolvedSeoDesc = String(
+        seoDescInput?.value ?? currentArticle.seo_description ?? currentSeo.description ?? ""
+      ).trim();
+      const resolvedCanonical = String(
+        canonicalInput?.value ?? currentArticle.canonical_url ?? currentSeo.canonical_url ?? ""
+      ).trim();
+
       payload = {
-        project_id: state.clDrawerArticle?.project_id || state.selectedProject?.id || undefined,
-        title: String(titleInput?.value ?? state.clDrawerArticle?.title ?? "").trim(),
+        project_id: currentArticle.project_id || state.selectedProject?.id || undefined,
+        title: String(titleInput?.value ?? currentArticle.title ?? "").trim(),
         body_markdown: String(bodyInput?.value ?? ""),
+        ...(resolvedSeoTitle ? { seo_title: resolvedSeoTitle } : {}),
+        ...(resolvedSeoDesc ? { seo_description: resolvedSeoDesc } : {}),
+        ...(resolvedCanonical ? { canonical_url: resolvedCanonical } : {}),
       };
     }
 
@@ -613,15 +633,38 @@
     findingsEl.innerHTML += `<div class="sa-finding-group" id="siteAuditContentReadinessBox">${markup}</div>`;
   }
 
+  function isDrawerLoadingOrClosed() {
+    const mask = elements?.clDrawerMask || byId("clDrawerMask");
+    if (mask && mask.hidden) return true;
+    const body = drawerBodyEl();
+    if (!body) return false;
+    if (typeof body.querySelector === "function" && body.querySelector(".cl2-loading")) {
+      return true;
+    }
+    return String(body.innerHTML || "").includes("cl2-loading");
+  }
+
   function syncDrawerEnhancements() {
     if (internalDomMutating) return;
+
+    if (isDrawerLoadingOrClosed()) {
+      activeCompareVersionId = "";
+      loadedSignature = "";
+      return;
+    }
 
     enhanceDrawerEditorForm();
     enhanceDrawerVersionRows();
 
     const article = state.clDrawerArticle;
     const previewEl = byId("clArticlePreview");
-    if (!article || !article.id || !previewEl) return;
+    if (!article || !article.id || !previewEl) {
+      if (!article || !article.id) {
+        activeCompareVersionId = "";
+        loadedSignature = "";
+      }
+      return;
+    }
 
     const articleChanged = String(article.id) !== activeArticleId;
     const compareId = articleChanged ? "" : activeCompareVersionId;
@@ -692,6 +735,24 @@
 
   const drawerBody = drawerBodyEl();
   drawerBody?.addEventListener?.("click", handleDrawerClick);
+
+  const drawerCloseBtn = elements?.clDrawerClose || byId("clDrawerClose");
+  drawerCloseBtn?.addEventListener?.("click", () => {
+    resetArticleReadinessState();
+  });
+
+  const drawerMask = elements?.clDrawerMask || byId("clDrawerMask");
+  drawerMask?.addEventListener?.("click", (event) => {
+    if (event?.target === drawerMask) {
+      resetArticleReadinessState();
+    }
+  });
+
+  document.addEventListener?.("keydown", (event) => {
+    if (event?.key === "Escape") {
+      resetArticleReadinessState();
+    }
+  });
 
   if (drawerBody && typeof MutationObserver === "function") {
     const observer = new MutationObserver(() => {

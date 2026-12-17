@@ -333,7 +333,7 @@ final class JsonLdConsistencyAnalyzer
                 'message' => sprintf('第 %d 块 %s 缺少 name（品牌/机构名称）。', $blockIndex, $type),
             ];
         } elseif ($isTopLevel) {
-            if ($this->isSuspectedUsernameStub($name)) {
+            if ($this->isSuspectedUsernameStub($name, $brandName)) {
                 $factConflicts[] = [
                     'code' => 'organization_username_stub',
                     'issue_kind' => 'fact_conflict',
@@ -1235,9 +1235,11 @@ final class JsonLdConsistencyAnalyzer
     }
 
     /**
-     * 检测疑似把个人账号 handle 充当机构名（无空格、无中文、≤ 20 字符的全小写拉丁串或 @handle）。
+     * 检测疑似把个人账号 handle 充当机构名：
+     * - @handle 形式始终拦截；
+     * - 无 @ 的无空格、无中文、≤ 20 字符全小写拉丁串，仅在不精确匹配项目已确认品牌名时拦截。
      */
-    private function isSuspectedUsernameStub(string $name): bool
+    private function isSuspectedUsernameStub(string $name, string $confirmedBrandName = ''): bool
     {
         $trimmed = trim($name);
         if ($trimmed === '' || preg_match('/\s/u', $trimmed) === 1 || preg_match('/[\x{4E00}-\x{9FFF}]/u', $trimmed) === 1) {
@@ -1250,6 +1252,12 @@ final class JsonLdConsistencyAnalyzer
             return $handle !== '' && strlen($handle) <= 20 && preg_match('/^[A-Za-z0-9._-]+$/', $handle) === 1;
         }
 
-        return strlen($trimmed) <= 20 && preg_match('/^[a-z][a-z0-9._-]{0,19}$/', $trimmed) === 1;
+        if (strlen($trimmed) > 20 || preg_match('/^[a-z][a-z0-9._-]{0,19}$/', $trimmed) !== 1) {
+            return false;
+        }
+
+        $confirmed = trim($confirmedBrandName);
+
+        return $confirmed === '' || $confirmed !== $trimmed;
     }
 }
