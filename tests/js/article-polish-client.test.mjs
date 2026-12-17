@@ -135,12 +135,24 @@ function createHarness(options = {}) {
   const apiCalls = [];
   const selectedSkills = [];
   let readinessReloads = 0;
+  let contentLibraryReloads = 0;
+  let openDrawerCalls = 0;
+  let loadSkillsCalls = 0;
 
   const state = {
-    session: {
-      user: options.user ?? { id: 12, role: 'editor' },
-      tenant: options.tenant ?? { id: 5 },
-    },
+    session: options.session !== undefined
+      ? options.session
+      : {
+          user: options.user ?? { id: 12, role: 'editor' },
+          tenant: options.tenant ?? { id: 5 },
+        },
+    skills: options.skills ?? [
+      {
+        id: 'yao-geo-content-refiner',
+        name: '内容优化',
+        brief_fields: [{ name: 'article_id', type: 'text' }],
+      },
+    ],
     selectedProject: options.selectedProject ?? { id: 88, name: '青松项目' },
     clDrawerArticle: options.article ?? {
       id: 301,
@@ -153,6 +165,9 @@ function createHarness(options = {}) {
   };
 
   const apiImpl = options.apiImpl || (async () => ({}));
+  const skillArticleInput = new MockElement('skillArticleIdInput', 'INPUT', elementsMap);
+  let skillFormHasArticleField = Array.isArray(state.skills)
+    && state.skills.some((s) => s?.id === 'yao-geo-content-refiner' && Array.isArray(s.brief_fields) && s.brief_fields.length > 0);
 
   const GEO = {
     state,
@@ -161,6 +176,7 @@ function createHarness(options = {}) {
       clDrawerClose,
       clDrawerBody,
     },
+    ...(options.pendingIdempotencyRequest ? { pendingIdempotencyRequest: options.pendingIdempotencyRequest } : {}),
     async api(path, opts = {}) {
       apiCalls.push({ path, opts });
       return apiImpl(path, opts);
@@ -176,15 +192,42 @@ function createHarness(options = {}) {
     validationMessage(err) {
       return err?.message || '';
     },
+    async loadSkills() {
+      loadSkillsCalls++;
+      if (options.onLoadSkills) {
+        await options.onLoadSkills(state);
+      } else {
+        state.skills = [
+          {
+            id: 'yao-geo-content-refiner',
+            name: '内容优化',
+            brief_fields: [{ name: 'article_id', type: 'text' }],
+          },
+        ];
+      }
+    },
     selectRecommendedSkill(skill) {
-      selectedSkills.push(skill);
+      const registered = (Array.isArray(state.skills) ? state.skills.find((item) => item.id === skill.id) : null) || skill;
+      if (Array.isArray(state.skills) && !state.skills.some((item) => item.id === registered.id)) {
+        state.skills = [registered, ...state.skills];
+      }
+      skillFormHasArticleField = Array.isArray(registered.brief_fields) && registered.brief_fields.length > 0;
+      selectedSkills.push(registered);
     },
     async clOpenDrawer(article) {
+      openDrawerCalls++;
       state.clDrawerArticle = article;
       clDrawerMask.hidden = false;
+      if (options.simulateRealDrawerReload) {
+        const polishSec = elementsMap.get('clGeoPolishSec');
+        if (polishSec) polishSec.remove();
+      }
     },
     clCloseDrawer() {
       clDrawerMask.hidden = true;
+    },
+    loadContentLibrary() {
+      contentLibraryReloads++;
     },
     loadArticleGeoReadiness() {
       readinessReloads++;
@@ -192,7 +235,6 @@ function createHarness(options = {}) {
     registerViewLoader() {},
   };
 
-  const skillArticleInput = new MockElement('skillArticleIdInput', 'INPUT', elementsMap);
   const context = createContext({
     window: { GEO },
     globalThis: { sessionStorage },
@@ -205,7 +247,9 @@ function createHarness(options = {}) {
         return new MockElement('', String(tag || 'DIV').toUpperCase(), elementsMap);
       },
       querySelector(sel) {
-        if (sel === '#skillBriefForm [name="article_id"]') return skillArticleInput;
+        if (sel === '#skillBriefForm [name="article_id"]') {
+          return skillFormHasArticleField ? skillArticleInput : null;
+        }
         return null;
       },
     },
@@ -225,6 +269,9 @@ function createHarness(options = {}) {
     selectedSkills,
     skillArticleInput,
     getReadinessReloads: () => readinessReloads,
+    getContentLibraryReloads: () => contentLibraryReloads,
+    getOpenDrawerCalls: () => openDrawerCalls,
+    getLoadSkillsCalls: () => loadSkillsCalls,
   };
 }
 
@@ -248,6 +295,7 @@ test('mount, CSS tokens, zero inline style, and explicit billing disclosure hold
 
 test('executes strict claim -> polish -> seen confirmation flow and applies new_version reverting published to draft', async () => {
   const harness = createHarness({
+    simulateRealDrawerReload: true,
     async apiImpl(path, opts = {}) {
       if (path.endsWith('/quick-polish/claim')) {
         return {
@@ -339,7 +387,10 @@ test('executes strict claim -> polish -> seen confirmation flow and applies new_
   assert.ok(applied);
   assert.equal(harness.state.clDrawerArticle.status, 'draft');
   assert.equal(harness.state.clDrawerArticle.version, 2);
+  assert.equal(harness.getOpenDrawerCalls(), 1, 'apply(new_version) must await GEO.clOpenDrawer(savedArticle) when drawer is open');
+  assert.equal(harness.getContentLibraryReloads(), 1, 'apply must call real host GEO.loadContentLibrary()');
   assert.equal(harness.getReadinessReloads(), 1);
+  assert.match(harness.elementsMap.get('geoPolishStatusMsg').textContent, /已保存为新版本 v2/);
 });
 
 test('retains unconfirmed claim key on pending=true without calling /seen or auto-resending, and deep-refine prefill enforces auto_execute=false', async () => {
@@ -382,7 +433,7 @@ test('retains unconfirmed claim key on pending=true without calling /seen or aut
 
   // Deep-refine prefill: zero API call, auto_execute strictly false
   const apiCountBeforeDeep = harness.apiCalls.length;
-  const descriptor = harness.GEO.openDeepRefineForCurrentArticle();
+  const descriptor = await harness.GEO.openDeepRefineForCurrentArticle();
   await new Promise((r) => setTimeout(r, 10));
 
   assert.equal(descriptor.skill_id, 'yao-geo-content-refiner');
@@ -391,4 +442,68 @@ test('retains unconfirmed claim key on pending=true without calling /seen or aut
   assert.equal(harness.selectedSkills[0].id, 'yao-geo-content-refiner');
   assert.equal(harness.skillArticleInput.value, '301');
   assert.equal(harness.apiCalls.length, apiCountBeforeDeep, 'Deep-refine prefill must make 0 API/model calls');
+});
+
+test('survives throwing pendingIdempotencyRequest on mount when session or storage is unavailable', () => {
+  assert.doesNotThrow(() => {
+    const mountHarness = createHarness({
+      session: null,
+      pendingIdempotencyRequest() {
+        throw new Error('登录身份未确认，本次未发送付费请求。');
+      },
+    });
+    assert.ok(mountHarness.elementsMap.get('clGeoPolishSec'), 'Drawer polish section must still mount cleanly');
+  });
+});
+
+test('retains frozen sessionStorage key when 409 error carries real geo-entry error.body pending receipt', async () => {
+  const errBodyHarness = createHarness({
+    async apiImpl(path) {
+      if (path.endsWith('/quick-polish/claim')) {
+        return {
+          object: 'article_quick_polish_claim',
+          ok: true,
+          article_id: 301,
+          request_key: 'frozen-409-body-key',
+          accepted: true,
+        };
+      }
+      if (path.endsWith('/quick-polish')) {
+        const err = new Error('本次轻改发送状态未知，已冻结当前请求防止重复扣费。');
+        err.status = 409;
+        err.body = {
+          object: 'article_quick_polish',
+          pending: true,
+          frozen: true,
+          action: 'idempotency_result_pending',
+        };
+        throw err;
+      }
+      throw new Error(`Unexpected call: ${path}`);
+    },
+  });
+
+  await errBodyHarness.GEO.runQuickPolishForCurrentArticle();
+  assert.equal(
+    errBodyHarness.storage.size,
+    1,
+    '409 error.body with pending=true / idempotency_result_pending must retain frozen sessionStorage key',
+  );
+});
+
+test('cold-start deep-refine awaits GEO.loadSkills before selectRecommendedSkill and prefills article_id with auto_execute=false', async () => {
+  const coldStartHarness = createHarness({
+    skills: [],
+  });
+  assert.equal(coldStartHarness.getLoadSkillsCalls(), 0);
+
+  const prefill = await coldStartHarness.GEO.openDeepRefineForCurrentArticle();
+  await new Promise((r) => setTimeout(r, 10));
+
+  assert.equal(coldStartHarness.getLoadSkillsCalls(), 1, 'Must await GEO.loadSkills() when refiner brief_fields are not loaded yet');
+  assert.equal(prefill.auto_execute, false);
+  assert.equal(coldStartHarness.selectedSkills.length, 1);
+  assert.ok(Array.isArray(coldStartHarness.selectedSkills[0].brief_fields));
+  assert.equal(coldStartHarness.skillArticleInput.value, '301', 'article_id input must be prefilled after cold-start loadSkills()');
+  assert.equal(coldStartHarness.apiCalls.length, 0, 'Cold-start deep-refine prefill must make 0 model calls');
 });

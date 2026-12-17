@@ -146,18 +146,31 @@
 
   function shouldRetainPendingRequest(err) {
     if (err?.responseParseFailed === true) return true;
-    if (err?.data?.pending === true || err?.data?.action === "idempotency_result_pending") return true;
-    const status = Number(err?.status ?? err?.httpStatus ?? 0);
-    if (status === 202 || status >= 500 || status === 0) {
-      if (typeof GEO.retainPendingIdempotencyRequest === "function") {
-        return GEO.retainPendingIdempotencyRequest(err);
-      }
-      return status !== 422 && status !== 402 && status !== 403 && status !== 404;
+    const body = err?.body;
+    const data = err?.data;
+    const action = String(body?.action ?? data?.action ?? "");
+    if (
+      body?.pending === true
+      || data?.pending === true
+      || [
+        "idempotency_request_in_progress",
+        "idempotency_result_pending",
+        "idempotency_protection_unavailable",
+      ].includes(action)
+    ) {
+      return true;
     }
     if (typeof GEO.retainPendingIdempotencyRequest === "function") {
       return Boolean(GEO.retainPendingIdempotencyRequest(err));
     }
-    return false;
+    const status = Number(err?.status ?? err?.httpStatus);
+    return !Number.isFinite(status)
+      || status === 0
+      || status === 202
+      || status === 408
+      || status === 425
+      || status === 429
+      || status >= 500;
   }
 
   function adoptClaimedPolishKey(request, claimedKey, ownerUserId, ownerTenantId) {
@@ -210,9 +223,13 @@
     latestPreview = null;
   }
 
-  function isDrawerLoadingOrClosed() {
+  function isDrawerClosed() {
     const mask = elements?.clDrawerMask || byId("clDrawerMask");
-    if (mask && mask.hidden) return true;
+    return Boolean(mask && mask.hidden);
+  }
+
+  function isDrawerLoadingOrClosed() {
+    if (isDrawerClosed()) return true;
     const body = drawerBodyEl();
     if (!body) return false;
     if (typeof body.querySelector === "function" && body.querySelector(".cl2-loading")) {
@@ -267,9 +284,13 @@
   function detectUnconfirmedReceipt(articleId) {
     if (!articleId) return null;
     for (const depth of ["standard", "light", "deep"]) {
-      const found = resolvePendingIdempotency(`article-polish-${articleId}`, { depth }, { onlyExisting: true });
-      if (found && found.key) {
-        return { depth, request: found };
+      try {
+        const found = resolvePendingIdempotency(`article-polish-${articleId}`, { depth }, { onlyExisting: true });
+        if (found && found.key) {
+          return { depth, request: found };
+        }
+      } catch (_) {
+        // session 未就绪或 sessionStorage 受限/损坏时降级跳过恢复提示，绝不打崩文章抽屉渲染
       }
     }
     return null;
@@ -630,27 +651,49 @@
       }
 
       const savedArticle = res?.article;
-      if (validMode === "new_version" && savedArticle && String(state.clDrawerArticle?.id ?? "") === String(articleId)) {
+      const statusSuccessText = validMode === "new_version"
+        ? `已保存为新版本 v${savedArticle?.version ?? ""}（状态：${savedArticle?.status || "draft"}，0 次额外模型调用）。`
+        : `已另存为同项目新草稿《${savedArticle?.title || polished.title}》（ID #${savedArticle?.id ?? "—"}，状态：draft）。`;
+
+      if (
+        validMode === "new_version"
+        && savedArticle
+        && !isDrawerClosed()
+        && String(state.clDrawerArticle?.id ?? "") === String(articleId)
+      ) {
         state.clDrawerArticle = savedArticle;
         latestPreview = null;
-        renderedSignature = `${savedArticle.id}:${savedArticle.version ?? ""}:${savedArticle.status ?? ""}`;
-        renderDrawerPolishSection(savedArticle);
-        showPolishStatus(
-          `已保存为新版本 v${savedArticle.version ?? ""}（状态：${savedArticle.status || "draft"}，0 次额外模型调用）。`,
-          "success",
-        );
-        if (typeof GEO.loadArticleGeoReadiness === "function") {
-          void GEO.loadArticleGeoReadiness(savedArticle, "");
+        applyInFlight = false;
+
+        if (typeof GEO.clOpenDrawer === "function") {
+          try {
+            await GEO.clOpenDrawer(savedArticle);
+          } catch (_) {
+            // 抽屉重绘失败不覆盖已落库成功状态
+          }
+        }
+
+        if (
+          currentUserId() === ownerUserId
+          && currentTenantId() === ownerTenantId
+          && !isDrawerClosed()
+          && String(state.clDrawerArticle?.id ?? "") === String(articleId)
+        ) {
+          const activeSaved = state.clDrawerArticle || savedArticle;
+          activeArticleId = String(activeSaved.id);
+          renderedSignature = `${activeSaved.id}:${activeSaved.version ?? ""}:${activeSaved.status ?? ""}`;
+          renderDrawerPolishSection(activeSaved);
+          showPolishStatus(statusSuccessText, "success");
+          if (typeof GEO.loadArticleGeoReadiness === "function") {
+            void GEO.loadArticleGeoReadiness(activeSaved, "");
+          }
         }
       } else {
-        showPolishStatus(
-          `已另存为同项目新草稿《${savedArticle?.title || polished.title}》（ID #${savedArticle?.id ?? "—"}，状态：draft）。`,
-          "success",
-        );
+        showPolishStatus(statusSuccessText, "success");
       }
 
-      if (typeof GEO.loadClArticles === "function") {
-        void GEO.loadClArticles();
+      if (typeof GEO.loadContentLibrary === "function") {
+        void GEO.loadContentLibrary();
       }
 
       return res;
@@ -668,10 +711,19 @@
     }
   }
 
+  function hasLoadedRefinerBriefFields() {
+    const list = Array.isArray(state.skills) ? state.skills : [];
+    return list.some(
+      (item) => item?.id === "yao-geo-content-refiner"
+        && Array.isArray(item.brief_fields)
+        && item.brief_fields.length > 0,
+    );
+  }
+
   /**
    * 深改入口：零费用预填跳转 yao-geo-content-refiner（auto_execute=false，绝不自动提交扣费）。
    */
-  function openDeepRefineForCurrentArticle(articleOverride = null) {
+  async function openDeepRefineForCurrentArticle(articleOverride = null) {
     const article = articleOverride || state.clDrawerArticle;
     const articleId = Number(article?.id || 0);
     if (!articleId || !canEditArticle()) return false;
@@ -689,15 +741,27 @@
       GEO.clCloseDrawer();
     }
 
+    if (!hasLoadedRefinerBriefFields() && typeof GEO.loadSkills === "function") {
+      try {
+        await GEO.loadSkills();
+      } catch (_) {
+        // 技能目录拉取异常时交由宿主视图提示，绝不静默触发模型调用
+      }
+    }
+
+    const refinerSkill = (Array.isArray(state.skills) ? state.skills : [])
+      .find((item) => item?.id === "yao-geo-content-refiner")
+      || { id: "yao-geo-content-refiner", name: "内容优化" };
+
     if (typeof GEO.selectRecommendedSkill === "function") {
-      GEO.selectRecommendedSkill({ id: "yao-geo-content-refiner", name: "内容优化" });
+      GEO.selectRecommendedSkill(refinerSkill);
     } else if (typeof GEO.openContentTools === "function") {
-      void GEO.openContentTools(null, "yao-geo-content-refiner");
+      await GEO.openContentTools(null, "yao-geo-content-refiner");
     } else if (typeof GEO.openWorkspaceView === "function") {
       GEO.openWorkspaceView("skill");
     }
 
-    setTimeout(() => {
+    const prefillFields = () => {
       if (typeof document.querySelector !== "function") return;
       const articleInput = document.querySelector('#skillBriefForm [name="article_id"]');
       const titleInput = document.querySelector('#skillBriefForm [name="article_title"]');
@@ -707,7 +771,10 @@
       if (titleInput && !titleInput.value && article?.title) {
         titleInput.value = String(article.title);
       }
-    }, 0);
+    };
+
+    prefillFields();
+    setTimeout(prefillFields, 0);
 
     return prefillDescriptor;
   }
@@ -758,7 +825,7 @@
       if (sel) sel.value = depth;
       void runQuickPolishForCurrentArticle({ depth });
     } else if (action === "open-deep-refine") {
-      openDeepRefineForCurrentArticle();
+      void openDeepRefineForCurrentArticle();
     } else if (action === "apply-new-version") {
       void applyPolishedArticle("new_version");
     } else if (action === "apply-new-draft") {

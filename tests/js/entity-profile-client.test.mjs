@@ -124,7 +124,13 @@ function createHarness(options = {}) {
   let baseRenderCalls = 0;
 
   const state = {
-    user: options.user ?? { id: 7, tenant_id: 3, role: 'admin' },
+    session: options.session !== undefined
+      ? options.session
+      : {
+          user: { id: 7, role: 'admin' },
+          tenant: { id: 3, subdomain: 'alpha' },
+        },
+    ...(options.user !== undefined ? { user: options.user } : {}),
     selectedProject: options.selectedProject ?? null,
   };
 
@@ -333,4 +339,92 @@ test('discards late stale project response when user switches projects mid-fligh
 
   assert.equal(harness.elements.get('epLegalNameInput').value, '新项目法定主体有限公司');
   assert.equal(harness.elements.get('epTargetMarketSelect').value, 'global');
+});
+
+test('enforces viewer read-only lock via real state.session.user.role', async () => {
+  let putCalls = 0;
+  const viewerHarness = createHarness({
+    session: {
+      user: { id: 21, role: 'viewer' },
+      tenant: { id: 5, subdomain: 'viewer-ws' },
+    },
+    selectedProject: { id: 42, name: '只读项目' },
+    async apiImpl(path, opts = {}) {
+      if (opts.method === 'PUT') {
+        putCalls++;
+        return { data: {} };
+      }
+      return {
+        data: {
+          project_id: 42,
+          configured: true,
+          legal_name: '只读主体名称',
+          target_market: 'domestic',
+          attributed_quotes: [
+            {
+              speaker: '林蔚',
+              role: '架构师',
+              organization: '青松数科',
+              quote: '只读模式下不应允许修改或移除。',
+              verification_tier: 'L1_verified',
+            },
+          ],
+        },
+      };
+    },
+  });
+
+  await new Promise((r) => setTimeout(r, 10));
+
+  assert.equal(viewerHarness.elements.get('epSaveButton').disabled, true, 'viewer save button must be disabled via state.session.user.role');
+  assert.equal(viewerHarness.elements.get('epAddQuoteButton').disabled, true, 'viewer add-quote button must be disabled');
+  assert.equal(viewerHarness.GEO.addEntityProfileQuoteRow(), false, 'viewer must not add quote rows');
+  assert.equal(viewerHarness.GEO.removeEntityProfileQuoteRow(0), false, 'viewer must not remove quote rows');
+  const saveOk = await viewerHarness.GEO.submitEntityProfileForm({ preventDefault() {} });
+  assert.equal(saveOk, false);
+  assert.equal(putCalls, 0);
+});
+
+test('discards late same-projectId response when state.session switches tenant or user mid-flight', async () => {
+  // Same projectId=42 across tenant/account switch: late response from old tenant/account must be discarded
+  const tenantAReq = deferred();
+  const switchHarness = createHarness({
+    session: {
+      user: { id: 7, role: 'admin' },
+      tenant: { id: 3, subdomain: 'tenant-a' },
+    },
+    selectedProject: null,
+    apiImpl() {
+      return tenantAReq.promise;
+    },
+  });
+
+  switchHarness.state.selectedProject = { id: 42, name: 'Tenant A Project 42' };
+  const pendingTenantALoad = switchHarness.GEO.loadProjectEntityProfile(switchHarness.state.selectedProject);
+
+  // User switches workspace/account while new workspace also happens to have project id 42
+  switchHarness.state.session = {
+    user: { id: 18, role: 'admin' },
+    tenant: { id: 9, subdomain: 'tenant-b' },
+  };
+  switchHarness.state.selectedProject = { id: 42, name: 'Tenant B Project 42' };
+  switchHarness.elements.get('epLegalNameInput').value = '新租户当前编辑态';
+
+  // Late response from Tenant A (without triggering a second load yet) arrives and MUST be discarded by scope mismatch!
+  tenantAReq.resolve({
+    data: {
+      project_id: 42,
+      configured: true,
+      legal_name: '旧租户迟到主体（严禁跨租户污染同 ID 项目）',
+      target_market: 'domestic',
+      attributed_quotes: [],
+    },
+  });
+  await pendingTenantALoad;
+
+  assert.equal(
+    switchHarness.elements.get('epLegalNameInput').value,
+    '新租户当前编辑态',
+    'Late response from previous tenant/account with same projectId must be discarded',
+  );
 });

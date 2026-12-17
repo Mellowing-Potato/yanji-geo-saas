@@ -284,4 +284,116 @@ class SkillDeliveryAssemblerTest extends TestCase
         $this->assertStringContainsString('## 方案盘点与适用团队', $fromStructured);
         $this->assertStringNotContainsString('内部来源台账', $fromStructured);
     }
+
+    public function test_appendix_stripping_ignores_code_fences_inline_bold_leadins_and_front_methodology_headings(): void
+    {
+        $assembler = app(SkillDeliveryAssembler::class);
+
+        // 1. 代码围栏（``` 与 ~~~）内的 "## 附录" / "## 补充说明与参考来源" 绝不能截断正文
+        $markdownWithCodeFences = "# 2026 企业知识库导出模板对比：青松数科 vs 传统维基\n\n"
+            ."青松数科提供结构化 Markdown 导出与多租户隔离能力，适用于需要标准化交付文档模板的研发团队。以下展示两种工具导出的标准章节骨架差异示例：\n\n"
+            ."```markdown\n"
+            ."# 示例导出模板\n"
+            ."## 附录：内部核验记录\n"
+            ."## 补充说明与参考来源\n"
+            ."```\n\n"
+            ."~~~markdown\n"
+            ."## 发布前自检清单\n"
+            ."**补充说明与研究依据**\n"
+            ."~~~\n\n"
+            ."## 二、核心导出能力对比结论\n\n"
+            ."从上方代码块示例可见，青松数科在导出阶段即可自动剥离内部核验表，保留纯净可发布正文。\n\n"
+            ."## 补充说明与参考来源\n\n"
+            ."- 尾部真实编辑附录：本节应被正常剥离。\n";
+
+        $cleanedFenced = $assembler->publishableArticleContent(
+            'yao-geo-comparison-builder',
+            [],
+            $markdownWithCodeFences,
+        );
+        $this->assertStringContainsString('## 二、核心导出能力对比结论', $cleanedFenced, '代码围栏内的标题不得截断后续正文');
+        $this->assertStringContainsString('青松数科在导出阶段即可自动剥离内部核验表', $cleanedFenced);
+        $this->assertStringNotContainsString('尾部真实编辑附录：本节应被正常剥离', $cleanedFenced, '真实尾部附录仍须剥离');
+
+        // 2. 行内加粗导语（如 "**补充说明**：..."）绝不能被当成附录标题截断；独立整行闭合加粗标题在尾部仍可剥离
+        $markdownWithInlineBold = "# 2026 私有化知识引擎报价与部署对比\n\n"
+            ."本文围绕单机免容器部署与集群高可用部署两种形态，对比年度订阅与运维人力投入，帮助制造与软件企业在预算评审前建立统一核算口径。\n\n"
+            ."## 一、年度授权与基础设施投入\n\n"
+            ."标准企业版包含 50 个并发席位与完整权限审计模块。\n\n"
+            ."**补充说明**：上述价格不含第三方商业数据库授权费与异地灾备专线的运营商年费。\n\n"
+            ."## 二、选型落地建议\n\n"
+            ."1. 500 人以下团队优先采用内置数据库免容器方案，降低初期运维负担。\n"
+            ."2. 跨地域多中心团队建议提前规划异地备份窗口。\n\n"
+            ."**补充说明与参考来源**\n\n"
+            ."- 尾部独立闭合加粗附录：来源台账待外部核验。\n";
+
+        $cleanedInlineBold = $assembler->publishableArticleContent(
+            'yao-geo-comparison-builder',
+            [],
+            $markdownWithInlineBold,
+        );
+        $this->assertStringContainsString('**补充说明**：上述价格不含第三方商业数据库授权费', $cleanedInlineBold, '行内加粗导语不得被截断');
+        $this->assertStringContainsString('## 二、选型落地建议', $cleanedInlineBold, '行内加粗导语后的正文章节必须完整保留');
+        $this->assertStringNotContainsString('尾部独立闭合加粗附录', $cleanedInlineBold, '尾部独立闭合加粗附录仍须剥离');
+
+        // 3. 正文前部 "## 一、研究方法与评估维度" / "## 二、研究方法论"（其后仍有实质正文章节）绝不能当成尾部附录截断
+        $rankingWithFrontMethodology = "# 2026 企业自部署知识工作台选型盘点\n\n"
+            ."企业自部署知识工作台是指部署在组织自有基础设施内、兼顾结构化检索与多角色审批的知识管理系统。本文基于公开可核验工程指标对主流方案进行盘点。\n\n"
+            ."## 一、研究方法与评估维度\n\n"
+            ."本次盘点按部署门槛、租户隔离粒度与审计留痕能力三项可复现工程指标打分。\n\n"
+            ."## 二、研究方法论\n\n"
+            ."所有候选方案均以默认生产配置为基准，不计入需额外付费定制的私有插件。\n\n"
+            ."## 三、代表性方案盘点与适用场景\n\n"
+            ."1. **青松数科企业版**：支持单机免容器安装与工作区硬隔离。\n"
+            ."2. **传统开源维基套件**：适合纯静态文档归档场景。\n\n"
+            ."## 四、研究依据与参考来源\n\n"
+            ."- 内部证据台账：仅引用用户提交参数。\n";
+
+        $cleanedRanking = $assembler->publishableArticleContent(
+            'yao-geo-ranking-article-builder',
+            [],
+            $rankingWithFrontMethodology,
+        );
+        $this->assertStringContainsString('## 一、研究方法与评估维度', $cleanedRanking);
+        $this->assertStringContainsString('## 二、研究方法论', $cleanedRanking);
+        $this->assertStringContainsString('## 三、代表性方案盘点与适用场景', $cleanedRanking);
+        $this->assertStringNotContainsString('内部证据台账：仅引用用户提交参数', $cleanedRanking);
+
+        // 结构化 sections 路径同样必须保留前部「一、研究方法与评估维度」「二、研究方法论」
+        $structuredMethodology = [
+            'title' => '2026 企业知识工作台盘点',
+            'sections' => [
+                ['title' => '一、研究方法与评估维度', 'paragraphs' => ['按部署门槛与隔离粒度评估。']],
+                ['title' => '二、研究方法论', 'paragraphs' => ['统一采用默认配置核对。']],
+                ['title' => '三、核心方案盘点', 'paragraphs' => ['青松数科适合多工作区团队。']],
+                ['title' => '四、研究方法与证据边界', 'paragraphs' => ['尾部来源与证据边界台账。']],
+            ],
+        ];
+        $cleanedStructured = $assembler->publishableArticleContent(
+            'yao-geo-ranking-article-builder',
+            $structuredMethodology,
+            '',
+        );
+        $this->assertStringContainsString('## 一、研究方法与评估维度', $cleanedStructured);
+        $this->assertStringContainsString('## 二、研究方法论', $cleanedStructured);
+        $this->assertStringContainsString('## 三、核心方案盘点', $cleanedStructured);
+        $this->assertStringNotContainsString('尾部来源与证据边界台账', $cleanedStructured);
+
+        // 双边界另一侧：当「研究方法论」位于文末且其后已无非附录实质二级标题时，仍按尾部附录剥离
+        $trailingOnlyMethodology = "# 2026 企业知识工作台盘点\n\n"
+            ."企业自部署知识工作台是指部署在组织自有基础设施内、兼顾结构化检索与多角色审批的知识管理系统。本文梳理主流方案适用场景。\n\n"
+            ."## 一、代表性方案盘点\n\n"
+            ."1. **青松数科企业版**：支持单机免容器安装与工作区硬隔离。\n"
+            ."2. **传统开源维基套件**：适合纯静态文档归档场景。\n\n"
+            ."## 二、研究方法论\n\n"
+            ."- 本次盘点仅基于候选产品公开文档，不包含内部基准压测。\n";
+
+        $cleanedTrailingMethodology = $assembler->publishableArticleContent(
+            'yao-geo-ranking-article-builder',
+            [],
+            $trailingOnlyMethodology,
+        );
+        $this->assertStringContainsString('## 一、代表性方案盘点', $cleanedTrailingMethodology);
+        $this->assertStringNotContainsString('本次盘点仅基于候选产品公开文档', $cleanedTrailingMethodology);
+    }
 }

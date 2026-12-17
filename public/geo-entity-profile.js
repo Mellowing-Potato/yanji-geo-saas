@@ -67,8 +67,8 @@
   }
 
   function scopeForProject(projectId) {
-    const tenantPart = String(state.user?.tenant_id ?? state.workspace?.id ?? "0");
-    const userPart = String(state.user?.id ?? "0");
+    const tenantPart = String(state.session?.tenant?.id ?? state.user?.tenant_id ?? state.workspace?.id ?? "0");
+    const userPart = String(state.session?.user?.id ?? state.user?.id ?? "0");
     return `${tenantPart}:${userPart}:${Number(projectId || 0)}`;
   }
 
@@ -77,7 +77,7 @@
   }
 
   function canEditProfile() {
-    const role = String(state.user?.role || "").toLowerCase();
+    const role = String(state.session?.user?.role ?? state.user?.role ?? "").toLowerCase();
     return role !== "viewer";
   }
 
