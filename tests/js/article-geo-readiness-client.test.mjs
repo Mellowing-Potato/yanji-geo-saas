@@ -19,15 +19,15 @@ const deferred = () => {
 };
 
 class MockElement {
-  constructor(id = '', tagName = 'DIV') {
+  constructor(id = '', tagName = 'DIV', onMutate = null) {
     this.id = id;
     this.tagName = tagName;
     this.className = '';
     this.hidden = false;
     this.value = '';
     this.type = '';
-    this.textContent = '';
-    this.innerHTML = '';
+    this._textContent = '';
+    this._innerHTML = '';
     this.dataset = {};
     this.attributes = {};
     this.listeners = {};
@@ -35,6 +35,7 @@ class MockElement {
     this.parentNode = null;
     this.isConnected = true;
     this.removed = false;
+    this._onMutate = onMutate;
     this.classList = {
       add: (...cls) => {
         const set = new Set(this.className.split(/\s+/).filter(Boolean));
@@ -44,8 +45,33 @@ class MockElement {
     };
   }
 
+  get textContent() {
+    return this._textContent;
+  }
+
+  set textContent(val) {
+    this._textContent = String(val ?? '');
+    // Real browsers replace the child Text node on EVERY textContent assignment,
+    // firing a childList MutationRecord even when the new string equals the old one.
+    this._onMutate?.({ type: 'childList', target: this, addedNodes: [], removedNodes: [] });
+  }
+
+  get innerHTML() {
+    return this._innerHTML;
+  }
+
+  set innerHTML(val) {
+    this._innerHTML = String(val ?? '');
+    this._onMutate?.({ type: 'childList', target: this, addedNodes: [], removedNodes: [] });
+  }
+
+  getAttribute(name) {
+    return Object.prototype.hasOwnProperty.call(this.attributes, name) ? this.attributes[name] : null;
+  }
+
   setAttribute(name, val) {
     this.attributes[name] = String(val);
+    this._onMutate?.({ type: 'attributes', target: this, attributeName: name, addedNodes: [], removedNodes: [] });
   }
 
   addEventListener(type, fn) {
@@ -60,16 +86,19 @@ class MockElement {
   appendChild(child) {
     child.parentNode = this;
     child.isConnected = true;
+    if (!child._onMutate && this._onMutate) child._onMutate = this._onMutate;
     this.children.push(child);
     if (this._ownerMap && child.id) {
       this._ownerMap.set(child.id, child);
     }
+    this._onMutate?.({ type: 'childList', target: this, addedNodes: [child], removedNodes: [] });
     return child;
   }
 
   insertBefore(child, refNode) {
     child.parentNode = this;
     child.isConnected = true;
+    if (!child._onMutate && this._onMutate) child._onMutate = this._onMutate;
     const idx = this.children.indexOf(refNode);
     if (idx >= 0) {
       this.children.splice(idx, 0, child);
@@ -79,6 +108,7 @@ class MockElement {
     if (this._ownerMap && child.id) {
       this._ownerMap.set(child.id, child);
     }
+    this._onMutate?.({ type: 'childList', target: this, addedNodes: [child], removedNodes: [] });
     return child;
   }
 
@@ -254,6 +284,70 @@ function createHarness(options = {}) {
     },
   };
 
+  const observerStats = { deliveries: 0, maxDeliveries: options.maxObserverDeliveries ?? 20 };
+  const observers = [];
+  const onMutate = options.enableMutationObserver
+    ? (record) => {
+        for (const obs of observers) {
+          for (const reg of obs.targets) {
+            const isSelf = reg.target === record.target;
+            let isDescendant = false;
+            if (!isSelf && reg.options.subtree) {
+              let cur = record.target?.parentNode || null;
+              while (cur) {
+                if (cur === reg.target) {
+                  isDescendant = true;
+                  break;
+                }
+                cur = cur.parentNode || null;
+              }
+            }
+            if (!isSelf && !isDescendant) continue;
+            if (record.type === 'childList' && reg.options.childList) {
+              obs.enqueue(record);
+              break;
+            }
+          }
+        }
+      }
+    : null;
+
+  class MockMutationObserver {
+    constructor(cb) {
+      this.cb = cb;
+      this.targets = [];
+      this.records = [];
+      this.scheduled = false;
+      observers.push(this);
+    }
+
+    observe(target, opts = {}) {
+      if (target) this.targets.push({ target, options: opts });
+    }
+
+    disconnect() {
+      this.targets = [];
+      this.records = [];
+    }
+
+    enqueue(rec) {
+      this.records.push(rec);
+      if (this.scheduled) return;
+      this.scheduled = true;
+      queueMicrotask(() => {
+        this.scheduled = false;
+        if (this.records.length === 0) return;
+        observerStats.deliveries += 1;
+        if (observerStats.deliveries > observerStats.maxDeliveries) {
+          this.records = [];
+          return;
+        }
+        const batch = this.records.splice(0, this.records.length);
+        this.cb(batch, this);
+      });
+    }
+  }
+
   const document = {
     getElementById: (id) => {
       if (map.has(id)) return map.get(id);
@@ -268,17 +362,26 @@ function createHarness(options = {}) {
     },
     addEventListener: () => {},
     createElement: (tag) => {
-      const el = new MockElement('', String(tag).toUpperCase());
+      const el = new MockElement('', String(tag).toUpperCase(), onMutate);
       el._ownerMap = map;
       return el;
     },
   };
+
+  if (onMutate) {
+    for (const el of map.values()) {
+      el._onMutate = onMutate;
+    }
+    verRowVal._onMutate = onMutate;
+    restoreBtn._onMutate = onMutate;
+  }
 
   const context = createContext({
     window: { GEO },
     globalThis: { navigator: options.navigator ?? undefined },
     navigator: options.navigator ?? undefined,
     document,
+    MutationObserver: options.enableMutationObserver ? MockMutationObserver : undefined,
     console,
     Promise,
     encodeURIComponent,
@@ -288,7 +391,7 @@ function createHarness(options = {}) {
 
   runInContext(scriptSource, context);
 
-  return { GEO, state, map, apiCalls, viewLoaders, clDrawerBody, clDrawerClose, clDrawerMask, clVerSec, verRowVal, restoreBtn, siteAuditJsonLdFindings, findingsStack, makeEl };
+  return { GEO, state, map, apiCalls, viewLoaders, clDrawerBody, clDrawerClose, clDrawerMask, clVerSec, verRowVal, restoreBtn, siteAuditJsonLdFindings, findingsStack, makeEl, observerStats };
 }
 
 test('geo-article-readiness adheres to real window.GEO contract, token CSS, and zero inline styles', () => {
@@ -650,5 +753,53 @@ test('closing drawer via closure-internal close button or loading reset clears s
     h.apiCalls.at(-1).url,
     '/api/v1/articles/101/geo-readiness',
     'transitioning through .cl2-loading must reset compare_version_id for same article',
+  );
+});
+
+test('multi-version drawer MutationObserver reaches fixed point without infinite microtask freeze', async () => {
+  const h = createHarness({
+    enableMutationObserver: true,
+    maxObserverDeliveries: 15,
+    apiHandler: (url) => sampleReadinessResponse({
+      version_comparison: url.includes('compare_version_id=77')
+        ? {
+          compared_version: { id: 77, version: 1, title: 'v1' },
+          delta: { overall_score: 18, grade_before: 'C', grade_after: 'A', direct_ready_rate_pct: 25, evidence_blocks: { completed_count_delta: 2 }, issues_resolved_count: 1 },
+        }
+        : null,
+    }),
+  });
+
+  // Simulate real drawer render adding a version row inside #clDrawerBody under active MutationObserver
+  const freshRow = new MockElement('', 'DIV', h.clDrawerBody._onMutate);
+  const freshRestore = new MockElement('', 'BUTTON', h.clDrawerBody._onMutate);
+  freshRestore.dataset.clRestoreVersion = '77';
+  freshRow.appendChild(freshRestore);
+  h.clVerSec.appendChild(freshRow);
+
+  // Flush microtasks & macrotasks — under the old unconditional textContent assignment bug,
+  // MutationObserver would loop infinitely and hit maxObserverDeliveries.
+  await new Promise((r) => setTimeout(r, 25));
+
+  assert.ok(
+    h.observerStats.deliveries <= 4,
+    `MutationObserver must settle without infinite loop (got ${h.observerStats.deliveries} deliveries)`,
+  );
+
+  const cmpBtn = freshRow.querySelector('[data-geo-compare-version="77"]');
+  assert.ok(cmpBtn, 'version row must receive compare button');
+  assert.equal(cmpBtn.textContent, '对比就绪度');
+  assert.equal(cmpBtn.getAttribute('aria-pressed'), 'false');
+
+  // Toggle compare on -> label updates to 退出对比 and still settles cleanly
+  const deliveriesBeforeToggle = h.observerStats.deliveries;
+  await h.GEO.loadArticleGeoReadiness(h.state.clDrawerArticle, '77');
+  await new Promise((r) => setTimeout(r, 25));
+
+  assert.equal(cmpBtn.textContent, '退出对比');
+  assert.equal(cmpBtn.getAttribute('aria-pressed'), 'true');
+  assert.ok(
+    h.observerStats.deliveries - deliveriesBeforeToggle <= 4,
+    `toggling version compare must settle without looping (delta=${h.observerStats.deliveries - deliveriesBeforeToggle})`,
   );
 });

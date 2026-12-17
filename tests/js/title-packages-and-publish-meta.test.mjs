@@ -973,3 +973,123 @@ test('closure-local material tab switch immediately hides/clears #matTitlePackag
   assert.doesNotMatch(pkgHost.innerHTML, /旧项目 77 迟到防蚕食结果/);
   assert.match(pkgHost.innerHTML, /当前无项目基线/);
 });
+
+test('unchecked cannibalization shows 待选项目查重 instead of 无站内撞题, and concurrent publish-meta drawer sync fires only 1 request', async () => {
+  const publishMetaGate = deferred();
+  let failFirstMeta = false;
+  let metaAttempts = 0;
+
+  const harness = createHarness({
+    selectedProject: null,
+    apiImpl(path) {
+      if (path.startsWith('/api/v1/materials/titles')) {
+        return Promise.resolve({
+          object: 'title_list',
+          data: [
+            { id: 1, title: '未选项目待查重标题示例：GEO 如何落地？' },
+            { id: 2, title: '已完成项目查重无冲突标题示例：GEO 验收清单' },
+          ],
+          packages: [
+            {
+              id: 'MAT-1',
+              material_title_id: 1,
+              title: '未选项目待查重标题示例：GEO 如何落地？',
+              seo_title: '未选项目待查重标题示例：GEO 如何落地？',
+              h1: '未选项目待查重标题示例：GEO 如何落地？',
+              meta_description: '描述 A',
+              geo_eval: {
+                zh_equiv_len: 19,
+                length_status: 'optimal',
+                cannibalization: { checked: false, has_conflict: false, conflicts: [] },
+              },
+            },
+            {
+              id: 'MAT-2',
+              material_title_id: 2,
+              title: '已完成项目查重无冲突标题示例：GEO 验收清单',
+              seo_title: '已完成项目查重无冲突标题示例：GEO 验收清单',
+              h1: '已完成项目查重无冲突标题示例：GEO 验收清单',
+              meta_description: '描述 B',
+              geo_eval: {
+                zh_equiv_len: 21,
+                length_status: 'optimal',
+                cannibalization: { checked: true, has_conflict: false, conflicts: [] },
+              },
+            },
+          ],
+          model_calls: 0,
+        });
+      }
+      if (path.includes('/publish-meta')) {
+        metaAttempts += 1;
+        if (metaAttempts === 1 && failFirstMeta) {
+          return Promise.reject(new Error('模拟首次失败'));
+        }
+        if (metaAttempts === 1) {
+          return publishMetaGate.promise;
+        }
+        return Promise.resolve({
+          object: 'article_publish_meta',
+          article_id: 501,
+          publish_meta: {
+            seo_title: '重试后成功标题',
+            schema_types: ['Article'],
+            completeness_warnings: [],
+          },
+        });
+      }
+      return Promise.resolve({ object: 'ok' });
+    },
+  });
+
+  // 1) Unchecked cannibalization must render 待选项目查重 (not 无站内撞题)
+  await harness.GEO.loadMaterialTitlePackages();
+  const pkgHost = harness.elementsMap.get('matTitlePackagesHost');
+  assert.ok(pkgHost);
+  const firstCardMatch = pkgHost.innerHTML.match(/data-tpkg-card="MAT-1"[\s\S]*?(?=data-tpkg-card="MAT-2")/);
+  const secondCardMatch = pkgHost.innerHTML.match(/data-tpkg-card="MAT-2"[\s\S]*$/);
+  assert.ok(firstCardMatch, 'MAT-1 card should render');
+  assert.ok(secondCardMatch, 'MAT-2 card should render');
+  assert.match(firstCardMatch[0], /待选项目查重/);
+  assert.doesNotMatch(firstCardMatch[0], /无站内撞题/);
+  assert.match(secondCardMatch[0], /无站内撞题/);
+
+  // 2) Concurrent drawer sync while first publish-meta fetch is in-flight must NOT trigger duplicate GET
+  const metaCallsBefore = harness.apiCalls.filter((c) => c.path.includes('/publish-meta')).length;
+  // Reset drawer article to trigger fresh open
+  harness.state.clDrawerArticle = { id: 501, project_id: 77, version: 3, title: '去重验证文章' };
+  const pA = harness.GEO.syncDrawerPublishMetaSection();
+  // Simulate sibling drawer sections appending while request is still in-flight
+  harness.GEO.syncDrawerPublishMetaSection();
+  harness.GEO.syncDrawerPublishMetaSection();
+  const metaCallsDuringFlight = harness.apiCalls.filter((c) => c.path.includes('/publish-meta')).length;
+  assert.equal(
+    metaCallsDuringFlight - metaCallsBefore,
+    1,
+    'Concurrent syncDrawerPublishMetaSection calls for same article signature must only issue 1 GET /publish-meta',
+  );
+
+  publishMetaGate.resolve({
+    object: 'article_publish_meta',
+    article_id: 501,
+    publish_meta: {
+      seo_title: '去重验证文章 | 青松数科',
+      schema_types: ['Organization', 'Article'],
+      completeness_warnings: [],
+    },
+  });
+  await pA;
+  await new Promise((r) => setTimeout(r, 15));
+
+  // 3) If a publish-meta load fails, loadedSignature resets so next sync can retry
+  failFirstMeta = true;
+  metaAttempts = 0;
+  harness.state.clDrawerArticle = { id: 502, project_id: 77, version: 1, title: '失败重试文章' };
+  await harness.GEO.loadArticlePublishMeta(harness.state.clDrawerArticle, { prefix: 'clPubMeta', force: true });
+  const callsAfterFailure = harness.apiCalls.filter((c) => c.path.includes('/articles/502/publish-meta')).length;
+  assert.equal(callsAfterFailure, 1);
+
+  await harness.GEO.syncDrawerPublishMetaSection();
+  const callsAfterRetry = harness.apiCalls.filter((c) => c.path.includes('/articles/502/publish-meta')).length;
+  assert.equal(callsAfterRetry, 2, 'Failed publish-meta request must clear loadedSignature so subsequent sync retries');
+});

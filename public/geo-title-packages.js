@@ -133,6 +133,12 @@
       .map((code) => `<span class="md-badge md-badge--neutral">${escapeHtml(EVIDENCE_SHORT_LABELS[code] || code)}</span>`)
       .join(" ");
 
+    const cannibalBadge = hasConflict
+      ? '<span class="md-badge md-badge--warning">站内蚕食风险</span>'
+      : (cannibal.checked === false
+          ? '<span class="md-badge md-badge--neutral">待选项目查重</span>'
+          : '<span class="md-badge md-badge--success">无站内撞题</span>');
+
     return `<div class="geo-tpkg-item${hasConflict ? " is-conflict" : ""}" data-tpkg-card="${escapeHtml(String(pkg.id || idx))}">
       <div class="geo-polish-head">
         <div>
@@ -141,7 +147,7 @@
         <div class="geo-polish-actions">
           <span class="md-badge md-badge--${lenInfo.tone}">${escapeHtml(lenInfo.label)}</span>
           ${weightedBadge}
-          ${hasConflict ? '<span class="md-badge md-badge--warning">站内蚕食风险</span>' : '<span class="md-badge md-badge--success">无站内撞题</span>'}
+          ${cannibalBadge}
           ${riskBadges.join(" ")}
         </div>
       </div>

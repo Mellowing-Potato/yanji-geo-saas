@@ -372,8 +372,14 @@
         }
         if (cmpBtn) {
           const isActive = activeCompareVersionId === versionId;
-          cmpBtn.textContent = isActive ? "退出对比" : "对比就绪度";
-          cmpBtn.setAttribute?.("aria-pressed", String(isActive));
+          const nextLabel = isActive ? "退出对比" : "对比就绪度";
+          const nextPressed = String(isActive);
+          if (cmpBtn.textContent !== nextLabel) {
+            cmpBtn.textContent = nextLabel;
+          }
+          if (typeof cmpBtn.getAttribute !== "function" || cmpBtn.getAttribute("aria-pressed") !== nextPressed) {
+            cmpBtn.setAttribute?.("aria-pressed", nextPressed);
+          }
         }
       });
     } finally {
@@ -754,8 +760,28 @@
     }
   });
 
+  function isIgnoredDrawerMutationTarget(node) {
+    let cur = node;
+    while (cur) {
+      if (
+        cur.id === "clGeoReadinessSec"
+        || cur.id === "clGeoPolishSec"
+        || cur.id === "clGeoPublishMetaSec"
+        || cur.id === "clEditorGeoPreviewSec"
+        || cur.dataset?.geoCompareVersion
+      ) {
+        return true;
+      }
+      cur = cur.parentNode || null;
+    }
+    return false;
+  }
+
   if (drawerBody && typeof MutationObserver === "function") {
-    const observer = new MutationObserver(() => {
+    const observer = new MutationObserver((records) => {
+      if (Array.isArray(records) && records.length > 0 && records.every((r) => isIgnoredDrawerMutationTarget(r?.target))) {
+        return;
+      }
       syncDrawerEnhancements();
     });
     observer.observe(drawerBody, { childList: true, subtree: true });

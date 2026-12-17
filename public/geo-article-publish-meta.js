@@ -324,6 +324,7 @@
     const scope = articleScope(articleId);
     const reqId = ++metaReqSeq;
     activeArticleId = String(articleId);
+    loadedSignature = signature;
 
     const hostEl = prefix === "pubPageMeta" ? ensurePublishingPanelHost() : ensureDrawerPublishMetaSection();
     if (hostEl) {
@@ -362,6 +363,7 @@
       return body;
     } catch (err) {
       if (reqId === metaReqSeq && scope === articleScope(articleId)) {
+        loadedSignature = "";
         const mountTarget = prefix === "pubPageMeta" ? ensurePublishingPanelHost() : ensureDrawerPublishMetaSection();
         if (mountTarget) {
           internalMutating = true;
@@ -432,7 +434,18 @@
 
   const bodyNode = drawerBodyEl();
   if (bodyNode && typeof MutationObserver === "function") {
-    const observer = new MutationObserver(() => {
+    const observer = new MutationObserver((records) => {
+      if (Array.isArray(records) && records.length > 0) {
+        const allSelf = records.every((r) => {
+          const added = Array.from(r?.addedNodes || []);
+          const removed = Array.from(r?.removedNodes || []);
+          const touched = [...added, ...removed];
+          return touched.length > 0 && touched.every((n) => (
+            n?.id === "clGeoPublishMetaSec" || n?.id === "clGeoReadinessSec" || n?.id === "clGeoPolishSec"
+          ));
+        });
+        if (allSelf) return;
+      }
       syncDrawerPublishMetaSection();
     });
     observer.observe(bodyNode, { childList: true, subtree: false });
