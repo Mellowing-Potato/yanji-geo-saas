@@ -5,14 +5,14 @@ namespace App\Services\SkillAgent;
 use App\Models\SkillExecution;
 use App\Services\Billing\ModelUsageRecorder;
 use App\Services\Billing\PreparedModelAttempt;
-use App\Services\Billing\UnresolvedModelAttempt;
-use App\Services\Billing\UnresolvedEmbeddingAttempt;
 use App\Services\Billing\UnrecordedModelResult;
+use App\Services\Billing\UnresolvedEmbeddingAttempt;
+use App\Services\Billing\UnresolvedModelAttempt;
 use App\Services\Contracts\AiProvider;
 use App\Services\DTOs\AiProviderCallResult;
 use App\Services\DTOs\SkillBrief;
-use App\Services\DTOs\SkillExecutionResult;
 use App\Services\DTOs\SkillDefinition;
+use App\Services\DTOs\SkillExecutionResult;
 use App\Services\Reports\ReportStorage;
 use App\Support\TenantContext;
 use Illuminate\Support\Facades\Log;
@@ -51,6 +51,7 @@ class SkillSingleCallRunner
         private readonly SkillPagePreflight $pagePreflight,
         private readonly SkillRunPreparer $runPreparer,
     ) {}
+
     public function run(SkillBrief $brief): SkillExecutionResult
     {
         $startTime = microtime(true);
@@ -66,6 +67,7 @@ class SkillSingleCallRunner
         ]);
 
         try {
+            $prepared = $this->runPreparer->prepare($brief);
             [
                 'skill' => $skill,
                 'assets' => $assets,
@@ -75,7 +77,10 @@ class SkillSingleCallRunner
                 'userPrompt' => $userPrompt,
                 'chunkSpecs' => $chunkSpecs,
                 'pageObservation' => $pageObservation,
-            ] = $this->runPreparer->prepare($brief);
+            ] = $prepared;
+            $groundTruthSnapshot = is_array($prepared['groundTruthSnapshot'] ?? null)
+                ? $prepared['groundTruthSnapshot']
+                : null;
 
             // 抓不到页面就到此为止，一次模型都不调。
             //
@@ -108,9 +113,11 @@ class SkillSingleCallRunner
 
             if ($useChunked) {
                 $usingChunked = true;
+
                 return $this->chunkRunner->execute(
                     $skill, $assets, $brief, $systemPrompt, $knowledgeContext, $startTime, $tenantId, $chunkSpecs,
                     $pageObservation,
+                    $groundTruthSnapshot,
                 );
             }
 
@@ -147,7 +154,7 @@ class SkillSingleCallRunner
                 options: [
                     'feature_id' => $brief->skillId,
                     'skill_id' => $brief->skillId,
-                    'task_id' => 'skill:'.($brief->executionId ?? \Illuminate\Support\Str::uuid()),
+                    'task_id' => 'skill:'.($brief->executionId ?? Str::uuid()),
                     'step_id' => 'single:primary',
                     ...($primaryClientId === null ? [] : ['client_request_id' => $primaryClientId]),
                     'images' => $this->modelCaller->visualInputs($brief),
@@ -253,17 +260,17 @@ class SkillSingleCallRunner
                     prompt: $userPrompt,
                     system: $systemPrompt,
                     options: [
-                    'feature_id' => $brief->skillId,
-                    'skill_id' => $brief->skillId,
-                    'task_id' => 'skill:'.($brief->executionId ?? \Illuminate\Support\Str::uuid()),
-                    'step_id' => 'single:fallback',
-                    ...($fallbackClientId === null ? [] : ['client_request_id' => $fallbackClientId]),
+                        'feature_id' => $brief->skillId,
+                        'skill_id' => $brief->skillId,
+                        'task_id' => 'skill:'.($brief->executionId ?? Str::uuid()),
+                        'step_id' => 'single:fallback',
+                        ...($fallbackClientId === null ? [] : ['client_request_id' => $fallbackClientId]),
                         'images' => $this->modelCaller->visualInputs($brief),
                         'execution_id' => $brief->executionId,
                         'max_tokens' => $maxTokens,
                         'temperature' => $hasRenderPipeline ? 0.3 : 0.7,
                         'model' => $fallbackModel,
-                    'recovery_mode' => $reasoningRecovery ? 'nonthinking' : 'enhanced',
+                        'recovery_mode' => $reasoningRecovery ? 'nonthinking' : 'enhanced',
                         'json_object' => $hasRenderPipeline,
                     ],
                 );
@@ -351,160 +358,237 @@ class SkillSingleCallRunner
         ?int $tenantId,
         bool $deferArticle = false,
     ): SkillExecutionResult {
-            // ─── 6. 解析输出 + 渲染管线 ───
-            $intermediateData = [
-                'skill_id' => $brief->skillId,
-                'requested_model' => $primaryModel,
-                'fallback_model' => $shouldFallback ? ($fallbackModel ?? null) : null,
-                'raw_output' => $llmResult->content,
-                'generated_at' => now()->toISOString(),
-                'tenant_id' => $tenantId,
-                'project_id' => $brief->projectId,
-                'pipeline_mode' => $hasRenderPipeline ? 'full' : 'fallback',
-            ];
+        // ─── 6. 解析输出 + 渲染管线 ───
+        $intermediateData = [
+            'skill_id' => $brief->skillId,
+            'requested_model' => $primaryModel,
+            'fallback_model' => $shouldFallback ? ($fallbackModel ?? null) : null,
+            'raw_output' => $llmResult->content,
+            'generated_at' => now()->toISOString(),
+            'tenant_id' => $tenantId,
+            'project_id' => $brief->projectId,
+            'pipeline_mode' => $hasRenderPipeline ? 'full' : 'fallback',
+        ];
 
-            $outputPaths = [];
-            $renderResult = null;
-            $jsonParsed = false;
+        $outputPaths = [];
+        $renderResult = null;
+        $jsonParsed = false;
 
-            // 尝试 JSON 解析（渲染管线模式）
-            if ($hasRenderPipeline) {
-                $jsonData = $this->chunkAssembly->extractJson($llmResult->content, $llmResult->finishReason === 'stop');
+        // 尝试 JSON 解析（渲染管线模式）
+        if ($hasRenderPipeline) {
+            $jsonData = $this->chunkAssembly->extractJson($llmResult->content, $llmResult->finishReason === 'stop');
 
-                if ($jsonData !== null) {
-                    $jsonParsed = true;
-                    $jsonData = $this->deliveryAssembler->prepareStructuredInput($jsonData, $brief);
-                    $intermediateData['structured'] = $jsonData;
+            if ($jsonData !== null) {
+                $jsonParsed = true;
+                $jsonData = $this->deliveryAssembler->prepareStructuredInput($jsonData, $brief);
+                $intermediateData['structured'] = $jsonData;
 
-                    $renderExecutionId = $brief->executionId ?? time();
-                    $renderResult = $this->renderBridge->render($jsonData, $assets, $renderExecutionId);
-                    $intermediateData['format_status'] = $renderResult->formatStatus;
+                $renderExecutionId = $brief->executionId ?? time();
+                $renderResult = $this->renderBridge->render($jsonData, $assets, $renderExecutionId);
+                $intermediateData['format_status'] = $renderResult->formatStatus;
 
-                    if ($renderResult->success) {
-                        $outputPaths = $renderResult->renderedPaths;
-                        $intermediateData['render_success'] = true;
-                        $intermediateData['rendered_formats'] = $renderResult->availableFormats();
-                        Log::info('Render pipeline succeeded', [
-                            'formats' => $renderResult->availableFormats(),
-                            'paths' => $renderResult->renderedPaths,
-                        ]);
-                    } else {
-                        Log::warning('Render pipeline failed, falling back to raw output', [
-                            'error' => $renderResult->errorMessage,
-                        ]);
-                        $intermediateData['render_error'] = $renderResult->errorMessage;
-                    }
+                if ($renderResult->success) {
+                    $outputPaths = $renderResult->renderedPaths;
+                    $intermediateData['render_success'] = true;
+                    $intermediateData['rendered_formats'] = $renderResult->availableFormats();
+                    Log::info('Render pipeline succeeded', [
+                        'formats' => $renderResult->availableFormats(),
+                        'paths' => $renderResult->renderedPaths,
+                    ]);
                 } else {
-                    Log::warning('Failed to parse JSON from LLM output, falling back to markdown');
-                    $intermediateData['json_parse_failed'] = true;
+                    Log::warning('Render pipeline failed, falling back to raw output', [
+                        'error' => $renderResult->errorMessage,
+                    ]);
+                    $intermediateData['render_error'] = $renderResult->errorMessage;
                 }
+            } else {
+                Log::warning('Failed to parse JSON from LLM output, falling back to markdown');
+                $intermediateData['json_parse_failed'] = true;
             }
+        }
 
-            // ─── 截断质量闸 ───
-            // 单次输出撞 provider max_tokens 上限（finish_reason=length）且没有成功的
-            // 结构化渲染 = 交付物是残的。此前会静默落 markdown 兜底并标 completed，用户
-            // 拿到半截报告却以为成功（老板 07-29 exec9 实证）。这里改为显式失败并给出
-            // 可操作提示。长输出技能的根治是分段（见 chunkSpecsFor），尚未登记分段谱的
-            // 技能先由此闸兜底、不再假成功。tokens 已真实消耗故照常计费（上方唯一记账点
-            // 已扣）。两种成因给两种提示——早先一律说「请精简输入」是错的：正文 0 字那种
-            // 是推理链吃光了输出预算，与用户输入多长毫无关系，照做也不会好转。
+        // ─── 截断质量闸 ───
+        // 单次输出撞 provider max_tokens 上限（finish_reason=length）且没有成功的
+        // 结构化渲染 = 交付物是残的。此前会静默落 markdown 兜底并标 completed，用户
+        // 拿到半截报告却以为成功（老板 07-29 exec9 实证）。这里改为显式失败并给出
+        // 可操作提示。长输出技能的根治是分段（见 chunkSpecsFor），尚未登记分段谱的
+        // 技能先由此闸兜底、不再假成功。tokens 已真实消耗故照常计费（上方唯一记账点
+        // 已扣）。两种成因给两种提示——早先一律说「请精简输入」是错的：正文 0 字那种
+        // 是推理链吃光了输出预算，与用户输入多长毫无关系，照做也不会好转。
+        //
+        // 2026-09-06 去掉 $hasRenderPipeline 前置：无渲染脚本的技能被截断同样是半截
+        // 交付物，只是残在 Markdown 而不是 JSON 上。它们原本连这道闸都不进（$renderResult
+        // 恒为 null），execution 51 就是这么假成功的。
+        if (
+            $llmResult->finishReason === 'length'
+            && ! ($renderResult?->success ?? false)
+        ) {
+            $contentChars = mb_strlen(trim($llmResult->content ?? ''));
+            $starved = $contentChars < SkillChunkPlan::MIN_USABLE_OUTPUT_CHARS;
+
+            // 撞的是「谁的」上限 —— 这决定了该跟客户说什么。
             //
-            // 2026-09-06 去掉 $hasRenderPipeline 前置：无渲染脚本的技能被截断同样是半截
-            // 交付物，只是残在 Markdown 而不是 JSON 上。它们原本连这道闸都不进（$renderResult
-            // 恒为 null），execution 51 就是这么假成功的。
-            if (
-                $llmResult->finishReason === 'length'
-                && ! ($renderResult?->success ?? false)
-            ) {
-                $contentChars = mb_strlen(trim($llmResult->content ?? ''));
-                $starved = $contentChars < SkillChunkPlan::MIN_USABLE_OUTPUT_CHARS;
+            // 我们请求 16384，但网关会按「这次请求还剩多少秒」再反算一次更低的上限
+            // （GEO_GATEWAY_HTTP_TIMEOUT=280 秒，实测约 17.9 毫秒/词元 → 天花板落在
+            // 12k 词元上下）。所以完成词元明显低于我们请求的额度却仍然 finish=length，
+            // 说明卡住它的是**网关的时间预算**，不是客户写了多长。
+            //
+            // 2026-09-07 生产 execution 53 实证：请求 16384、实得 12810、耗时 228.9 秒。
+            // 这种情况下再叫客户「精简输入」是错的 —— 输入根本不是变量，照做重试会
+            // 撞同一堵墙、再扣一次钱。客户为我们的架构上限付第二次费，这条不能踩。
+            $requestedTokens = $maxTokens;
+            $timeCapped = ! $starved
+                && $llmResult->completionTokens > 0
+                && $llmResult->completionTokens < $requestedTokens * 0.9;
 
-                // 撞的是「谁的」上限 —— 这决定了该跟客户说什么。
-                //
-                // 我们请求 16384，但网关会按「这次请求还剩多少秒」再反算一次更低的上限
-                // （GEO_GATEWAY_HTTP_TIMEOUT=280 秒，实测约 17.9 毫秒/词元 → 天花板落在
-                // 12k 词元上下）。所以完成词元明显低于我们请求的额度却仍然 finish=length，
-                // 说明卡住它的是**网关的时间预算**，不是客户写了多长。
-                //
-                // 2026-09-07 生产 execution 53 实证：请求 16384、实得 12810、耗时 228.9 秒。
-                // 这种情况下再叫客户「精简输入」是错的 —— 输入根本不是变量，照做重试会
-                // 撞同一堵墙、再扣一次钱。客户为我们的架构上限付第二次费，这条不能踩。
-                $requestedTokens = $maxTokens;
-                $timeCapped = ! $starved
-                    && $llmResult->completionTokens > 0
-                    && $llmResult->completionTokens < $requestedTokens * 0.9;
+            Log::warning('Output truncated at token cap', [
+                'skill_id' => $brief->skillId,
+                'has_render_pipeline' => $hasRenderPipeline,
+                'requested_max_tokens' => $requestedTokens,
+                'completion_tokens' => $llmResult->completionTokens,
+                'content_chars' => $contentChars,
+                'reasoning_starved' => $starved,
+                'gateway_time_capped' => $timeCapped,
+                'json_parsed' => $jsonParsed,
+            ]);
 
-                Log::warning('Output truncated at token cap', [
+            // 判失败也要把已经写出来的正文交回去：钱已经扣了，不能让客户既付了钱
+            // 又一个字都拿不到。ExecuteSkillJob / SkillExecutionController 都是无条件
+            // 把 raw_output 落进 output_data.result_text 的，成败都落。
+            return new SkillExecutionResult(
+                executionId: 0,
+                skillId: $brief->skillId,
+                success: false,
+                outputPaths: [],
+                intermediateData: [
                     'skill_id' => $brief->skillId,
-                    'has_render_pipeline' => $hasRenderPipeline,
-                    'requested_max_tokens' => $requestedTokens,
-                    'completion_tokens' => $llmResult->completionTokens,
-                    'content_chars' => $contentChars,
+                    'requested_model' => $primaryModel,
+                    'raw_output' => $llmResult->content ?? '',
+                    'generated_at' => now()->toISOString(),
+                    'tenant_id' => $tenantId,
+                    'project_id' => $brief->projectId,
+                    'pipeline_mode' => $hasRenderPipeline ? 'full' : 'fallback',
+                    'truncated_at_token_cap' => true,
                     'reasoning_starved' => $starved,
                     'gateway_time_capped' => $timeCapped,
-                    'json_parsed' => $jsonParsed,
-                ]);
+                    'requested_max_tokens' => $requestedTokens,
+                    'completion_tokens' => $llmResult->completionTokens,
+                ],
+                qualityReport: null,
+                durationSeconds: round(microtime(true) - $startTime, 2),
+                llmCallCount: $shouldFallback ? 2 : 1,
+                tokenUsage: $totalTokenUsage,
+                errorMessage: match (true) {
+                    $starved => '本次模型把输出额度全部用在了推理上，正文没有写出来。这是平台模型配置问题，与你填写的内容长短无关；请勿重复提交，我们会按原执行记录处理。',
+                    // ⚠️ 这一支绝不能提「精简输入」：卡住它的是我们平台单次生成的时间上限，
+                    //    客户改输入没有用，重试也会撞同一堵墙。说实话并且别让他白花第二次钱。
+                    $timeCapped => '这份报告的篇幅超过了我们平台单次生成的上限，已经写出来的部分在下方，但内容不完整。这是我们这边的限制，不是你填写的内容有问题，重试通常也会停在同样的位置——我们已经记录，正在处理。',
+                    default => '报告写到一半就到了单次输出上限，内容不完整。请精简输入信息或缩短业务描述后重试。',
+                },
+                lastLlmResult: $llmResult,
+            );
+        }
 
-                // 判失败也要把已经写出来的正文交回去：钱已经扣了，不能让客户既付了钱
-                // 又一个字都拿不到。ExecuteSkillJob / SkillExecutionController 都是无条件
-                // 把 raw_output 落进 output_data.result_text 的，成败都落。
+        // 渲染器的内容自检属于交付闸门，必须在创建文章之前处理。
+        // 否则失败执行仍会留下可访问的文章，形成“状态失败、内容已发布”的脏数据。
+        if ($brief->skillId === 'yao-geo-title-optimizer') {
+            $titleIssues = $this->deliveryAssembler->titleDeliveryIssues($intermediateData['structured'] ?? [], $renderResult);
+            if ($titleIssues !== []) {
+                $outputPaths['result_text'] ??= $llmResult->content;
+
                 return new SkillExecutionResult(
-                    executionId: 0,
-                    skillId: $brief->skillId,
-                    success: false,
-                    outputPaths: [],
-                    intermediateData: [
-                        'skill_id' => $brief->skillId,
-                        'requested_model' => $primaryModel,
-                        'raw_output' => $llmResult->content ?? '',
-                        'generated_at' => now()->toISOString(),
-                        'tenant_id' => $tenantId,
-                        'project_id' => $brief->projectId,
-                        'pipeline_mode' => $hasRenderPipeline ? 'full' : 'fallback',
-                        'truncated_at_token_cap' => true,
-                        'reasoning_starved' => $starved,
-                        'gateway_time_capped' => $timeCapped,
-                        'requested_max_tokens' => $requestedTokens,
-                        'completion_tokens' => $llmResult->completionTokens,
-                    ],
-                    qualityReport: null,
+                    executionId: 0, skillId: $brief->skillId, success: false,
+                    outputPaths: $outputPaths, intermediateData: $intermediateData,
+                    qualityReport: ['passed' => false, 'blocking' => true, 'issues' => $titleIssues],
                     durationSeconds: round(microtime(true) - $startTime, 2),
-                    llmCallCount: $shouldFallback ? 2 : 1,
-                    tokenUsage: $totalTokenUsage,
-                    errorMessage: match (true) {
-                        $starved => '本次模型把输出额度全部用在了推理上，正文没有写出来。这是平台模型配置问题，与你填写的内容长短无关；请勿重复提交，我们会按原执行记录处理。',
-                        // ⚠️ 这一支绝不能提「精简输入」：卡住它的是我们平台单次生成的时间上限，
-                        //    客户改输入没有用，重试也会撞同一堵墙。说实话并且别让他白花第二次钱。
-                        $timeCapped => '这份报告的篇幅超过了我们平台单次生成的上限，已经写出来的部分在下方，但内容不完整。这是我们这边的限制，不是你填写的内容有问题，重试通常也会停在同样的位置——我们已经记录，正在处理。',
-                        default => '报告写到一半就到了单次输出上限，内容不完整。请精简输入信息或缩短业务描述后重试。',
-                    },
+                    llmCallCount: $shouldFallback ? 2 : 1, tokenUsage: $totalTokenUsage,
+                    errorMessage: '标题报告未达到交付标准：'.implode('；', $titleIssues),
                     lastLlmResult: $llmResult,
                 );
             }
+        }
+        $blockingQualityReport = $renderResult?->qualityReport;
+        if (($blockingQualityReport['blocking'] ?? false) === true) {
+            $issues = array_values(array_filter(
+                is_array($blockingQualityReport['issues'] ?? null) ? $blockingQualityReport['issues'] : [],
+                'is_string',
+            ));
 
-            // 渲染器的内容自检属于交付闸门，必须在创建文章之前处理。
-            // 否则失败执行仍会留下可访问的文章，形成“状态失败、内容已发布”的脏数据。
-            if ($brief->skillId === 'yao-geo-title-optimizer') {
-                $titleIssues = $this->deliveryAssembler->titleDeliveryIssues($intermediateData['structured'] ?? [], $renderResult);
-                if ($titleIssues !== []) {
-                    $outputPaths['result_text'] ??= $llmResult->content;
-                    return new SkillExecutionResult(
-                        executionId: 0, skillId: $brief->skillId, success: false,
-                        outputPaths: $outputPaths, intermediateData: $intermediateData,
-                        qualityReport: ['passed' => false, 'blocking' => true, 'issues' => $titleIssues],
-                        durationSeconds: round(microtime(true) - $startTime, 2),
-                        llmCallCount: $shouldFallback ? 2 : 1, tokenUsage: $totalTokenUsage,
-                        errorMessage: '标题报告未达到交付标准：'.implode('；', $titleIssues),
-                        lastLlmResult: $llmResult,
-                    );
+            return new SkillExecutionResult(
+                executionId: 0,
+                skillId: $brief->skillId,
+                success: false,
+                outputPaths: $outputPaths,
+                intermediateData: $intermediateData,
+                qualityReport: $blockingQualityReport,
+                durationSeconds: round(microtime(true) - $startTime, 2),
+                llmCallCount: 1,
+                tokenUsage: $totalTokenUsage,
+                errorMessage: $issues === []
+                    ? '报告已经生成，但尚未达到正式交付标准，当前作为编辑稿保留。'
+                    : '报告已经生成，但尚未达到正式交付标准：'.implode('；', array_slice($issues, 0, 5)).'。当前作为编辑稿保留。',
+                lastLlmResult: $llmResult,
+            );
+        }
+
+        // 降级：保存原始 Markdown 输出
+        if (! $renderResult || ! $renderResult->success) {
+            $outputPaths['result_text'] = $llmResult->content;
+
+            // 尝试提取 JSON 结构化数据（即使没有渲染脚本）
+            if (! $jsonParsed) {
+                $decoded = $this->chunkAssembly->extractJson($llmResult->content, $llmResult->finishReason === 'stop');
+                if ($decoded !== null) {
+                    $intermediateData['structured'] = $this->deliveryAssembler->prepareStructuredInput($decoded, $brief);
                 }
             }
-            $blockingQualityReport = $renderResult?->qualityReport;
-            if (($blockingQualityReport['blocking'] ?? false) === true) {
-                $issues = array_values(array_filter(
-                    is_array($blockingQualityReport['issues'] ?? null) ? $blockingQualityReport['issues'] : [],
-                    'is_string',
+        }
+
+        // ─── 7. 内容生产类 Skill → 自动创建文章 ───
+        $createdArticleId = null;
+        $markdownContent = $llmResult->content;
+
+        // 如果渲染成功，优先使用渲染后的 Markdown
+        if ($renderResult?->success && isset($renderResult->renderedPaths['markdown'])) {
+            try {
+                $stored = ReportStorage::readDisk($renderResult->renderedPaths['markdown'])->get($renderResult->renderedPaths['markdown']);
+                if ($stored) {
+                    $markdownContent = $stored;
+                }
+            } catch (\Throwable) {
+                // 使用原始 LLM 输出
+            }
+        }
+
+        if ($brief->skillId === 'yao-geo-explainer-builder') {
+            $coreCheck = $this->deliveryAssembler->coreAnswerCheck(
+                $intermediateData['structured'] ?? [],
+                $hasRenderPipeline ? null : $markdownContent,
+            );
+            if (! $coreCheck['passed']) {
+                $outputPaths['result_text'] ??= $llmResult->content;
+
+                return new SkillExecutionResult(
+                    executionId: 0, skillId: $brief->skillId, success: false,
+                    outputPaths: $outputPaths, intermediateData: $intermediateData,
+                    qualityReport: ['passed' => false, 'blocking' => true, 'checks' => [$coreCheck], 'issues' => [$coreCheck['name']]],
+                    durationSeconds: round(microtime(true) - $startTime, 2),
+                    llmCallCount: $shouldFallback ? 2 : 1, tokenUsage: $totalTokenUsage,
+                    errorMessage: '核心回答须为去除空白后 80–120 字，本次交付不完整。',
+                    lastLlmResult: $llmResult,
+                );
+            }
+        }
+
+        if ($this->artifactWriter->isContentSkill($skill->category)) {
+            $articleContent = $skill->id === 'yao-geo-content-refiner'
+                ? $this->deliveryAssembler->publishableArticleContent($skill->id, $intermediateData['structured'] ?? [], '')
+                : ($renderResult?->publishableArticle ?? $this->deliveryAssembler->publishableArticleContent(
+                    $skill->id, $intermediateData['structured'] ?? [], $markdownContent,
                 ));
+            if ($skill->id === 'yao-geo-content-refiner' && $articleContent === '') {
+                $intermediateData['delivery_incomplete'] = 'refined_article_missing_or_invalid';
+                $outputPaths['result_text'] ??= $llmResult->content;
 
                 return new SkillExecutionResult(
                     executionId: 0,
@@ -512,176 +596,102 @@ class SkillSingleCallRunner
                     success: false,
                     outputPaths: $outputPaths,
                     intermediateData: $intermediateData,
-                    qualityReport: $blockingQualityReport,
+                    qualityReport: ['blocking' => true, 'issues' => ['优化正文 refined_article 缺失或结构不合格']],
                     durationSeconds: round(microtime(true) - $startTime, 2),
-                    llmCallCount: 1,
+                    llmCallCount: $shouldFallback ? 2 : 1,
                     tokenUsage: $totalTokenUsage,
-                    errorMessage: $issues === []
-                        ? '报告已经生成，但尚未达到正式交付标准，当前作为编辑稿保留。'
-                        : '报告已经生成，但尚未达到正式交付标准：'.implode('；', array_slice($issues, 0, 5)).'。当前作为编辑稿保留。',
+                    errorMessage: '优化正文缺失或结构不合格，报告作为诊断结果保留，未创建文章。',
                     lastLlmResult: $llmResult,
                 );
             }
-
-            // 降级：保存原始 Markdown 输出
-            if (! $renderResult || ! $renderResult->success) {
-                $outputPaths['result_text'] = $llmResult->content;
-
-                // 尝试提取 JSON 结构化数据（即使没有渲染脚本）
-                if (! $jsonParsed) {
-                    $decoded = $this->chunkAssembly->extractJson($llmResult->content, $llmResult->finishReason === 'stop');
-                    if ($decoded !== null) {
-                        $intermediateData['structured'] = $this->deliveryAssembler->prepareStructuredInput($decoded, $brief);
-                    }
-                }
-            }
-
-            // ─── 7. 内容生产类 Skill → 自动创建文章 ───
-            $createdArticleId = null;
-            $markdownContent = $llmResult->content;
-
-            // 如果渲染成功，优先使用渲染后的 Markdown
-            if ($renderResult?->success && isset($renderResult->renderedPaths['markdown'])) {
-                try {
-                    $stored = ReportStorage::readDisk($renderResult->renderedPaths['markdown'])->get($renderResult->renderedPaths['markdown']);
-                    if ($stored) {
-                        $markdownContent = $stored;
-                    }
-                } catch (\Throwable) {
-                    // 使用原始 LLM 输出
-                }
-            }
-
-            if ($brief->skillId === 'yao-geo-explainer-builder') {
-                $coreCheck = $this->deliveryAssembler->coreAnswerCheck(
+            if ($skill->id === 'yao-geo-explainer-builder'
+                && ! $this->deliveryAssembler->publishableLengthCheck($articleContent)['passed']) {
+                $qualityReport = $renderResult?->qualityReport
+                    ?? $this->qualityReporter->report(
+                        $markdownContent,
+                        $skill->category,
+                        $jsonParsed,
+                        $hasRenderPipeline,
+                    );
+                $qualityReport = $this->deliveryAssembler->withPublishableChecks(
+                    $qualityReport,
+                    $skill->id,
+                    $articleContent,
                     $intermediateData['structured'] ?? [],
-                    $hasRenderPipeline ? null : $markdownContent,
                 );
-                if (! $coreCheck['passed']) {
-                    $outputPaths['result_text'] ??= $llmResult->content;
-                    return new SkillExecutionResult(
-                        executionId: 0, skillId: $brief->skillId, success: false,
-                        outputPaths: $outputPaths, intermediateData: $intermediateData,
-                        qualityReport: ['passed' => false, 'blocking' => true, 'checks' => [$coreCheck], 'issues' => [$coreCheck['name']]],
-                        durationSeconds: round(microtime(true) - $startTime, 2),
-                        llmCallCount: $shouldFallback ? 2 : 1, tokenUsage: $totalTokenUsage,
-                        errorMessage: '核心回答须为去除空白后 80–120 字，本次交付不完整。',
-                        lastLlmResult: $llmResult,
-                    );
+                $qualityReport['passed'] = false;
+                $qualityReport['blocking'] = true;
+                $outputPaths['result_text'] ??= $llmResult->content;
+                if (! isset($outputPaths['quality-report'])) {
+                    $renderExecutionId = $brief->executionId ?? time();
+                    $outputPaths['quality-report'] = "executions/{$renderExecutionId}/quality-report.json";
                 }
-            }
-
-            if ($this->artifactWriter->isContentSkill($skill->category)) {
-                $articleContent = $skill->id === 'yao-geo-content-refiner'
-                    ? $this->deliveryAssembler->publishableArticleContent($skill->id, $intermediateData['structured'] ?? [], '')
-                    : ($renderResult?->publishableArticle ?? $this->deliveryAssembler->publishableArticleContent(
-                        $skill->id, $intermediateData['structured'] ?? [], $markdownContent,
-                    ));
-                if ($skill->id === 'yao-geo-content-refiner' && $articleContent === '') {
-                    $intermediateData['delivery_incomplete'] = 'refined_article_missing_or_invalid';
-                    $outputPaths['result_text'] ??= $llmResult->content;
-                    return new SkillExecutionResult(
-                        executionId: 0,
-                        skillId: $brief->skillId,
-                        success: false,
-                        outputPaths: $outputPaths,
-                        intermediateData: $intermediateData,
-                        qualityReport: ['blocking' => true, 'issues' => ['优化正文 refined_article 缺失或结构不合格']],
-                        durationSeconds: round(microtime(true) - $startTime, 2),
-                        llmCallCount: $shouldFallback ? 2 : 1,
-                        tokenUsage: $totalTokenUsage,
-                        errorMessage: '优化正文缺失或结构不合格，报告作为诊断结果保留，未创建文章。',
-                        lastLlmResult: $llmResult,
-                    );
-                }
-                if ($skill->id === 'yao-geo-explainer-builder'
-                    && ! $this->deliveryAssembler->publishableLengthCheck($articleContent)['passed']) {
-                    $qualityReport = $renderResult?->qualityReport
-                        ?? $this->qualityReporter->report(
-                            $markdownContent,
-                            $skill->category,
-                            $jsonParsed,
-                            $hasRenderPipeline,
-                        );
-                    $qualityReport = $this->deliveryAssembler->withPublishableChecks(
-                        $qualityReport,
-                        $skill->id,
-                        $articleContent,
-                        $intermediateData['structured'] ?? [],
-                    );
-                    $qualityReport['passed'] = false;
-                    $qualityReport['blocking'] = true;
-                    $outputPaths['result_text'] ??= $llmResult->content;
-                    if (! isset($outputPaths['quality-report'])) {
-                        $renderExecutionId = $brief->executionId ?? time();
-                        $outputPaths['quality-report'] = "executions/{$renderExecutionId}/quality-report.json";
-                    }
-                    $this->artifactWriter->storeFinalQualityReport($qualityReport, $outputPaths);
-                    $intermediateData['delivery_incomplete'] = 'publishable_article_2000_to_4000_chars';
-
-                    return new SkillExecutionResult(
-                        executionId: 0,
-                        skillId: $brief->skillId,
-                        success: false,
-                        outputPaths: $outputPaths,
-                        intermediateData: $intermediateData,
-                        qualityReport: $qualityReport,
-                        durationSeconds: round(microtime(true) - $startTime, 2),
-                        llmCallCount: $shouldFallback ? 2 : 1,
-                        tokenUsage: $totalTokenUsage,
-                        errorMessage: '可发布文章字数未在 2000–4000 字交付范围内，当前作为诊断草稿保留，未创建可交付文章。',
-                        lastLlmResult: $llmResult,
-                    );
-                }
-                if ($deferArticle) {
-                    $intermediateData['billing_pending_article_content'] = $articleContent;
-                }
-                $article = $deferArticle ? null
-                    : $this->artifactWriter->createArticleFromOutput($brief, $articleContent, $skill->id, $brief->executionId);
-                if ($article) {
-                    $createdArticleId = $article->id;
-                    $intermediateData['article_id'] = $article->id;
-                    $intermediateData['article_title'] = $article->title;
-                    $outputPaths['article'] = "/articles/{$article->id}";
-                }
-            }
-
-            // ─── 8. 质量门检查 ───
-            $qualityReport = $renderResult?->qualityReport
-                ?? $this->qualityReporter->report(
-                    $markdownContent,
-                    $skill->category,
-                    $jsonParsed,
-                    $hasRenderPipeline,
-                );
-            if (isset($articleContent)) {
-                $qualityReport = $this->deliveryAssembler->withPublishableChecks($qualityReport, $skill->id, $articleContent, $intermediateData['structured'] ?? []);
                 $this->artifactWriter->storeFinalQualityReport($qualityReport, $outputPaths);
+                $intermediateData['delivery_incomplete'] = 'publishable_article_2000_to_4000_chars';
+
+                return new SkillExecutionResult(
+                    executionId: 0,
+                    skillId: $brief->skillId,
+                    success: false,
+                    outputPaths: $outputPaths,
+                    intermediateData: $intermediateData,
+                    qualityReport: $qualityReport,
+                    durationSeconds: round(microtime(true) - $startTime, 2),
+                    llmCallCount: $shouldFallback ? 2 : 1,
+                    tokenUsage: $totalTokenUsage,
+                    errorMessage: '可发布文章字数未在 2000–4000 字交付范围内，当前作为诊断草稿保留，未创建可交付文章。',
+                    lastLlmResult: $llmResult,
+                );
             }
+            if ($deferArticle) {
+                $intermediateData['billing_pending_article_content'] = $articleContent;
+            }
+            $article = $deferArticle ? null
+                : $this->artifactWriter->createArticleFromOutput($brief, $articleContent, $skill->id, $brief->executionId);
+            if ($article) {
+                $createdArticleId = $article->id;
+                $intermediateData['article_id'] = $article->id;
+                $intermediateData['article_title'] = $article->title;
+                $outputPaths['article'] = "/articles/{$article->id}";
+            }
+        }
 
-            $duration = round(microtime(true) - $startTime, 2);
-
-            Log::info('Skill execution completed', [
-                'skill_id' => $brief->skillId,
-                'duration' => $duration,
-                'tokens' => $llmResult->totalTokens,
-                'pipeline_mode' => $hasRenderPipeline ? 'full' : 'fallback',
-                'render_success' => $renderResult?->success ?? false,
-                'article_created' => $createdArticleId,
-            ]);
-
-            return new SkillExecutionResult(
-                executionId: 0,
-                skillId: $brief->skillId,
-                success: true,
-                outputPaths: $outputPaths,
-                intermediateData: $intermediateData,
-                qualityReport: $qualityReport,
-                durationSeconds: $duration,
-                llmCallCount: 1,
-                tokenUsage: $totalTokenUsage,
-                lastLlmResult: $llmResult,
+        // ─── 8. 质量门检查 ───
+        $qualityReport = $renderResult?->qualityReport
+            ?? $this->qualityReporter->report(
+                $markdownContent,
+                $skill->category,
+                $jsonParsed,
+                $hasRenderPipeline,
             );
+        if (isset($articleContent)) {
+            $qualityReport = $this->deliveryAssembler->withPublishableChecks($qualityReport, $skill->id, $articleContent, $intermediateData['structured'] ?? []);
+            $this->artifactWriter->storeFinalQualityReport($qualityReport, $outputPaths);
+        }
+
+        $duration = round(microtime(true) - $startTime, 2);
+
+        Log::info('Skill execution completed', [
+            'skill_id' => $brief->skillId,
+            'duration' => $duration,
+            'tokens' => $llmResult->totalTokens,
+            'pipeline_mode' => $hasRenderPipeline ? 'full' : 'fallback',
+            'render_success' => $renderResult?->success ?? false,
+            'article_created' => $createdArticleId,
+        ]);
+
+        return new SkillExecutionResult(
+            executionId: 0,
+            skillId: $brief->skillId,
+            success: true,
+            outputPaths: $outputPaths,
+            intermediateData: $intermediateData,
+            qualityReport: $qualityReport,
+            durationSeconds: $duration,
+            llmCallCount: 1,
+            tokenUsage: $totalTokenUsage,
+            lastLlmResult: $llmResult,
+        );
 
     }
 
