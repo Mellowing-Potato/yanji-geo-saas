@@ -710,4 +710,55 @@
   color: var(--md-warning-ink);
   font-size: var(--md-fs-xs);
 }
+.geo-app .geo-tpkg-panel,
+.geo-app .geo-pubmeta-sec {
+  display: flex;
+  flex-direction: column;
+  gap: var(--md-space-3);
+}
+.geo-app .geo-tpkg-panel {
+  margin-top: var(--md-space-4);
+}
+.geo-app .geo-tpkg-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--md-space-3);
+}
+.geo-app .geo-tpkg-item,
+.geo-app .geo-pubmeta-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--md-space-2);
+  padding: var(--md-space-3) var(--md-space-4);
+  border: 1px solid var(--md-border);
+  border-radius: var(--md-radius-sm);
+  background: var(--md-surface);
+}
+.geo-app .geo-tpkg-item.is-conflict {
+  border-color: var(--md-warning-border);
+  background: var(--md-warning-soft);
+}
+.geo-app .geo-tpkg-meta-grid,
+.geo-app .geo-pubmeta-kv-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: var(--md-space-2);
+  font-size: var(--md-fs-xs);
+  color: var(--md-text-secondary);
+}
+.geo-app .geo-pubmeta-manual-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--md-space-2);
+  padding: var(--md-space-3);
+  border: 1px solid var(--md-warning-border);
+  border-radius: var(--md-radius-xs);
+  background: var(--md-surface-soft);
+}
+.geo-app .geo-pubmeta-textarea {
+  width: 100%;
+  min-height: 120px;
+  font-family: var(--md-font-mono);
+  font-size: var(--md-fs-xs);
+}
 /* A4 · END */
