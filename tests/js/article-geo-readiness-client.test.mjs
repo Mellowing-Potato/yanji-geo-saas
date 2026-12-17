@@ -1,0 +1,526 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createContext, runInContext } from 'node:vm';
+import { test } from 'node:test';
+
+const welcomeBlade = readFileSync(new URL('../../resources/views/welcome.blade.php', import.meta.url), 'utf8');
+const entrySource = readFileSync(new URL('../../public/geo-entry.js', import.meta.url), 'utf8');
+const contentLibSource = readFileSync(new URL('../../public/geo-entry-content-library.js', import.meta.url), 'utf8');
+const componentsCss = readFileSync(new URL('../../public/geo-components.css', import.meta.url), 'utf8');
+const scriptSource = readFileSync(new URL('../../public/geo-article-readiness.js', import.meta.url), 'utf8');
+
+const deferred = () => {
+  let resolve, reject;
+  const promise = new Promise((yes, no) => {
+    resolve = yes;
+    reject = no;
+  });
+  return { promise, resolve, reject };
+};
+
+class MockElement {
+  constructor(id = '', tagName = 'DIV') {
+    this.id = id;
+    this.tagName = tagName;
+    this.className = '';
+    this.hidden = false;
+    this.value = '';
+    this.type = '';
+    this.textContent = '';
+    this.innerHTML = '';
+    this.dataset = {};
+    this.attributes = {};
+    this.listeners = {};
+    this.children = [];
+    this.parentNode = null;
+    this.isConnected = true;
+    this.removed = false;
+    this.classList = {
+      add: (...cls) => {
+        const set = new Set(this.className.split(/\s+/).filter(Boolean));
+        cls.forEach((c) => set.add(c));
+        this.className = [...set].join(' ');
+      },
+    };
+  }
+
+  setAttribute(name, val) {
+    this.attributes[name] = String(val);
+  }
+
+  addEventListener(type, fn) {
+    (this.listeners[type] ||= []).push(fn);
+  }
+
+  dispatch(type, event = {}) {
+    const payload = { preventDefault() {}, currentTarget: this, target: this, ...event };
+    return (this.listeners[type] || []).map((fn) => fn(payload));
+  }
+
+  appendChild(child) {
+    child.parentNode = this;
+    child.isConnected = true;
+    this.children.push(child);
+    if (this._ownerMap && child.id) {
+      this._ownerMap.set(child.id, child);
+    }
+    return child;
+  }
+
+  insertBefore(child, refNode) {
+    child.parentNode = this;
+    child.isConnected = true;
+    const idx = this.children.indexOf(refNode);
+    if (idx >= 0) {
+      this.children.splice(idx, 0, child);
+    } else {
+      this.children.push(child);
+    }
+    if (this._ownerMap && child.id) {
+      this._ownerMap.set(child.id, child);
+    }
+    return child;
+  }
+
+  remove() {
+    this.removed = true;
+    this.isConnected = false;
+    if (this.parentNode) {
+      this.parentNode.children = this.parentNode.children.filter((c) => c !== this);
+    }
+    if (this._ownerMap && this.id && this._ownerMap.get(this.id) === this) {
+      this._ownerMap.delete(this.id);
+    }
+  }
+
+  querySelector(selector) {
+    if (selector === '.sa-findings-stack') {
+      return this.children.find((c) => c.className.includes('sa-findings-stack')) || null;
+    }
+    const cmpMatch = selector.match(/^\[data-geo-compare-version="([^"]+)"\]$/);
+    if (cmpMatch) {
+      return this.children.find((c) => String(c.dataset?.geoCompareVersion || '') === cmpMatch[1]) || null;
+    }
+    const nameMatch = selector.match(/^\[name="([^"]+)"\]$/);
+    if (nameMatch) {
+      return this.children.find((c) => c.name === nameMatch[1]) || null;
+    }
+    return null;
+  }
+
+  querySelectorAll(selector) {
+    if (selector === '[data-cl-restore-version]') {
+      const results = [];
+      const walk = (node) => {
+        for (const child of node.children || []) {
+          if (child.dataset?.clRestoreVersion) results.push(child);
+          walk(child);
+        }
+      };
+      walk(this);
+      return results;
+    }
+    return [];
+  }
+
+  closest(selector) {
+    if (selector === '[data-geo-compare-version]' && this.dataset?.geoCompareVersion) return this;
+    if (selector === '[data-geo-action]' && this.dataset?.geoAction) return this;
+    return null;
+  }
+}
+
+function sampleReadinessResponse(overrides = {}) {
+  return {
+    article_id: 101,
+    project_id: 11,
+    version: 2,
+    model_calls: 0,
+    readiness: {
+      overall_score: 88,
+      grade: 'A',
+      readiness_cap: 100,
+      cap_applied: false,
+      dimensions: {
+        topic_alignment: { score: 92, weight: 0.25, label: '主题与意图对齐' },
+        understandability: { score: 85, weight: 0.25, label: '结构与可理解度' },
+        citability_extractability: { score: 86, weight: 0.35, label: '可引用与片段抽取度' },
+        technical_compliance: { score: 90, weight: 0.15, label: '技术与链接规范' },
+      },
+      metrics: {
+        faq_ratio_pct: 12.5,
+      },
+      paragraphs: {
+        total_count: 6,
+        direct_ready_count: 5,
+        rewritable_count: 1,
+        low_density_count: 0,
+        direct_ready_rate_pct: 83.3,
+      },
+      evidence_blocks: {
+        M1_query_aligned_h1: { present: true, label: '问句对齐单 H1', detail: '单 H1 且对齐用户检索意图' },
+        M2_direct_answer_lead: { present: true, label: '首屏直答导语', detail: '首屏前两段已给出定义或量化直答' },
+        M3_key_facts_numbers: { present: true, label: '高密度带单位数字', detail: '带单位数字 8 处' },
+        M4_definition_scope: { present: true, label: '明确定义与适用边界', detail: '包含清晰定义句式' },
+        M5_comparison_table: { present: true, label: '结构化对比表', detail: '包含 1 张结构化对比表' },
+        M6_ordered_steps: { present: true, label: '有序操作步骤', detail: '包含可抽取的有序操作步骤' },
+        M7_attributed_quote: { present: false, label: '具名来源或引语', detail: '缺少具名出处引语' },
+        M8_entity_fact_card: { present: true, label: '实体事实卡或结构化数据', detail: '已具备生效事实卡' },
+        completed_count: 7,
+        total_count: 8,
+      },
+      issues: [
+        {
+          code: 'missing_attributed_quote',
+          dimension: 'citability_extractability',
+          severity: 'low',
+          message: '缺少具名标准、公开报告或已核实发言人引语支撑。',
+          evidence: [],
+        },
+      ],
+    },
+    fact_card_consistency: {
+      status: 'consistent',
+      active_cards_checked_count: 3,
+      conflict_count: 0,
+      high_severity_count: 0,
+      findings: [],
+    },
+    version_comparison: null,
+    ...overrides,
+  };
+}
+
+function createHarness(options = {}) {
+  const map = new Map();
+  const makeEl = (id, tag = 'DIV') => {
+    const el = new MockElement(id, tag);
+    el._ownerMap = map;
+    if (id) map.set(id, el);
+    return el;
+  };
+
+  const clDrawerBody = makeEl('clDrawerBody');
+  const clArticlePreview = makeEl('clArticlePreview');
+  const clDistSec = makeEl('clDistSec');
+  const clVerSec = makeEl('clVerSec');
+  const siteAuditJsonLdFindings = makeEl('siteAuditJsonLdFindings');
+  const findingsStack = makeEl('', 'DIV');
+  findingsStack.className = 'sa-findings-stack';
+  siteAuditJsonLdFindings.appendChild(findingsStack);
+
+  clDrawerBody.appendChild(clArticlePreview);
+  clDrawerBody.appendChild(clDistSec);
+  clDrawerBody.appendChild(clVerSec);
+
+  const verRowVal = makeEl('', 'SPAN');
+  const restoreBtn = makeEl('', 'BUTTON');
+  restoreBtn.dataset.clRestoreVersion = '77';
+  verRowVal.appendChild(restoreBtn);
+  clVerSec.appendChild(verRowVal);
+
+  const apiCalls = [];
+  const viewLoaders = {};
+  const state = {
+    selectedProject: { id: 11, name: '示例项目' },
+    clDrawerArticle: { id: 101, project_id: 11, version: 2, title: '示例文章' },
+    ...(options.state || {}),
+  };
+
+  const GEO = {
+    state,
+    elements: { clDrawerBody },
+    api: async (url, init) => {
+      apiCalls.push({ url, init });
+      if (options.apiHandler) return options.apiHandler(url, init);
+      return sampleReadinessResponse();
+    },
+    escapeHtml: (v) => String(v ?? '')
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;'),
+    formatNumber: (n) => Number(n || 0).toLocaleString('en-US'),
+    registerViewLoader: (view, fn) => {
+      (viewLoaders[view] ||= []).push(fn);
+    },
+    clOpenDrawer: async (article) => {
+      state.clDrawerArticle = article;
+    },
+    clCloseDrawer: () => {
+      state.clDrawerArticle = null;
+    },
+  };
+
+  const document = {
+    getElementById: (id) => {
+      if (map.has(id)) return map.get(id);
+      if (id === 'clGeoReadinessCopyStatus') {
+        const sec = map.get('clGeoReadinessSec');
+        if (sec && sec.innerHTML.includes('id="clGeoReadinessCopyStatus"')) {
+          const statusNode = makeEl('clGeoReadinessCopyStatus');
+          return statusNode;
+        }
+      }
+      return null;
+    },
+    createElement: (tag) => {
+      const el = new MockElement('', String(tag).toUpperCase());
+      el._ownerMap = map;
+      return el;
+    },
+  };
+
+  const context = createContext({
+    window: { GEO },
+    globalThis: { navigator: options.navigator ?? undefined },
+    navigator: options.navigator ?? undefined,
+    document,
+    console,
+    Promise,
+    encodeURIComponent,
+  });
+  context.globalThis.window = context.window;
+  context.globalThis.document = document;
+
+  runInContext(scriptSource, context);
+
+  return { GEO, state, map, apiCalls, viewLoaders, clDrawerBody, clVerSec, verRowVal, restoreBtn, siteAuditJsonLdFindings, findingsStack, makeEl };
+}
+
+test('geo-article-readiness adheres to real window.GEO contract, token CSS, and zero inline styles', () => {
+  assert.match(
+    welcomeBlade,
+    /PublicAssetVersion::for\('geo-article-readiness\.js'\)/,
+    'welcome.blade.php must load geo-article-readiness.js with PublicAssetVersion',
+  );
+
+  const contentLibIdx = welcomeBlade.indexOf('geo-entry-content-library.js');
+  const readinessIdx = welcomeBlade.indexOf('geo-article-readiness.js');
+  assert.ok(contentLibIdx > 0 && readinessIdx > contentLibIdx, 'geo-article-readiness.js must load after geo-entry-content-library.js');
+
+  assert.doesNotMatch(scriptSource, /style\s*=/i, 'zero inline style="" attributes allowed');
+  assert.doesNotMatch(scriptSource, /\.style\./, 'zero imperative .style.* mutations allowed');
+  assert.doesNotMatch(scriptSource, /setProperty\s*\(/, 'zero CSS setProperty calls allowed');
+  assert.doesNotMatch(scriptSource, /GEO_WORKBENCH|apiFetch|buildHeaders|GEO\.byId/, 'must not reference fake host globals');
+  assert.doesNotMatch(componentsCss, /transition\s*:\s*all\b|ease-in-out/i, 'must not introduce transition: all or ease-in-out');
+
+  // Verify every core host member referenced on GEO exists in real geo-entry.js / geo-entry-content-library.js
+  for (const member of ['api', 'state', 'elements', 'escapeHtml', 'formatNumber', 'registerViewLoader']) {
+    assert.ok(entrySource.includes(member), `geo-entry.js must define window.GEO.${member}`);
+  }
+  for (const drawerFn of ['clOpenDrawer', 'clCloseDrawer']) {
+    assert.ok(contentLibSource.includes(drawerFn), `geo-entry-content-library.js must export GEO.${drawerFn}`);
+  }
+});
+
+test('late responses from superseded article or project requests are strictly discarded', async () => {
+  const firstReq = deferred();
+  const secondReq = deferred();
+
+  const h = createHarness({
+    apiHandler: (url) => {
+      if (url.includes('/articles/101/geo-readiness')) return firstReq.promise;
+      if (url.includes('/articles/202/geo-readiness')) return secondReq.promise;
+      throw new Error(`Unexpected URL: ${url}`);
+    },
+  });
+
+  const p1 = h.GEO.loadArticleGeoReadiness({ id: 101, project_id: 11, version: 1, title: '旧文章' });
+
+  // User switches drawer to Article #202 before #101 finishes
+  h.state.clDrawerArticle = { id: 202, project_id: 11, version: 3, title: '新文章' };
+  const p2 = h.GEO.loadArticleGeoReadiness(h.state.clDrawerArticle);
+
+  secondReq.resolve(sampleReadinessResponse({
+    article_id: 202,
+    version: 3,
+    readiness: {
+      ...sampleReadinessResponse().readiness,
+      overall_score: 91,
+      grade: 'A',
+    },
+  }));
+  const res2 = await p2;
+  assert.equal(res2?.article_id, 202);
+
+  const secAfterSecond = h.map.get('clGeoReadinessSec');
+  assert.ok(secAfterSecond);
+  assert.match(secAfterSecond.innerHTML, /91 \/ 100/);
+
+  // Now stale #101 response arrives late with score 42 / grade D — must be discarded!
+  firstReq.resolve(sampleReadinessResponse({
+    article_id: 101,
+    version: 1,
+    readiness: {
+      ...sampleReadinessResponse().readiness,
+      overall_score: 42,
+      grade: 'D',
+    },
+  }));
+  const res1 = await p1;
+  assert.equal(res1, null, 'superseded response must return null');
+  assert.match(secAfterSecond.innerHTML, /91 \/ 100/, 'DOM must keep latest article score');
+  assert.doesNotMatch(secAfterSecond.innerHTML, /42 \/ 100/, 'stale response must never overwrite active drawer');
+});
+
+test('version comparison toggle renders delta banner and exits cleanly back to current version', async () => {
+  const h = createHarness({
+    apiHandler: (url) => {
+      if (url.includes('compare_version_id=77')) {
+        return sampleReadinessResponse({
+          version_comparison: {
+            compared_version: { id: 77, version: 1, title: '初版标题' },
+            delta: {
+              overall_score: 34,
+              grade_before: 'D',
+              grade_after: 'A',
+              direct_ready_rate_pct: 58.3,
+              evidence_blocks: { completed_count_delta: 5 },
+              issues_resolved_count: 4,
+            },
+          },
+        });
+      }
+      return sampleReadinessResponse({ version_comparison: null });
+    },
+  });
+
+  await h.GEO.loadArticleGeoReadiness(h.state.clDrawerArticle);
+  const cmpBtn = h.verRowVal.querySelector('[data-geo-compare-version="77"]');
+  assert.ok(cmpBtn, 'compare button must be injected next to historical version restore button');
+  assert.equal(cmpBtn.textContent, '对比就绪度');
+
+  // Switch to comparing against version 77
+  await h.GEO.loadArticleGeoReadiness(h.state.clDrawerArticle, '77');
+  const sec = h.map.get('clGeoReadinessSec');
+  assert.match(sec.innerHTML, /历史 v1 → 当前 v2/);
+  assert.match(sec.innerHTML, /\+34 分/);
+  assert.match(sec.innerHTML, /\+58\.3%/);
+  assert.match(sec.innerHTML, /4 项/);
+  assert.equal(cmpBtn.textContent, '退出对比');
+
+  // Exit comparison
+  await h.GEO.loadArticleGeoReadiness(h.state.clDrawerArticle, '');
+  assert.doesNotMatch(sec.innerHTML, /clGeoVersionDeltaBox/);
+  assert.equal(cmpBtn.textContent, '对比就绪度');
+});
+
+test('clipboard copy fails honestly when navigator.clipboard is missing or rejects and succeeds only on writeText resolve', async () => {
+  // 1) Missing navigator.clipboard
+  const hMissing = createHarness({ navigator: {} });
+  await hMissing.GEO.loadArticleGeoReadiness(hMissing.state.clDrawerArticle);
+  const okMissing = await hMissing.GEO.copyArticleReadinessSummary();
+  assert.equal(okMissing, false);
+  const statusMissing = hMissing.map.get('clGeoReadinessCopyStatus');
+  assert.ok(statusMissing.className.includes('is-danger'));
+  assert.match(statusMissing.innerHTML, /不支持自动写入剪贴板/);
+  assert.doesNotMatch(statusMissing.innerHTML, /已复制/);
+
+  // 2) Rejected navigator.clipboard.writeText
+  const hReject = createHarness({
+    navigator: {
+      clipboard: {
+        writeText: async () => {
+          throw new Error('NotAllowedError');
+        },
+      },
+    },
+  });
+  await hReject.GEO.loadArticleGeoReadiness(hReject.state.clDrawerArticle);
+  const okReject = await hReject.GEO.copyArticleReadinessSummary();
+  assert.equal(okReject, false);
+  const statusReject = hReject.map.get('clGeoReadinessCopyStatus');
+  assert.ok(statusReject.className.includes('is-danger'));
+  assert.match(statusReject.innerHTML, /手动选中下方体检摘要复制/);
+  assert.doesNotMatch(statusReject.innerHTML, /已复制/);
+
+  // 3) Successful navigator.clipboard.writeText
+  let copiedText = '';
+  const hOk = createHarness({
+    navigator: {
+      clipboard: {
+        writeText: async (txt) => {
+          copiedText = txt;
+        },
+      },
+    },
+  });
+  await hOk.GEO.loadArticleGeoReadiness(hOk.state.clDrawerArticle);
+  const okSuccess = await hOk.GEO.copyArticleReadinessSummary();
+  assert.equal(okSuccess, true);
+  assert.match(copiedText, /88\/100/);
+  const statusOk = hOk.map.get('clGeoReadinessCopyStatus');
+  assert.ok(statusOk.className.includes('is-success'));
+  assert.match(statusOk.innerHTML, /已复制 GEO 就绪度体检摘要/);
+});
+
+test('GEO-04 site audit content_readiness renders when evaluated and degrades gracefully on legacy snapshots', () => {
+  const h = createHarness();
+
+  // Legacy snapshot without content_readiness -> zero box injected, no error
+  h.GEO.renderSiteAuditContentReadiness({
+    id: 501,
+    json_ld_diagnosis: { status: 'consistent' },
+  });
+  assert.equal(h.map.get('siteAuditContentReadinessBox'), undefined);
+
+  // Evaluated snapshot -> renders #siteAuditContentReadinessBox
+  h.GEO.renderSiteAuditContentReadiness({
+    id: 502,
+    json_ld_diagnosis: {
+      status: 'consistent',
+      content_readiness: {
+        status: 'evaluated',
+        overall_score: 82,
+        grade: 'B',
+        readiness_cap: 85,
+        dimensions: {
+          topic_alignment: { score: 88 },
+          understandability: { score: 80 },
+          citability_extractability: { score: 78 },
+          technical_compliance: { score: 86 },
+        },
+        paragraphs: { direct_ready_rate_pct: 52.5 },
+        evidence_blocks: { completed_count: 6, total_count: 8 },
+        top_issues: [{ severity: 'medium', message: '缺少结构化对比表' }],
+      },
+    },
+  });
+  const box = h.map.get('siteAuditContentReadinessBox');
+  assert.ok(box, 'content_readiness box must be appended for evaluated snapshots');
+  assert.match(box.innerHTML, /B 级 · 82\/100/);
+  assert.match(box.innerHTML, /直答率 52\.5%/);
+  assert.match(box.innerHTML, /缺少结构化对比表/);
+
+  // Switching back to a legacy snapshot removes the previous box cleanly
+  h.GEO.renderSiteAuditContentReadiness({
+    id: 501,
+    json_ld_diagnosis: { status: 'consistent' },
+  });
+  assert.equal(h.map.get('siteAuditContentReadinessBox'), undefined);
+});
+
+test('in-editor preview posts to /api/v1/articles/geo-readiness/preview without model calls', async () => {
+  const h = createHarness({
+    apiHandler: (url, init) => {
+      assert.equal(url, '/api/v1/articles/geo-readiness/preview');
+      assert.equal(init?.method, 'POST');
+      const parsed = JSON.parse(init.body);
+      assert.equal(parsed.project_id, 11);
+      return sampleReadinessResponse({ article_id: null });
+    },
+  });
+
+  const out = h.makeEl('clEditorGeoPreviewOutput');
+  out.hidden = true;
+  const res = await h.GEO.previewArticleGeoReadiness({
+    project_id: 11,
+    title: '预览标题',
+    body_markdown: '# 预览标题\n\n预览正文是指用于测试内存只读体检的示例段落，耗时 5ms。',
+  });
+
+  assert.equal(res?.model_calls, 0);
+  assert.equal(out.hidden, false);
+  assert.match(out.innerHTML, /当前编辑稿 GEO 就绪度预览/);
+});

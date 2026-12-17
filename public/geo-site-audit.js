@@ -490,6 +490,10 @@
         }
       }
     }
+
+    if (typeof GEO.renderSiteAuditContentReadiness === "function") {
+      GEO.renderSiteAuditContentReadiness(audit);
+    }
   }
 
   function renderLlmsDraftState(audit) {
