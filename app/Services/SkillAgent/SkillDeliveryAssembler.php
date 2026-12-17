@@ -3,7 +3,9 @@
 namespace App\Services\SkillAgent;
 
 use App\Services\Content\ArticleGeoReadinessAnalyzer;
+use App\Services\Content\TitleGeoEvaluator;
 use App\Services\DTOs\SkillBrief;
+use App\Support\TenantContext;
 
 /**
  * 交付内容组装（计划 §7 第 3 步：把 SkillAgentRunnerService 按职责拆小，「渲染/交付」这一块）。
@@ -121,6 +123,33 @@ class SkillDeliveryAssembler
                 }
             }
             unset($candidate);
+
+            $tenantId = TenantContext::id() ? (int) TenantContext::id() : null;
+            $projectId = $brief->projectId > 0 ? $brief->projectId : null;
+            $brandName = trim((string) ($data['brand_name'] ?? data_get($data, 'project.name') ?? $brief->field('brand_name', '')));
+
+            $titlePackages = (new TitleGeoEvaluator)->buildPackages(
+                array_values(array_filter($data['title_candidates'], 'is_array')),
+                [
+                    'tenant_id' => $tenantId,
+                    'project_id' => $projectId,
+                    'brand_name' => $brandName,
+                ],
+            );
+
+            $evalById = [];
+            foreach ($titlePackages as $pkg) {
+                $evalById[$pkg['id']] = $pkg['geo_eval'];
+            }
+            foreach ($data['title_candidates'] as &$candidate) {
+                if (is_array($candidate) && isset($candidate['id'], $evalById[$candidate['id']])) {
+                    $candidate['geo_eval'] = $evalById[$candidate['id']];
+                }
+            }
+            unset($candidate);
+
+            $data['title_packages'] = $titlePackages;
+            $data['packages'] = $titlePackages;
         }
 
         if (str_contains($brief->skillId, 'panorama-audit')) {

@@ -9,18 +9,20 @@ use App\Models\KeywordLibrary;
 use App\Models\Project;
 use App\Models\TitleLibrary;
 use App\Services\AI\ImageGenerationService;
-use App\Services\Billing\AssistUsageRecorder;
 use App\Services\Api\IdempotencyService;
+use App\Services\Billing\AssistUsageRecorder;
 use App\Services\Content\MaterialLibraryService;
 use App\Services\Content\TitleAiGenerationService;
+use App\Services\Content\TitleGenerationCheckpoint;
+use App\Services\Content\TitleGeoEvaluator;
 use App\Services\Enums\SkillCategory;
 use App\Support\TenantContext;
-use Illuminate\Validation\ValidationException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 /**
@@ -69,9 +71,45 @@ class MaterialController extends Controller
     ];
 
     // ─── 标题库 ───
-    public function indexTitles(Request $request): JsonResponse
+    public function indexTitles(Request $request, TitleGeoEvaluator $evaluator): JsonResponse
     {
-        return $this->listType('title', $request);
+        $validated = $request->validate([
+            'project_id' => 'nullable|integer|min:1',
+            'category' => 'nullable|string|max:120',
+            'q' => 'nullable|string|max:255',
+        ]);
+
+        $project = null;
+        if (isset($validated['project_id'])) {
+            $project = Project::query()->whereKey((int) $validated['project_id'])->first();
+            if (! $project) {
+                abort(404);
+            }
+            $this->ensureOwns($project);
+        }
+
+        $items = $this->materials->list('title', $request->only(['category', 'q']));
+        $rows = $items->map(fn (Model $m): array => $m->toArray())->values()->all();
+
+        $packages = $evaluator->buildPackages(
+            array_map(static fn (array $row): array => [
+                'id' => 'MAT-'.($row['id'] ?? 0),
+                'material_title_id' => $row['id'] ?? null,
+                'title' => (string) ($row['title'] ?? ''),
+            ], $rows),
+            [
+                'tenant_id' => $project !== null ? (int) TenantContext::id() : null,
+                'project_id' => $project?->id,
+                'brand_name' => $project !== null ? trim((string) ($project->brand_name ?: $project->name)) : '',
+            ],
+        );
+
+        return response()->json([
+            'object' => 'title_list',
+            'data' => $rows,
+            'packages' => $packages,
+            'model_calls' => 0,
+        ]);
     }
 
     public function storeTitle(Request $request): JsonResponse
@@ -139,12 +177,18 @@ class MaterialController extends Controller
             TenantContext::id(), $request->user()->id, $project->id, 'batch-titles', $attemptKey,
         ], JSON_THROW_ON_ERROR));
 
-        $result = app(\App\Services\Content\TitleGenerationCheckpoint::class)->run($request, fn () => $this->titleAi->generateTitles(
+        $result = app(TitleGenerationCheckpoint::class)->run($request, fn () => $this->titleAi->generateTitles(
             $validated['keywords'],
             (int) ($validated['count'] ?? 5),
             $validated['style'] ?? 'professional',
             $validated['custom_prompt'] ?? '',
-            attemptOptions: ['task_id' => $taskId, 'step_id' => 'generate'],
+            attemptOptions: [
+                'task_id' => $taskId,
+                'step_id' => 'generate',
+                '_eval_tenant_id' => (int) TenantContext::id(),
+                '_eval_project_id' => (int) $project->id,
+                '_eval_brand_name' => trim((string) ($project->brand_name ?: $project->name)),
+            ],
         ));
 
         if ($result['pending']) {
@@ -152,6 +196,7 @@ class MaterialController extends Controller
                 $this->assistRecorder->record($project->id, $request->user()->id, $result['call_result'],
                     'ai-assist-titles', '批量生成标题', SkillCategory::GeoContentProduction);
             }
+
             return response()->json([
                 'message' => '结果未知，可手动重新执行；原请求未写入标题库，也不会自动重发。',
                 'action' => 'idempotency_result_pending',
@@ -195,9 +240,20 @@ class MaterialController extends Controller
                 ]);
             }
 
+            $rawPackages = is_array($result['packages'] ?? null) ? array_values($result['packages']) : [];
+            $packages = [];
+            foreach ($created as $idx => $titleRow) {
+                $pkg = is_array($rawPackages[$idx] ?? null)
+                    ? $rawPackages[$idx]
+                    : (new TitleGeoEvaluator)->buildPackage($titleRow->title, ['default_id' => 'T'.($idx + 1)]);
+                $pkg['material_title_id'] = (int) $titleRow->id;
+                $packages[] = $pkg;
+            }
+
             $payload = [
                 'object' => 'title_generation',
                 'data' => array_map(static fn (TitleLibrary $t): array => $t->toArray(), $created),
+                'packages' => $packages,
                 'fallback_used' => $result['fallback_used'],
                 'fallback_reason' => $result['fallback_reason'],
                 'count' => count($created),
@@ -429,7 +485,7 @@ class MaterialController extends Controller
         $items = $this->materials->list($type, $request->only(['category', 'q']));
 
         return response()->json([
-            'object' => $type . '_list',
+            'object' => $type.'_list',
             'data' => $items->map(fn (Model $m): array => $m->toArray())->values(),
         ]);
     }
