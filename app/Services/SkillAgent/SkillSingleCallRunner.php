@@ -619,6 +619,12 @@ class SkillSingleCallRunner
                     $articleContent,
                     $intermediateData['structured'] ?? [],
                 );
+                $qualityReport = $this->deliveryAssembler->withGeoReadinessSummary(
+                    $qualityReport,
+                    $skill->id,
+                    $articleContent,
+                    $intermediateData['structured'] ?? [],
+                );
                 $qualityReport['passed'] = false;
                 $qualityReport['blocking'] = true;
                 $outputPaths['result_text'] ??= $llmResult->content;
@@ -666,6 +672,7 @@ class SkillSingleCallRunner
             );
         if (isset($articleContent)) {
             $qualityReport = $this->deliveryAssembler->withPublishableChecks($qualityReport, $skill->id, $articleContent, $intermediateData['structured'] ?? []);
+            $qualityReport = $this->deliveryAssembler->withGeoReadinessSummary($qualityReport, $skill->id, $articleContent, $intermediateData['structured'] ?? []);
             $this->artifactWriter->storeFinalQualityReport($qualityReport, $outputPaths);
         }
 

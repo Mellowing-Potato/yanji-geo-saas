@@ -2,9 +2,30 @@
 
 namespace Tests\Feature;
 
+use App\Models\Article;
+use App\Models\Project;
+use App\Models\SkillExecution;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Services\Billing\ModelUsageRecorder;
+use App\Services\Content\PromptTemplateService;
+use App\Services\Contracts\AiProvider;
+use App\Services\Contracts\KnowledgeRetrieval;
+use App\Services\Contracts\SkillRegistry;
+use App\Services\DTOs\AiProviderCallResult;
+use App\Services\DTOs\SkillBrief;
+use App\Services\DTOs\SkillDefinition;
 use App\Services\Enums\SkillCategory;
+use App\Services\SkillAgent\RenderBridgeService;
 use App\Services\SkillAgent\SkillAgentRunnerService;
+use App\Services\SkillAgent\SkillAssetLoader;
+use App\Services\SkillAgent\SkillAssets;
+use App\Services\SkillAgent\SkillChunkFinalizer;
+use App\Services\SkillAgent\SkillChunkPlan;
 use App\Services\SkillAgent\SkillQualityReporter;
+use App\Support\TenantContext;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\FixtureIdentity;
 use Tests\TestCase;
 
 /**
@@ -19,6 +40,8 @@ use Tests\TestCase;
  */
 class SkillQualityReportTest extends TestCase
 {
+    use RefreshDatabase;
+
     /** 拆分前实测冻结的指纹（对 report 结果的 json_encode 取 sha256）。 */
     private const FROZEN = [
         'short_json_missing' => 'f798ef88bc12dcdc7f35b86f9ee707a45c3bdec2aa332d4ee35950187617a440',
@@ -68,7 +91,7 @@ class SkillQualityReportTest extends TestCase
         $this->assertSame(70, $reporter->evaluateQuality(str_repeat('长内容。', 400), SkillCategory::GeoContentProduction));
         $this->assertSame(
             65,
-            $reporter->evaluateQuality("HTTP 200 canonical sitemap".str_repeat('细节。', 200), SkillCategory::GeoPageTechnical),
+            $reporter->evaluateQuality('HTTP 200 canonical sitemap'.str_repeat('细节。', 200), SkillCategory::GeoPageTechnical),
         );
 
         // 页面技术类：没有实测证据的检查项必须判 false（这条是 2026-09 事故的直接产物）。
@@ -138,5 +161,209 @@ class SkillQualityReportTest extends TestCase
         $evaluate = $ref->getMethod('evaluateQuality');
         $evaluate->setAccessible(true);
         $this->assertSame(50, $evaluate->invoke($service, '短', SkillCategory::GeoContentProduction));
+    }
+
+    public function test_content_skills_attach_readonly_geo_readiness_and_preserve_explainer_blocking_gates(): void
+    {
+        $tenant = Tenant::query()->create([
+            'subdomain' => 'qr-readiness',
+            'name' => 'QR Readiness',
+            'plan' => 'points',
+            'status' => 'active',
+        ]);
+        $user = User::factory()->create([
+            'tenant_id' => $tenant->id,
+            'email' => 'qr-readiness@example.com',
+            'phone' => FixtureIdentity::phone('qr-readiness'),
+            'role' => 'admin',
+        ]);
+        TenantContext::set($tenant);
+        $project = Project::query()->create([
+            'owner_id' => $user->id,
+            'name' => 'Readiness Project',
+            'brand_name' => '青松数科',
+        ]);
+
+        try {
+            $comparisonOutput = "# 2026 私有化知识库对比：青松数科 vs 传统维基\n\n"
+                ."青松数科是一款支持免容器自部署的企业知识协同平台，内置 8 类细粒度权限角色与多工作区隔离机制，适用于 10–500 人研发与交付团队构建可审计知识底座。\n\n"
+                ."## 核心能力对比是什么？\n\n"
+                ."| 对比维度 | 青松数科 | 传统维基 |\n"
+                ."| --- | --- | --- |\n"
+                ."| 部署耗时 | 15 分钟完成单机初始化 | 约 2 天配置数据库与插件 |\n"
+                ."| 租户隔离 | 原生多工作区硬隔离 | 需二次开发插件 |\n\n"
+                ."## 选型实施有哪些步骤？\n\n"
+                ."1. 梳理团队现有文档目录与敏感级别。\n"
+                ."2. 在测试环境导入 20 篇高频问答核验检索命中率。\n"
+                ."3. 配置审批流并按版本归档正式知识条目。\n\n"
+                ."## 补充说明与参考来源\n\n"
+                ."本节为内部核验附录，不应写入文章库正文。\n";
+
+            $provider = $this->createMock(AiProvider::class);
+            $provider->method('generate')->willReturn(new AiProviderCallResult(
+                success: true,
+                content: $comparisonOutput,
+                provider: 'mock',
+                model: 'mock-model',
+                promptTokens: 200,
+                completionTokens: 300,
+                totalTokens: 500,
+                finishReason: 'stop',
+            ));
+
+            $loader = $this->createMock(SkillAssetLoader::class);
+            $loader->method('loadAll')->willReturn(new SkillAssets(
+                skillId: 'yao-geo-comparison-builder',
+                skillMd: '# Comparison Skill',
+                references: [],
+                renderScript: null,
+                exampleJsonSchema: null,
+                hasAssets: true,
+            ));
+
+            $bridge = $this->createMock(RenderBridgeService::class);
+            $bridge->method('hasRenderScript')->willReturn(false);
+
+            $runner = new SkillAgentRunnerService(
+                app(SkillRegistry::class),
+                $provider,
+                $this->createMock(KnowledgeRetrieval::class),
+                $loader,
+                $bridge,
+                app(PromptTemplateService::class),
+                app(ModelUsageRecorder::class),
+            );
+
+            $compExec = SkillExecution::query()->create([
+                'tenant_id' => $tenant->id,
+                'project_id' => $project->id,
+                'user_id' => $user->id,
+                'skill_id' => 'yao-geo-comparison-builder',
+                'skill_name' => '品牌对比文章',
+                'category' => SkillCategory::GeoContentProduction->value,
+                'stage_index' => 1,
+                'status' => 'running',
+                'execution_mode' => 'sync',
+                'input_data' => [],
+            ]);
+
+            $comparisonResult = $runner->execute(new SkillBrief(
+                skillId: 'yao-geo-comparison-builder',
+                projectId: $project->id,
+                userId: $user->id,
+                fields: ['product_a' => '青松数科', 'product_b' => '传统维基'],
+                executionId: $compExec->id,
+            ));
+
+            $this->assertTrue($comparisonResult->success, (string) $comparisonResult->errorMessage);
+            $this->assertIsArray($comparisonResult->qualityReport);
+            $this->assertIsArray($comparisonResult->qualityReport['geo_readiness'] ?? null);
+            $this->assertTrue($comparisonResult->qualityReport['geo_readiness']['read_only']);
+            $this->assertGreaterThan(0, $comparisonResult->qualityReport['geo_readiness']['overall_score']);
+            $this->assertArrayHasKey('dimensions', $comparisonResult->qualityReport['geo_readiness']);
+            $this->assertArrayHasKey('evidence_blocks_completed', $comparisonResult->qualityReport['geo_readiness']);
+
+            // 创建进文章库的正文已剥离「补充说明与参考来源」附录
+            $articleId = $comparisonResult->intermediateData['article_id'] ?? null;
+            $this->assertNotNull($articleId);
+            $savedArticle = Article::query()->findOrFail($articleId);
+            $this->assertStringNotContainsString('本节为内部核验附录', (string) $savedArticle->body_markdown);
+
+            // 分段收尾路径（SkillChunkFinalizer）同样附挂只读 geo_readiness
+            $chunkPlan = new SkillChunkPlan;
+            $specs = [['key' => 'sec_main', 'label' => '对比正文', 'format' => 'markdown', 'fields' => ['sec_main']]];
+            $state = $chunkPlan->newChunkState($specs, '', microtime(true));
+            $state['pending'] = [];
+            $state['call_count'] = 1;
+            $state['token_sum'] = 320;
+            $state['chunk_outputs']['sec_main'] = ['sec_main' => $comparisonOutput];
+            $state['merged']['sec_main'] = $comparisonOutput;
+            $state['chunk_meta']['sec_main'] = ['complete' => true];
+
+            $chunkResult = app(SkillChunkFinalizer::class)->finish(
+                $state,
+                new SkillDefinition(
+                    id: 'yao-geo-ranking-article-builder',
+                    name: '榜单文章',
+                    category: SkillCategory::GeoContentProduction,
+                    maturity: 'stable',
+                    requiresWeb: false,
+                    stageIndex: 1,
+                    description: '',
+                ),
+                new SkillAssets('yao-geo-ranking-article-builder', '# Ranking', [], null, null, true),
+                new SkillBrief('yao-geo-ranking-article-builder', $project->id, $user->id, ['topic' => '知识库盘点']),
+                (string) $tenant->id,
+                null,
+            );
+            $this->assertTrue($chunkResult->success);
+            $this->assertIsArray($chunkResult->qualityReport['geo_readiness'] ?? null);
+            $this->assertTrue($chunkResult->qualityReport['geo_readiness']['read_only']);
+
+            // 严格红线：explainer 字数不足 2000 字时，即使附挂了 geo_readiness 也绝不放宽 passed=false / blocking=true 门禁
+            $articleCountBefore = Article::query()->count();
+            $coreAnswer95 = str_repeat('核', 95);
+            $shortExplainerMd = "# 什么是企业知识库\n\n{$coreAnswer95}\n\n## 一、核心定义\n\n".str_repeat('企业知识库用于统一管理结构化文档与权限。', 20);
+
+            $explainerProvider = $this->createMock(AiProvider::class);
+            $explainerProvider->method('generate')->willReturn(new AiProviderCallResult(
+                success: true,
+                content: $shortExplainerMd,
+                provider: 'mock',
+                model: 'mock-model',
+                promptTokens: 100,
+                completionTokens: 200,
+                totalTokens: 300,
+                finishReason: 'stop',
+            ));
+            $explainerLoader = $this->createMock(SkillAssetLoader::class);
+            $explainerLoader->method('loadAll')->willReturn(new SkillAssets(
+                skillId: 'yao-geo-explainer-builder',
+                skillMd: '# Explainer Skill',
+                references: [],
+                renderScript: null,
+                exampleJsonSchema: null,
+                hasAssets: true,
+            ));
+
+            $explainerRunner = new SkillAgentRunnerService(
+                app(SkillRegistry::class),
+                $explainerProvider,
+                $this->createMock(KnowledgeRetrieval::class),
+                $explainerLoader,
+                $bridge,
+                app(PromptTemplateService::class),
+                app(ModelUsageRecorder::class),
+            );
+
+            $expExec = SkillExecution::query()->create([
+                'tenant_id' => $tenant->id,
+                'project_id' => $project->id,
+                'user_id' => $user->id,
+                'skill_id' => 'yao-geo-explainer-builder',
+                'skill_name' => '解释型文章',
+                'category' => SkillCategory::GeoContentProduction->value,
+                'stage_index' => 1,
+                'status' => 'running',
+                'execution_mode' => 'sync',
+                'input_data' => [],
+            ]);
+
+            $blockedResult = $explainerRunner->execute(new SkillBrief(
+                skillId: 'yao-geo-explainer-builder',
+                projectId: $project->id,
+                userId: $user->id,
+                fields: ['topic' => '企业知识库定义'],
+                executionId: $expExec->id,
+            ));
+
+            $this->assertFalse($blockedResult->success, 'explainer 低于 2000 字必须维持阻断失败');
+            $this->assertFalse($blockedResult->qualityReport['passed']);
+            $this->assertTrue($blockedResult->qualityReport['blocking']);
+            $this->assertIsArray($blockedResult->qualityReport['geo_readiness'] ?? null);
+            $this->assertSame($articleCountBefore, Article::query()->count(), '阻断失败不得创建文章');
+        } finally {
+            TenantContext::forget();
+        }
     }
 }

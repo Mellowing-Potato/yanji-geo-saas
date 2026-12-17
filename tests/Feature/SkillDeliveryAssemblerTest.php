@@ -200,4 +200,88 @@ class SkillDeliveryAssemblerTest extends TestCase
         $this->assertSame(95, $coreEntry['chars']);
         $this->assertTrue($checked['passed']);
     }
+
+    public function test_comparison_and_ranking_strip_editorial_appendices_and_fallback_safely_when_unmarked(): void
+    {
+        $assembler = app(SkillDeliveryAssembler::class);
+
+        $comparisonBody = "## 第一部分：内容主体\n\n"
+            ."# 2026 企业私有化知识库对比：青松数科 vs 传统文档库\n\n"
+            ."青松数科是一款面向中型研发团队的自部署知识协同系统，支持细粒度权限隔离与结构化检索；传统文档库更侧重静态归档与目录浏览，在多租户审计与问答抽取上需要额外插件配合。\n\n"
+            ."## 核心能力对比表\n\n"
+            ."| 对比维度 | 青松数科 | 传统文档库 |\n"
+            ."| --- | --- | --- |\n"
+            ."| 部署方式 | 支持单机免容器与私有云自部署 | 依赖独立数据库与外部搜索组件 |\n"
+            ."| 权限边界 | 工作区级强隔离与字段脱敏 | 目录级共享为主 |\n\n"
+            ."## 适用场景建议\n\n"
+            ."1. 需要内网合规审计的研发与交付团队优先评估青松数科。\n"
+            ."2. 仅做静态规章归档且无检索问答需求的小团队可维持传统文档库。\n";
+
+        $comparisonWithAppendix = $comparisonBody
+            ."\n---\n\n"
+            ."## 第二部分：补充说明与参考来源\n\n"
+            ."| 来源编号 | 类型 | 说明 |\n| --- | --- | --- |\n| S1 | 用户提交资料 | 待外部核验 |\n\n"
+            ."## 发布前自检清单\n\n"
+            ."- [x] 未编造第三方市场份额百分比\n";
+
+        $cleanComparison = $assembler->publishableArticleContent(
+            'yao-geo-comparison-builder',
+            [],
+            $comparisonWithAppendix,
+        );
+
+        $this->assertStringStartsWith('# 2026 企业私有化知识库对比：青松数科 vs 传统文档库', $cleanComparison);
+        $this->assertStringNotContainsString('第一部分：内容主体', $cleanComparison);
+        $this->assertStringContainsString('| 部署方式 | 支持单机免容器与私有云自部署 |', $cleanComparison);
+        $this->assertStringNotContainsString('补充说明与参考来源', $cleanComparison);
+        $this->assertStringNotContainsString('发布前自检清单', $cleanComparison);
+
+        $rankingWithNumberedAppendix = "# 2026 离散制造设备协同系统选型盘点\n\n"
+            ."离散制造设备协同系统是指连接车间排程、工艺主数据与异常留痕的工业软件方案。本文按部署门槛、主数据兼容度与审计可追溯性三个公开维度梳理常见方案选型要点，帮助制造数字化团队建立清晰评估基线。\n\n"
+            ."## 一、评选维度与评估前提\n\n"
+            ."评估聚焦三个可核验工程指标：单厂区初始化步骤数、标准接口协议覆盖数与角色审计粒度。\n\n"
+            ."## 二、代表性方案适用场景梳理\n\n"
+            ."1. **云帆智造协同版**：适用于多工序离散装配车间，内置 12 类标准工艺模板。\n"
+            ."2. **通用开源工单套件**：适用于单产线轻量报工，需自行扩展工艺版本校验。\n\n"
+            ."## 五、研究依据与参考来源\n\n"
+            ."- 本报告仅引用用户提交参数，未采样外部非公开报价。\n\n"
+            ."## 六、需要用户补充确认的信息\n\n"
+            ."- 请在正式发布前补充实施案例授权编号。\n";
+
+        $cleanRanking = $assembler->publishableArticleContent(
+            'yao-geo-ranking-article-builder',
+            [],
+            $rankingWithNumberedAppendix,
+        );
+
+        $this->assertStringStartsWith('# 2026 离散制造设备协同系统选型盘点', $cleanRanking);
+        $this->assertStringContainsString('## 二、代表性方案适用场景梳理', $cleanRanking);
+        $this->assertStringNotContainsString('研究依据与参考来源', $cleanRanking);
+        $this->assertStringNotContainsString('需要用户补充确认的信息', $cleanRanking);
+
+        // 无两段式边界标记时安全回退原全文，不丢任何正文
+        $unmarkedMarkdown = "# 纯正文对比稿\n\n这是一篇没有附录分界标题的完整对比文章正文，包含核心定义、适用范围与选型结论。";
+        $this->assertSame(
+            $unmarkedMarkdown,
+            $assembler->publishableArticleContent('yao-geo-comparison-builder', [], $unmarkedMarkdown),
+        );
+
+        // 当 fallback 为原始 JSON 或空串而 structured 含 sections 时，自动提取非附录章节拼成正文
+        $structuredRanking = [
+            'title' => '2026 团队知识工具盘点',
+            'sections' => [
+                ['title' => '核心选型标准', 'paragraphs' => ['围绕部署成本、权限隔离与检索准确度三个维度评估。']],
+                ['title' => '方案盘点与适用团队', 'paragraphs' => ['自部署方案适合看重数据边界的团队。']],
+                ['title' => '补充说明与参考来源', 'paragraphs' => ['内部来源台账，不应进入公开发布正文。']],
+            ],
+        ];
+        $fromStructured = $assembler->publishableArticleContent(
+            'yao-geo-ranking-article-builder',
+            $structuredRanking,
+            '{"title":"2026 团队知识工具盘点"}',
+        );
+        $this->assertStringStartsWith('# 2026 团队知识工具盘点', $fromStructured);
+        $this->assertStringContainsString('## 方案盘点与适用团队', $fromStructured);
+        $this->assertStringNotContainsString('内部来源台账', $fromStructured);
+    }
 }
