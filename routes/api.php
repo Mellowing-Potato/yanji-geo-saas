@@ -370,7 +370,13 @@ Route::prefix('v1')
         Route::post('articles', [ArticleController::class, 'store'])
             ->middleware('can:article:create', 'scope:articles:write');
 
+        Route::post('articles/geo-readiness/preview', [ArticleController::class, 'previewGeoReadiness'])
+            ->middleware('can:article:view', 'scope:articles:read');
+
         Route::get('articles/{article}', [ArticleController::class, 'show'])
+            ->middleware('can:article:view', 'scope:articles:read');
+
+        Route::get('articles/{article}/geo-readiness', [ArticleController::class, 'geoReadiness'])
             ->middleware('can:article:view', 'scope:articles:read');
 
         Route::get('articles/{article}/preview', [ArticleController::class, 'preview'])
