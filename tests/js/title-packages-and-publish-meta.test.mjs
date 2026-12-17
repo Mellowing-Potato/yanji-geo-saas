@@ -18,23 +18,114 @@ const deferred = () => {
   return { promise, resolve, reject };
 };
 
+class MockMutationObserver {
+  static instances = [];
+
+  constructor(callback) {
+    this.callback = callback;
+    this.targets = [];
+    this.records = [];
+    this.scheduled = false;
+    MockMutationObserver.instances.push(this);
+  }
+
+  observe(target, options = {}) {
+    if (!target) return;
+    this.targets.push({ target, options });
+  }
+
+  disconnect() {
+    this.targets = [];
+    this.records = [];
+  }
+
+  enqueue(record) {
+    this.records.push(record);
+    if (this.scheduled) return;
+    this.scheduled = true;
+    queueMicrotask(() => {
+      this.scheduled = false;
+      if (this.records.length === 0) return;
+      const batch = this.records.splice(0, this.records.length);
+      this.callback(batch, this);
+    });
+  }
+
+  static notify(target, type, attributeName = null) {
+    for (const obs of MockMutationObserver.instances) {
+      for (const reg of obs.targets) {
+        const isSelf = reg.target === target;
+        let isDescendant = false;
+        if (!isSelf && reg.options.subtree) {
+          let cur = target?.parentNode || null;
+          while (cur) {
+            if (cur === reg.target) {
+              isDescendant = true;
+              break;
+            }
+            cur = cur.parentNode || null;
+          }
+        }
+        if (!isSelf && !isDescendant) continue;
+
+        if (type === 'childList' && reg.options.childList) {
+          obs.enqueue({ type: 'childList', target });
+          break;
+        }
+        if (type === 'attributes' && reg.options.attributes) {
+          const filter = reg.options.attributeFilter;
+          if (!Array.isArray(filter) || filter.includes(attributeName)) {
+            obs.enqueue({ type: 'attributes', target, attributeName });
+            break;
+          }
+        }
+      }
+    }
+  }
+}
+
 class MockElement {
   constructor(id = '', tagName = 'DIV', ownerMap = null) {
     this.id = id;
     this.tagName = tagName;
     this.className = '';
-    this.hidden = false;
+    this._hidden = false;
     this.disabled = false;
     this.value = '';
     this.textContent = '';
     this._innerHTML = '';
     this.dataset = {};
+    this.attributes = {};
     this.listeners = {};
     this.children = [];
     this.parentNode = null;
     this._ownerMap = ownerMap;
     this.focused = false;
     this.selected = false;
+  }
+
+  get hidden() {
+    return this._hidden;
+  }
+
+  set hidden(val) {
+    const next = Boolean(val);
+    const changed = this._hidden !== next;
+    this._hidden = next;
+    if (changed) {
+      MockMutationObserver.notify(this, 'attributes', 'hidden');
+    }
+  }
+
+  setAttribute(name, value) {
+    this.attributes[name] = String(value);
+    if (name.startsWith('data-')) {
+      const camel = name
+        .slice(5)
+        .replace(/-([a-z])/g, (_, ch) => ch.toUpperCase());
+      this.dataset[camel] = String(value);
+    }
+    MockMutationObserver.notify(this, 'attributes', name);
   }
 
   get firstChild() {
@@ -47,59 +138,76 @@ class MockElement {
 
   set innerHTML(val) {
     this._innerHTML = String(val ?? '');
-    if (!this._ownerMap) return;
+    if (this._ownerMap) {
+      const tagRe = /<([a-z0-9]+)\b([^>]*)>/gi;
+      let m;
+      while ((m = tagRe.exec(this._innerHTML)) !== null) {
+        const tag = m[1].toUpperCase();
+        const attrs = m[2];
+        const idMatch = /\bid="([^"]+)"/i.exec(attrs);
+        if (!idMatch) continue;
+        const childId = idMatch[1];
+        let el = this._ownerMap.get(childId);
+        if (!el) {
+          el = new MockElement(childId, tag, this._ownerMap);
+          this._ownerMap.set(childId, el);
+        }
+        el._hidden = /\bhidden\b/i.test(attrs);
+        if (/\bdisabled\b/i.test(attrs)) el.disabled = true;
+        else el.disabled = false;
 
-    const tagRe = /<([a-z0-9]+)\b([^>]*)>/gi;
-    let m;
-    while ((m = tagRe.exec(this._innerHTML)) !== null) {
-      const tag = m[1].toUpperCase();
-      const attrs = m[2];
-      const idMatch = /\bid="([^"]+)"/i.exec(attrs);
-      if (!idMatch) continue;
-      const childId = idMatch[1];
-      let el = this._ownerMap.get(childId);
-      if (!el) {
-        el = new MockElement(childId, tag, this._ownerMap);
-        this._ownerMap.set(childId, el);
-      }
-      if (/\bhidden\b/i.test(attrs)) el.hidden = true;
-      else el.hidden = false;
-      if (/\bdisabled\b/i.test(attrs)) el.disabled = true;
-      else el.disabled = false;
-
-      const valMatch = /\bvalue="([^"]*)"/i.exec(attrs);
-      if (valMatch) {
-        el.value = valMatch[1]
-          .replaceAll('&quot;', '"')
-          .replaceAll('&#39;', "'")
-          .replaceAll('&lt;', '<')
-          .replaceAll('&gt;', '>')
-          .replaceAll('&amp;', '&');
-      }
-      if (tag === 'TEXTAREA') {
-        const taRe = new RegExp(`<textarea[^>]*id="${childId}"[^>]*>([\\s\\S]*?)<\\/textarea>`, 'i');
-        const ta = taRe.exec(this._innerHTML);
-        if (ta) {
-          el.value = ta[1]
+        const valMatch = /\bvalue="([^"]*)"/i.exec(attrs);
+        if (valMatch) {
+          el.value = valMatch[1]
+            .replaceAll('&quot;', '"')
+            .replaceAll('&#39;', "'")
             .replaceAll('&lt;', '<')
             .replaceAll('&gt;', '>')
             .replaceAll('&amp;', '&');
         }
-      }
-      if (tag === 'SELECT') {
-        const selRe = new RegExp(`<select[^>]*id="${childId}"[^>]*>([\\s\\S]*?)<\\/select>`, 'i');
-        const sel = selRe.exec(this._innerHTML);
-        if (sel) {
-          const opt = /<option\s+value="([^"]*)"[^>]*selected/i.exec(sel[1])
-            || /<option\s+value="([^"]*)"/i.exec(sel[1]);
-          if (opt) el.value = opt[1];
+        if (tag === 'TEXTAREA') {
+          const taRe = new RegExp(`<textarea[^>]*id="${childId}"[^>]*>([\\s\\S]*?)<\\/textarea>`, 'i');
+          const ta = taRe.exec(this._innerHTML);
+          if (ta) {
+            el.value = ta[1]
+              .replaceAll('&lt;', '<')
+              .replaceAll('&gt;', '>')
+              .replaceAll('&amp;', '&');
+          }
+        }
+        if (tag === 'SELECT') {
+          const selRe = new RegExp(`<select[^>]*id="${childId}"[^>]*>([\\s\\S]*?)<\\/select>`, 'i');
+          const sel = selRe.exec(this._innerHTML);
+          if (sel) {
+            const opt = /<option\s+value="([^"]*)"[^>]*selected/i.exec(sel[1])
+              || /<option\s+value="([^"]*)"/i.exec(sel[1]);
+            if (opt) el.value = opt[1];
+          }
         }
       }
     }
+    MockMutationObserver.notify(this, 'childList');
   }
 
   addEventListener(type, fn) {
     (this.listeners[type] ||= []).push(fn);
+  }
+
+  dispatchEvent(type, eventInit = {}) {
+    const target = eventInit.target || this;
+    let cur = this;
+    while (cur) {
+      for (const fn of cur.listeners[type] || []) {
+        fn({
+          type,
+          target,
+          currentTarget: cur,
+          preventDefault() {},
+          ...eventInit,
+        });
+      }
+      cur = cur.parentNode || null;
+    }
   }
 
   appendChild(child) {
@@ -109,6 +217,7 @@ class MockElement {
     if (this._ownerMap && child.id) {
       this._ownerMap.set(child.id, child);
     }
+    MockMutationObserver.notify(this, 'childList');
     return child;
   }
 
@@ -121,7 +230,17 @@ class MockElement {
     if (this._ownerMap && child.id) {
       this._ownerMap.set(child.id, child);
     }
+    MockMutationObserver.notify(this, 'childList');
     return child;
+  }
+
+  contains(node) {
+    let cur = node;
+    while (cur) {
+      if (cur === this) return true;
+      cur = cur.parentNode || null;
+    }
+    return false;
   }
 
   focus() {
@@ -132,16 +251,30 @@ class MockElement {
     this.selected = true;
   }
 
-  querySelector() {
+  querySelector(selector) {
+    if (selector === '[data-state="loading"]') {
+      return this.children.find((c) => c.dataset?.state === 'loading') || null;
+    }
+    if (selector === '[data-state="populated"]') {
+      return this.children.find((c) => c.dataset?.state === 'populated') || null;
+    }
     return null;
   }
 
-  closest() {
+  closest(selector) {
+    let cur = this;
+    while (cur) {
+      if (selector === '[data-mat-tab]' && cur.dataset?.matTab) return cur;
+      if (selector === '[data-tpkg-handoff]' && cur.dataset?.tpkgHandoff) return cur;
+      if (selector === '[data-tpkg-close-draft]' && cur.dataset?.tpkgCloseDraft) return cur;
+      cur = cur.parentNode || null;
+    }
     return null;
   }
 }
 
 function createHarness(options = {}) {
+  MockMutationObserver.instances = [];
   const elementsMap = new Map();
   const register = (id, tag = 'DIV') => {
     const el = new MockElement(id, tag, elementsMap);
@@ -151,8 +284,27 @@ function createHarness(options = {}) {
 
   const materialsPanel = register('materialsPanel', 'SECTION');
   const matHostParent = register('matPanelCard', 'DIV');
+  const matTabs = register('matTabs', 'DIV');
+  const matTabTitle = register('matTabTitle', 'BUTTON');
+  matTabTitle.dataset.matTab = 'title';
+  const matTabKeyword = register('matTabKeyword', 'BUTTON');
+  matTabKeyword.dataset.matTab = 'keyword';
+  matTabs.appendChild(matTabTitle);
+  matTabs.appendChild(matTabKeyword);
+
   const matHost = register('matHost', 'DIV');
+  const matPopulated = register('matStatePopulated', 'DIV');
+  matPopulated.dataset.state = 'populated';
+  const matLoading = register('matStateLoading', 'DIV');
+  matLoading.dataset.state = 'loading';
+  matLoading._hidden = true;
+  const matRows = register('matRows', 'TBODY');
+  matPopulated.appendChild(matRows);
+  matHost.appendChild(matPopulated);
+  matHost.appendChild(matLoading);
+
   materialsPanel.appendChild(matHostParent);
+  matHostParent.appendChild(matTabs);
   matHostParent.appendChild(matHost);
 
   const contentLibraryPanel = register('contentLibraryPanel', 'SECTION');
@@ -162,6 +314,7 @@ function createHarness(options = {}) {
   const skillBriefForm = register('skillBriefForm', 'FORM');
   const skillTopicInput = register('skillTopicInput', 'INPUT');
   const resultPageBody = register('resultPageBody', 'ARTICLE');
+  const assetResult = register('assetResult', 'ARTICLE');
   const publishingPanel = register('publishingPanel', 'SECTION');
 
   const clDrawerMask = register('clDrawerMask');
@@ -225,13 +378,29 @@ function createHarness(options = {}) {
     return { object: 'title_list', data: [], packages: [], model_calls: 0 };
   });
 
+  const closureTryParseJsonValue = (raw) => {
+    if (typeof raw !== 'string') return null;
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  };
+  const closureRenderCompactTitleReport = (data) => {
+    const count = Array.isArray(data?.title_candidates) ? data.title_candidates.length : 0;
+    return `<div class="compact-report">base(${count})</div>`;
+  };
+
   const GEO = {
     state,
     elements: {
       clDrawerMask,
       clDrawerClose,
       clDrawerBody,
+      resultPageBody,
+      assetResult,
     },
+    tryParseJsonValue: closureTryParseJsonValue,
     async api(path, opts = {}) {
       apiCalls.push({ path, opts });
       return apiImpl(path, opts);
@@ -254,8 +423,24 @@ function createHarness(options = {}) {
       openedViews.push(view);
     },
     async loadMaterials() {},
-    renderCompactTitleReport() {
-      return '<div class="compact-report">base</div>';
+    renderCompactTitleReport(data) {
+      return closureRenderCompactTitleReport(data);
+    },
+    renderStructuredReportHtml(data) {
+      // Mirrors real geo-entry-reports.js:183-193 closure call (does NOT call GEO.renderCompactTitleReport)
+      const parsed = closureTryParseJsonValue(data) || data;
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return '<div class="report-doc"><p class="muted">暂无结构化内容。</p></div>';
+      }
+      if (
+        Array.isArray(parsed.title_candidates)
+        && typeof parsed.recommended_id === 'string'
+        && typeof parsed.recommendation === 'string'
+        && Array.isArray(parsed.usage_advice)
+      ) {
+        return closureRenderCompactTitleReport(parsed);
+      }
+      return '<div class="report-doc">generic-structured-report</div>';
     },
     renderProjectHome() {},
     async loadSkills() {
@@ -292,9 +477,11 @@ function createHarness(options = {}) {
   const navObj = options.navigator !== undefined ? options.navigator : {};
 
   const context = createContext({
-    window: { GEO, navigator: navObj },
-    globalThis: { navigator: navObj },
+    window: { GEO, navigator: navObj, MutationObserver: MockMutationObserver },
+    globalThis: { navigator: navObj, MutationObserver: MockMutationObserver },
     navigator: navObj,
+    MutationObserver: MockMutationObserver,
+    queueMicrotask,
     document: {
       getElementById(id) {
         return elementsMap.get(id) || null;
@@ -583,4 +770,206 @@ test('viewer role disables title handoff buttons and late responses across tenan
 
   assert.doesNotMatch(sec.innerHTML, /旧租户迟到元数据/);
   assert.match(sec.innerHTML, /新工作区当前内容/);
+});
+
+test('GEO.renderStructuredReportHtml renders #reportTitlePackagesHost via closure-internal compact report path, handles JSON string input without duplication, and delegates clicks in #resultPageBody and #assetResult', async () => {
+  const reportPkg = {
+    id: 'C1',
+    title: '企业知识库私有化部署如何验收？',
+    seo_title: '企业知识库私有化部署如何验收？ | 青松数科',
+    h1: '企业知识库私有化部署如何验收？',
+    meta_description: '从租户隔离、事实卡溯源与免容器脚本三项指标核对私有化验收清单。',
+    og_title: '企业知识库私有化验收清单',
+    og_description: '三项核心验收标准与证据块指南。',
+    recommended_content_type: 'explainer',
+    required_evidence_blocks: ['M1_query_aligned_h1', 'M6_ordered_steps'],
+    geo_eval: {
+      zh_equiv_len: 16.0,
+      length_status: 'acceptable',
+      cannibalization: { checked: true, has_conflict: false, conflicts: [] },
+    },
+  };
+
+  const compactPayload = {
+    report_title: '标题优化报告',
+    title_candidates: [
+      { id: 'C1', title: reportPkg.title, intent: '私有化验收', why_it_works: '直击验收动作', scores: {} },
+    ],
+    recommended_id: 'C1',
+    recommendation: '优先作为科普指南主标题',
+    usage_advice: ['搭配有序步骤证据块'],
+    title_packages: [reportPkg],
+  };
+
+  const harness = createHarness({
+    skills: [
+      {
+        id: 'yao-geo-explainer-builder',
+        name: '解释型文章',
+        brief_fields: [{ name: 'topic', type: 'text' }],
+      },
+      {
+        id: 'yao-geo-comparison-builder',
+        name: '对比型文章',
+        brief_fields: [{ name: 'comparison_topic', type: 'text' }],
+      },
+    ],
+  });
+  await new Promise((r) => setTimeout(r, 10));
+
+  // 1) Object payload through real closure-style GEO.renderStructuredReportHtml (does NOT call GEO.renderCompactTitleReport)
+  const structuredHtml = harness.GEO.renderStructuredReportHtml(compactPayload, { omitTitle: true, reader: true });
+  assert.match(structuredHtml, /id="reportTitlePackagesHost"/, 'renderStructuredReportHtml must append #reportTitlePackagesHost');
+  assert.equal((structuredHtml.match(/id="reportTitlePackagesHost"/g) || []).length, 1, 'must not duplicate #reportTitlePackagesHost');
+
+  // 2) JSON string payload parsed via GEO.tryParseJsonValue
+  const fromJsonHtml = harness.GEO.renderStructuredReportHtml(JSON.stringify(compactPayload));
+  assert.match(fromJsonHtml, /id="reportTitlePackagesHost"/, 'JSON string input must also append #reportTitlePackagesHost');
+  assert.equal((fromJsonHtml.match(/id="reportTitlePackagesHost"/g) || []).length, 1);
+
+  // 3) Click delegation on #resultPageBody
+  const resultPageBody = harness.elementsMap.get('resultPageBody');
+  resultPageBody.innerHTML = structuredHtml;
+  const resultBtn = new MockElement('', 'BUTTON', harness.elementsMap);
+  resultBtn.dataset = { tpkgSource: 'report', tpkgIndex: '0', tpkgHandoff: 'explainer' };
+  resultPageBody.appendChild(resultBtn);
+
+  const apiBefore = harness.apiCalls.length;
+  resultBtn.dispatchEvent('click');
+  await new Promise((r) => setTimeout(r, 10));
+
+  assert.equal(harness.state.pendingSkillPrefill?.skill_id, 'yao-geo-explainer-builder');
+  assert.equal(harness.state.pendingSkillPrefill?.title, reportPkg.title);
+  assert.equal(harness.state.pendingSkillPrefill?.auto_execute, false);
+  assert.equal(harness.apiCalls.length, apiBefore, 'Delegated report handoff in #resultPageBody must make 0 API/model calls');
+
+  // 4) Click delegation on #assetResult (geo-entry.js:2219 articleStructuredReport path)
+  const assetResult = harness.elementsMap.get('assetResult');
+  assetResult.innerHTML = `<section class="structured-report">${fromJsonHtml}</section>`;
+  const assetBtn = new MockElement('', 'BUTTON', harness.elementsMap);
+  assetBtn.dataset = { tpkgSource: 'report', tpkgIndex: '0', tpkgHandoff: 'comparison' };
+  assetResult.appendChild(assetBtn);
+
+  assetBtn.dispatchEvent('click');
+  await new Promise((r) => setTimeout(r, 10));
+
+  assert.equal(harness.state.pendingSkillPrefill?.skill_id, 'yao-geo-comparison-builder');
+  assert.equal(harness.state.pendingSkillPrefill?.seo_title, reportPkg.seo_title);
+  assert.equal(harness.state.pendingSkillPrefill?.auto_execute, false);
+  assert.equal(harness.apiCalls.length, apiBefore, 'Delegated report handoff in #assetResult must make 0 API/model calls');
+});
+
+test('closure-local material tab switch immediately hides/clears #matTitlePackagesHost, #matRows mutation auto-refreshes title packages, and clearing selectedProject discards stale response', async () => {
+  let currentPackages = [
+    {
+      id: 'T1',
+      material_title_id: 10,
+      title: '第一版标题：私有化部署指南',
+      seo_title: '第一版标题：私有化部署指南',
+      h1: '第一版标题：私有化部署指南',
+      meta_description: '第一版描述',
+      geo_eval: { zh_equiv_len: 13, length_status: 'too_short', cannibalization: {} },
+    },
+  ];
+  let titleFetchGate = null;
+
+  const harness = createHarness({
+    apiImpl(path) {
+      if (path.startsWith('/api/v1/materials/titles')) {
+        if (titleFetchGate) return titleFetchGate.promise;
+        return Promise.resolve({
+          object: 'title_list',
+          data: currentPackages.map((p) => ({ id: p.material_title_id, title: p.title })),
+          packages: currentPackages,
+          model_calls: 0,
+        });
+      }
+      return Promise.resolve({
+        object: 'article_publish_meta',
+        article_id: 501,
+        publish_meta: { schema_types: [], completeness_warnings: [] },
+      });
+    },
+  });
+
+  await harness.GEO.loadMaterialTitlePackages();
+  const pkgHost = harness.elementsMap.get('matTitlePackagesHost');
+  assert.ok(pkgHost);
+  assert.equal(pkgHost.hidden, false);
+  assert.match(pkgHost.innerHTML, /第一版标题：私有化部署指南/);
+
+  // 1) Simulate closure-local matActivateTab('keyword'): updates state.materialsType + clicks #matTabs (does NOT call GEO.loadMaterials)
+  harness.state.materialsType = 'keyword';
+  harness.elementsMap.get('matTabKeyword').dispatchEvent('click');
+
+  assert.equal(pkgHost.hidden, true, 'Switching to keyword tab via #matTabs must immediately hide #matTitlePackagesHost');
+  assert.equal(pkgHost.innerHTML, '', 'Switching to keyword tab via #matTabs must immediately clear #matTitlePackagesHost');
+
+  // 2) Switch back to title tab via #matTabs click -> reloads packages
+  harness.state.materialsType = 'title';
+  harness.elementsMap.get('matTabTitle').dispatchEvent('click');
+  await new Promise((r) => setTimeout(r, 15));
+
+  assert.equal(pkgHost.hidden, false);
+  assert.match(pkgHost.innerHTML, /第一版标题：私有化部署指南/);
+
+  // 3) Simulate programmatic closure-local tab switch without #matTabs click (state.materialsType='image' + #matHost state mutation)
+  harness.state.materialsType = 'image';
+  harness.elementsMap.get('matStateLoading').hidden = false;
+  await new Promise((r) => setTimeout(r, 15));
+
+  assert.equal(pkgHost.hidden, true, '#matHost mutation on non-title tab must hide #matTitlePackagesHost');
+  assert.equal(pkgHost.innerHTML, '', '#matHost mutation on non-title tab must clear #matTitlePackagesHost');
+  harness.elementsMap.get('matStateLoading').hidden = true;
+
+  // 4) Return to title tab and simulate closure-local add/edit/delete title mutating #matRows directly
+  harness.state.materialsType = 'title';
+  currentPackages = [
+    {
+      id: 'T1',
+      material_title_id: 11,
+      title: '新增后自动刷新的第二版标题：企业知识库怎么选？',
+      seo_title: '新增后自动刷新的第二版标题：企业知识库怎么选？',
+      h1: '新增后自动刷新的第二版标题：企业知识库怎么选？',
+      meta_description: '第二版描述',
+      geo_eval: { zh_equiv_len: 23, length_status: 'optimal', cannibalization: {} },
+    },
+  ];
+  const titleCallsBeforeMutation = harness.apiCalls.filter((c) => c.path.startsWith('/api/v1/materials/titles')).length;
+  const matRows = harness.elementsMap.get('matRows');
+  matRows.innerHTML = '<tr><td>临时刷新 1</td></tr>';
+  matRows.innerHTML = '<tr><td>新增后自动刷新的第二版标题：企业知识库怎么选？</td></tr>';
+  await new Promise((r) => setTimeout(r, 20));
+
+  const titleCallsAfterMutation = harness.apiCalls.filter((c) => c.path.startsWith('/api/v1/materials/titles')).length;
+  assert.equal(
+    titleCallsAfterMutation - titleCallsBeforeMutation,
+    1,
+    'Multiple synchronous #matRows mutations must coalesce into 1 automatic /api/v1/materials/titles refresh without self-triggering',
+  );
+  assert.equal(pkgHost.hidden, false);
+  assert.match(pkgHost.innerHTML, /新增后自动刷新的第二版标题：企业知识库怎么选？/);
+
+  // 5) Tightened stale-project guard: clearing state.selectedProject = null while project 77 request is in-flight must discard stale response
+  titleFetchGate = deferred();
+  const inFlightPromise = harness.GEO.loadMaterialTitlePackages();
+  pkgHost.innerHTML = '<div class="fresh-no-project-state">当前无项目基线</div>';
+  harness.state.selectedProject = null;
+
+  titleFetchGate.resolve({
+    object: 'title_list',
+    data: [{ id: 99, title: '旧项目 77 迟到防蚕食结果' }],
+    packages: [
+      {
+        id: 'T9',
+        material_title_id: 99,
+        title: '旧项目 77 迟到防蚕食结果',
+        geo_eval: { zh_equiv_len: 20, length_status: 'optimal', cannibalization: {} },
+      },
+    ],
+  });
+  const staleRes = await inFlightPromise;
+  assert.equal(staleRes, null, 'Clearing selectedProject to null during in-flight request must discard stale project response');
+  assert.doesNotMatch(pkgHost.innerHTML, /旧项目 77 迟到防蚕食结果/);
+  assert.match(pkgHost.innerHTML, /当前无项目基线/);
 });

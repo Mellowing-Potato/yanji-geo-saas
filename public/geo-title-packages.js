@@ -28,6 +28,9 @@
   };
 
   let loadSeq = 0;
+  let matSyncGen = 0;
+  let matSyncQueued = false;
+  let pendingRowsMutation = false;
   let activePackages = [];
   let reportPackages = [];
   let draftSaveInFlight = false;
@@ -214,16 +217,24 @@
     </div>`;
   }
 
+  function clearMaterialsPackagesPanel() {
+    loadSeq++;
+    matSyncGen++;
+    activePackages = [];
+    const host = byId("matTitlePackagesHost");
+    if (host) {
+      host.hidden = true;
+      host.innerHTML = "";
+    }
+  }
+
   async function loadMaterialTitlePackages(projectOverride = null) {
     if (state.materialsType && state.materialsType !== "title") {
-      const host = byId("matTitlePackagesHost");
-      if (host) {
-        host.hidden = true;
-        host.innerHTML = "";
-      }
+      clearMaterialsPackagesPanel();
       return [];
     }
 
+    matSyncGen++;
     const project = projectOverride || state.selectedProject || null;
     const projectId = Number(project?.id || 0);
     const scope = projectScope(projectId);
@@ -232,7 +243,12 @@
     const query = projectId > 0 ? `?project_id=${encodeURIComponent(projectId)}` : "";
     try {
       const body = await api(`/api/v1/materials/titles${query}`);
-      if (reqId !== loadSeq || scope !== projectScope(state.selectedProject?.id || projectId)) {
+      const activeProjectId = projectOverride?.id ?? state.selectedProject?.id ?? 0;
+      if (reqId !== loadSeq || scope !== projectScope(activeProjectId)) {
+        return null;
+      }
+      if (state.materialsType && state.materialsType !== "title") {
+        clearMaterialsPackagesPanel();
         return null;
       }
 
@@ -240,7 +256,12 @@
       renderMaterialsPackagesPanel(activePackages, project);
       return activePackages;
     } catch (err) {
-      if (reqId === loadSeq) {
+      const activeProjectId = projectOverride?.id ?? state.selectedProject?.id ?? 0;
+      if (
+        reqId === loadSeq
+        && scope === projectScope(activeProjectId)
+        && (!state.materialsType || state.materialsType === "title")
+      ) {
         const host = ensureMaterialsPackagesHost();
         if (host) {
           host.hidden = false;
@@ -249,6 +270,33 @@
       }
       return null;
     }
+  }
+
+  function parseReportPayload(raw) {
+    let parsed = raw;
+    if (typeof raw === "string") {
+      if (typeof GEO.tryParseJsonValue === "function") {
+        parsed = GEO.tryParseJsonValue(raw);
+      } else {
+        try {
+          parsed = JSON.parse(raw);
+        } catch (_) {
+          parsed = null;
+        }
+      }
+    }
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
+  }
+
+  function appendReportPackagesIfNeeded(baseHtml, rawData) {
+    const html = String(baseHtml ?? "");
+    if (html.includes('id="reportTitlePackagesHost"')) {
+      return html;
+    }
+    const parsed = parseReportPayload(rawData);
+    if (!parsed) return html;
+    const extra = renderReportTitlePackagesHtml(parsed);
+    return extra ? html + extra : html;
   }
 
   function renderReportTitlePackagesHtml(data) {
@@ -612,6 +660,127 @@
     });
   }
 
+  function isNodeWithin(node, root) {
+    if (!node || !root) return false;
+    if (node === root) return true;
+    if (typeof root.contains === "function") {
+      return root.contains(node);
+    }
+    let cur = node.parentNode || null;
+    while (cur) {
+      if (cur === root) return true;
+      cur = cur.parentNode || null;
+    }
+    return false;
+  }
+
+  function isMatHostTransientLoading(matHost) {
+    if (!matHost || typeof matHost.querySelector !== "function") return false;
+    const loadingNode = matHost.querySelector('[data-state="loading"]');
+    const populatedNode = matHost.querySelector('[data-state="populated"]');
+    return Boolean(loadingNode && !loadingNode.hidden && (!populatedNode || populatedNode.hidden));
+  }
+
+  function scheduleMaterialsPackagesSync(fromRows = false) {
+    if (fromRows) pendingRowsMutation = true;
+    if (matSyncQueued) return;
+    matSyncQueued = true;
+    const queuedGen = matSyncGen;
+
+    const flush = () => {
+      matSyncQueued = false;
+      const sawRows = pendingRowsMutation;
+      pendingRowsMutation = false;
+
+      if (queuedGen !== matSyncGen) return;
+
+      if (state.materialsType && state.materialsType !== "title") {
+        clearMaterialsPackagesPanel();
+        return;
+      }
+
+      const matHost = byId("matHost");
+      if (!sawRows && isMatHostTransientLoading(matHost)) {
+        return;
+      }
+
+      void loadMaterialTitlePackages();
+    };
+
+    if (typeof queueMicrotask === "function") {
+      queueMicrotask(flush);
+    } else {
+      Promise.resolve().then(flush);
+    }
+  }
+
+  function bindMaterialsAutoSync() {
+    const matTabs = byId("matTabs");
+    if (matTabs && matTabs.dataset?.tpkgTabsBound !== "1") {
+      if (matTabs.dataset) matTabs.dataset.tpkgTabsBound = "1";
+      matTabs.addEventListener("click", (event) => {
+        const tab = event?.target?.closest?.("[data-mat-tab]");
+        const nextType = tab?.dataset?.matTab || state.materialsType || "title";
+        if (nextType !== "title") {
+          clearMaterialsPackagesPanel();
+          return;
+        }
+        scheduleMaterialsPackagesSync(false);
+      });
+    }
+
+    const ObserverCtor = typeof MutationObserver === "function"
+      ? MutationObserver
+      : window.MutationObserver;
+    if (typeof ObserverCtor !== "function") return;
+
+    const matHost = byId("matHost");
+    const matRows = byId("matRows");
+    if (!matHost && !matRows) return;
+
+    const observer = new ObserverCtor((records) => {
+      const pkgHost = byId("matTitlePackagesHost");
+      let relevant = false;
+      let touchedRows = false;
+
+      for (const rec of Array.isArray(records) ? records : []) {
+        const target = rec?.target || null;
+        if (!target) continue;
+        if (pkgHost && isNodeWithin(target, pkgHost)) continue;
+
+        const inRows = isNodeWithin(target, matRows);
+        const inHost = isNodeWithin(target, matHost);
+        if (!inRows && !inHost) continue;
+
+        relevant = true;
+        if (inRows) touchedRows = true;
+      }
+
+      if (!relevant) return;
+
+      if (state.materialsType && state.materialsType !== "title") {
+        clearMaterialsPackagesPanel();
+        return;
+      }
+      scheduleMaterialsPackagesSync(touchedRows);
+    });
+
+    if (matHost) {
+      observer.observe(matHost, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["hidden", "data-state"],
+      });
+    }
+    if (matRows && !isNodeWithin(matRows, matHost)) {
+      observer.observe(matRows, {
+        childList: true,
+        subtree: true,
+      });
+    }
+  }
+
   const baseLoadMaterials = GEO.loadMaterials;
   if (typeof baseLoadMaterials === "function") {
     GEO.loadMaterials = async function wrappedTitlePackagesLoadMaterials() {
@@ -625,7 +794,15 @@
   if (typeof baseRenderCompactTitleReport === "function") {
     GEO.renderCompactTitleReport = function wrappedCompactTitleReport(data) {
       const baseHtml = baseRenderCompactTitleReport.apply(this, arguments);
-      return baseHtml + renderReportTitlePackagesHtml(data);
+      return appendReportPackagesIfNeeded(baseHtml, data);
+    };
+  }
+
+  const baseRenderStructuredReportHtml = GEO.renderStructuredReportHtml;
+  if (typeof baseRenderStructuredReportHtml === "function") {
+    GEO.renderStructuredReportHtml = function wrappedStructuredReportWithTitlePackages(data) {
+      const baseHtml = baseRenderStructuredReportHtml.apply(this, arguments);
+      return appendReportPackagesIfNeeded(baseHtml, data);
     };
   }
 
@@ -644,9 +821,16 @@
     GEO.registerViewLoader("materials", () => loadMaterialTitlePackages());
   }
 
-  const resultPageBody = byId("resultPageBody");
-  if (resultPageBody) {
-    bindPackageDelegation(resultPageBody);
+  bindMaterialsAutoSync();
+
+  for (const container of [
+    byId("resultPageBody") || GEO.elements?.resultPageBody,
+    byId("assetResult") || GEO.elements?.assetResult,
+    byId("skillExecutionResult") || GEO.elements?.skillExecutionResult,
+  ]) {
+    if (container) {
+      bindPackageDelegation(container);
+    }
   }
 
   Object.assign(GEO, {
