@@ -24,6 +24,7 @@ use App\Http\Controllers\Api\V1\UrlImportController;
 use App\Http\Controllers\Api\V1\PlatformOperationsController;
 use App\Http\Controllers\Api\V1\PlatformSensitiveWordController;
 use App\Http\Controllers\Api\V1\ProjectBrandFactCardController;
+use App\Http\Controllers\Api\V1\ProjectContentEntityProfileController;
 use App\Http\Controllers\Api\V1\ProjectController;
 use App\Http\Controllers\Api\V1\ProjectPeriodicReportController;
 use App\Http\Controllers\Api\V1\ProjectMicroActionController;
@@ -285,6 +286,14 @@ Route::prefix('v1')
         Route::patch('projects/{projectId}/fact-conflicts/{conflictId}', [ProjectBrandFactCardController::class, 'reviewConflict'])
             ->whereNumber('projectId')
             ->whereNumber('conflictId')
+            ->middleware('can:project:create', 'scope:projects:write');
+
+        // ─── M2：项目内容实体档案与 L1/L2 具名引语白名单（零模型费用，独立于监测口径哈希）───
+        Route::get('projects/{projectId}/content-entity-profile', [ProjectContentEntityProfileController::class, 'show'])
+            ->whereNumber('projectId')
+            ->middleware('can:project:view', 'scope:projects:read');
+        Route::put('projects/{projectId}/content-entity-profile', [ProjectContentEntityProfileController::class, 'update'])
+            ->whereNumber('projectId')
             ->middleware('can:project:create', 'scope:projects:write');
 
         // ─── GEO-03：趋势纠偏 / 内容翻新闭环（同口径对比洞察、待审简报与不可变复测对照）───
