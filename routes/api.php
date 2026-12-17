@@ -5,43 +5,51 @@ use App\Http\Controllers\Api\V1\AiVisibilityController;
 use App\Http\Controllers\Api\V1\AiVisibilityEntityConfigController;
 use App\Http\Controllers\Api\V1\AiVisibilityQuestionSetController;
 use App\Http\Controllers\Api\V1\AiVisibilitySourceRuleController;
-use App\Http\Controllers\Api\V1\VisibilityRunClaimController;
 use App\Http\Controllers\Api\V1\AnalyticsController;
 use App\Http\Controllers\Api\V1\ApiTokenController;
 use App\Http\Controllers\Api\V1\ArticleController;
+use App\Http\Controllers\Api\V1\ArticleQuickPolishController;
 use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\BrandingController;
 use App\Http\Controllers\Api\V1\CategoryController;
+use App\Http\Controllers\Api\V1\EnterpriseKnowledgeController;
+use App\Http\Controllers\Api\V1\GenerationPreferenceController;
 use App\Http\Controllers\Api\V1\GeoAnalysisController;
+use App\Http\Controllers\Api\V1\GeoFlowBeaconController;
+use App\Http\Controllers\Api\V1\GraphicBrowserDraftController;
 use App\Http\Controllers\Api\V1\KnowledgeBaseController;
+use App\Http\Controllers\Api\V1\LegacyKnowledgeController;
+use App\Http\Controllers\Api\V1\MagpieModelController;
 use App\Http\Controllers\Api\V1\ManualPublicationController;
 use App\Http\Controllers\Api\V1\ManualPublicationSettingsController;
 use App\Http\Controllers\Api\V1\MaterialController;
-use App\Http\Controllers\Api\V1\TitleGenerationClaimController;
 use App\Http\Controllers\Api\V1\PlatformAdminController;
-use App\Http\Controllers\Api\V1\PlatformQueueHealthController;
-use App\Http\Controllers\Api\V1\PromptController;
-use App\Http\Controllers\Api\V1\UrlImportController;
 use App\Http\Controllers\Api\V1\PlatformOperationsController;
+use App\Http\Controllers\Api\V1\PlatformQueueHealthController;
 use App\Http\Controllers\Api\V1\PlatformSensitiveWordController;
 use App\Http\Controllers\Api\V1\ProjectBrandFactCardController;
 use App\Http\Controllers\Api\V1\ProjectContentEntityProfileController;
 use App\Http\Controllers\Api\V1\ProjectController;
-use App\Http\Controllers\Api\V1\ProjectPeriodicReportController;
 use App\Http\Controllers\Api\V1\ProjectMicroActionController;
 use App\Http\Controllers\Api\V1\ProjectMonitoringScheduleController;
+use App\Http\Controllers\Api\V1\ProjectPeriodicReportController;
 use App\Http\Controllers\Api\V1\ProjectPublicationCheckController;
 use App\Http\Controllers\Api\V1\ProjectRemediationController;
 use App\Http\Controllers\Api\V1\ProjectSiteAuditController;
 use App\Http\Controllers\Api\V1\PublishingController;
-use App\Http\Controllers\Api\V1\SkillExecutionController;
-use App\Http\Controllers\Api\V1\SkillExecutionClaimController;
 use App\Http\Controllers\Api\V1\SensitiveWordController;
+use App\Http\Controllers\Api\V1\SkillExecutionClaimController;
+use App\Http\Controllers\Api\V1\SkillExecutionController;
 use App\Http\Controllers\Api\V1\TaskController;
-use App\Http\Controllers\Api\V1\EnterpriseKnowledgeController;
-use App\Http\Controllers\Api\V1\GeoFlowBeaconController;
 use App\Http\Controllers\Api\V1\TeamController;
-use App\Http\Controllers\Api\V1\MagpieModelController;
 use App\Http\Controllers\Api\V1\TenantAiKeyController;
+use App\Http\Controllers\Api\V1\TitleGenerationClaimController;
+use App\Http\Controllers\Api\V1\UrlImportController;
+use App\Http\Controllers\Api\V1\UsageController;
+use App\Http\Controllers\Api\V1\VisibilityRunClaimController;
+use App\Http\Controllers\Api\V1\WeChatDraftController;
+use App\Http\Controllers\Api\V1\WeiboDraftController;
+use App\Http\Controllers\Api\V1\WorkspaceController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -76,11 +84,8 @@ Route::prefix('v1/platform')
         Route::put('security-settings', [PlatformAdminController::class, 'updateSecuritySettings'])->name('platform.security-settings.update');
         Route::match(['GET', 'PUT'], 'registration', [PlatformAdminController::class, 'registrationSettings']);
 
-
         // ─── §9.6 对账待办与人工复核入口 ───
         // 复核只落结论（谁/何时/依据/决定），资金冲正仍需在网关侧执行 —— 与命令口径一致。
-
-
 
     });
 
@@ -102,26 +107,18 @@ Route::prefix('v1')
         });
 
         // 工作区改名（租户管理员）
-        Route::patch('workspace', [\App\Http\Controllers\Api\V1\WorkspaceController::class, 'update'])
+        Route::patch('workspace', [WorkspaceController::class, 'update'])
             ->middleware('can:team:manage');
 
         // 自定义品牌标识（Logo 仅允许 PNG/WebP/JPG；租户级隔离，实例级走 platform 组）
-        Route::get('branding', [\App\Http\Controllers\Api\V1\BrandingController::class, 'show']);
-        Route::get('branding/workspace/logo', [\App\Http\Controllers\Api\V1\BrandingController::class, 'workspaceLogo']);
-        Route::post('branding/workspace', [\App\Http\Controllers\Api\V1\BrandingController::class, 'updateWorkspace'])
+        Route::get('branding', [BrandingController::class, 'show']);
+        Route::get('branding/workspace/logo', [BrandingController::class, 'workspaceLogo']);
+        Route::post('branding/workspace', [BrandingController::class, 'updateWorkspace'])
             ->middleware(['can:settings:update', 'throttle:30,1']);
-        Route::delete('branding/workspace', [\App\Http\Controllers\Api\V1\BrandingController::class, 'resetWorkspace'])
+        Route::delete('branding/workspace', [BrandingController::class, 'resetWorkspace'])
             ->middleware(['can:settings:update', 'throttle:30,1']);
-
-
-
-
-
-
-
 
         // 账户中心账户概览（只读聚合：余额/本月消耗/最近流水/订阅状态）
-
 
         // 浏览器退出同时撤销统一账户会话，避免刷新后又自动登录。
         Route::post('auth/logout', [AuthController::class, 'logout']);
@@ -388,6 +385,18 @@ Route::prefix('v1')
         Route::get('articles/{article}/geo-readiness', [ArticleController::class, 'geoReadiness'])
             ->middleware('can:article:view', 'scope:articles:read');
 
+        Route::post('articles/{article}/quick-polish/claim', [ArticleQuickPolishController::class, 'claim'])
+            ->middleware('can:article:edit', 'scope:articles:write');
+
+        Route::post('articles/{article}/quick-polish', [ArticleQuickPolishController::class, 'polish'])
+            ->middleware('throttle:geo-skill-execute', 'can:article:edit', 'scope:articles:write');
+
+        Route::post('articles/{article}/quick-polish/seen', [ArticleQuickPolishController::class, 'seen'])
+            ->middleware('can:article:edit', 'scope:articles:write');
+
+        Route::post('articles/{article}/quick-polish/apply', [ArticleQuickPolishController::class, 'apply'])
+            ->middleware('can:article:edit', 'scope:articles:write');
+
         Route::get('articles/{article}/preview', [ArticleController::class, 'preview'])
             ->middleware('can:article:view', 'scope:articles:read');
 
@@ -497,7 +506,7 @@ Route::prefix('v1')
             ->where('format', 'markdown|html|docx|pdf')
             ->middleware('can:project:view', 'scope:projects:read');
 
-        Route::get('usage', [\App\Http\Controllers\Api\V1\UsageController::class, 'usage'])
+        Route::get('usage', [UsageController::class, 'usage'])
             ->middleware('can:team:manage', 'scope:analytics:read');
 
         // ─── 数据分析 ───
@@ -647,8 +656,8 @@ Route::prefix('v1')
             ->middleware('can:project:delete', 'scope:knowledge:write');
         Route::post('knowledge/workspace-purge', [KnowledgeBaseController::class, 'workspacePurge'])
             ->middleware('can:project:delete', 'scope:knowledge:write');
-        Route::get('knowledge-legacy', [\App\Http\Controllers\Api\V1\LegacyKnowledgeController::class, 'index'])->middleware('can:project:view', 'scope:knowledge:read');
-        Route::post('knowledge-legacy/assign', [\App\Http\Controllers\Api\V1\LegacyKnowledgeController::class, 'assign'])->middleware('can:project:create', 'scope:knowledge:write');
+        Route::get('knowledge-legacy', [LegacyKnowledgeController::class, 'index'])->middleware('can:project:view', 'scope:knowledge:read');
+        Route::post('knowledge-legacy/assign', [LegacyKnowledgeController::class, 'assign'])->middleware('can:project:create', 'scope:knowledge:write');
         Route::get('knowledge-bases/stats', [KnowledgeBaseController::class, 'stats'])
             ->middleware('can:project:view', 'scope:knowledge:read');
 
@@ -835,13 +844,13 @@ Route::prefix('v1')
         // ─── 提示词管理台（每技能租户提示词覆盖，阶段 1.2）───
         Route::any('skill-prompts/{skill?}', fn () => response()->json(['message' => '此入口已停用，请在当前项目的生成偏好中设置。'], 410));
         Route::prefix('generation-preferences')->group(function () {
-            Route::get('/', [\App\Http\Controllers\Api\V1\GenerationPreferenceController::class, 'index'])
+            Route::get('/', [GenerationPreferenceController::class, 'index'])
                 ->middleware('can:project:view');
-            Route::get('{skill}', [\App\Http\Controllers\Api\V1\GenerationPreferenceController::class, 'show'])
+            Route::get('{skill}', [GenerationPreferenceController::class, 'show'])
                 ->middleware('can:project:view');
-            Route::put('{skill}', [\App\Http\Controllers\Api\V1\GenerationPreferenceController::class, 'update'])
+            Route::put('{skill}', [GenerationPreferenceController::class, 'update'])
                 ->middleware('can:prompt:manage');
-            Route::delete('{skill}', [\App\Http\Controllers\Api\V1\GenerationPreferenceController::class, 'reset'])
+            Route::delete('{skill}', [GenerationPreferenceController::class, 'reset'])
                 ->middleware('can:prompt:manage');
         });
 
@@ -912,25 +921,7 @@ Route::prefix('v1')
 
         // ─── 订阅管理 ───
 
-
-
-
-
-
-
-
-
-
-
         // ─── 自建财务面（B 批 · 一本账 GEO 独立操作面）───
-
-
-
-
-
-
-
-
 
         // ─── 任务自动化编排（阶段 1.4）───
         Route::prefix('tasks')->group(function () {
@@ -1006,10 +997,10 @@ Route::prefix('v1')
                 Route::get('{id}/copy-payload', [ManualPublicationController::class, 'copyPayload'])->whereNumber('id');
                 Route::post('{id}/draft-preparation', [ManualPublicationController::class, 'preparePlatformDraft'])->whereNumber('id');
                 Route::post('{id}/platform-draft', [ManualPublicationController::class, 'confirmPlatformDraft'])->whereNumber('id');
-                Route::get('{id}/wechat-draft', [\App\Http\Controllers\Api\V1\WeChatDraftController::class, 'status'])->whereNumber('id');
-                Route::post('{id}/wechat-draft', [\App\Http\Controllers\Api\V1\WeChatDraftController::class, 'send'])->whereNumber('id')->middleware('throttle:6,1');
-                Route::post('{id}/wechat-draft/retry', [\App\Http\Controllers\Api\V1\WeChatDraftController::class, 'retry'])->whereNumber('id')->middleware('throttle:6,1');
-                Route::post('{id}/wechat-draft/check', [\App\Http\Controllers\Api\V1\WeChatDraftController::class, 'reconcile'])->whereNumber('id')->middleware('throttle:6,1');
+                Route::get('{id}/wechat-draft', [WeChatDraftController::class, 'status'])->whereNumber('id');
+                Route::post('{id}/wechat-draft', [WeChatDraftController::class, 'send'])->whereNumber('id')->middleware('throttle:6,1');
+                Route::post('{id}/wechat-draft/retry', [WeChatDraftController::class, 'retry'])->whereNumber('id')->middleware('throttle:6,1');
+                Route::post('{id}/wechat-draft/check', [WeChatDraftController::class, 'reconcile'])->whereNumber('id')->middleware('throttle:6,1');
                 if (config('geo.zhihu_draft_sync_enabled', true)) {
                     Route::post('{id}/draft-payload', [ManualPublicationController::class, 'draftPayload'])->whereNumber('id');
                     Route::post('{id}/zhihu-draft', [ManualPublicationController::class, 'recordZhihuDraft'])->whereNumber('id');
@@ -1025,12 +1016,12 @@ Route::prefix('v1')
                 //   收窄成 admin 会让 editor 建不了单。
                 //   写收到 manual_publish:settings（仅 admin）—— 人设 / 账号是全租户共用的主数据，
                 //   一个人改错影响所有单，与上游把设置页挂在超管下同义。
-                Route::get('{id}/weibo-draft', [\App\Http\Controllers\Api\V1\WeiboDraftController::class, 'show'])->whereNumber('id');
-                Route::post('{id}/weibo-draft/start', [\App\Http\Controllers\Api\V1\WeiboDraftController::class, 'start'])->whereNumber('id')->middleware('throttle:10,1');
-                Route::post('{id}/weibo-draft/progress', [\App\Http\Controllers\Api\V1\WeiboDraftController::class, 'progress'])->whereNumber('id')->middleware('throttle:60,1');
-                Route::get('{id}/browser-draft', [\App\Http\Controllers\Api\V1\GraphicBrowserDraftController::class, 'show'])->whereNumber('id');
-                Route::post('{id}/browser-draft/start', [\App\Http\Controllers\Api\V1\GraphicBrowserDraftController::class, 'start'])->whereNumber('id')->middleware('throttle:10,1,browser-draft-start');
-                Route::post('{id}/browser-draft/progress', [\App\Http\Controllers\Api\V1\GraphicBrowserDraftController::class, 'progress'])->whereNumber('id')->middleware('throttle:60,1,browser-draft-progress');
+                Route::get('{id}/weibo-draft', [WeiboDraftController::class, 'show'])->whereNumber('id');
+                Route::post('{id}/weibo-draft/start', [WeiboDraftController::class, 'start'])->whereNumber('id')->middleware('throttle:10,1');
+                Route::post('{id}/weibo-draft/progress', [WeiboDraftController::class, 'progress'])->whereNumber('id')->middleware('throttle:60,1');
+                Route::get('{id}/browser-draft', [GraphicBrowserDraftController::class, 'show'])->whereNumber('id');
+                Route::post('{id}/browser-draft/start', [GraphicBrowserDraftController::class, 'start'])->whereNumber('id')->middleware('throttle:10,1,browser-draft-start');
+                Route::post('{id}/browser-draft/progress', [GraphicBrowserDraftController::class, 'progress'])->whereNumber('id')->middleware('throttle:60,1,browser-draft-progress');
                 Route::get('settings/personas', [ManualPublicationSettingsController::class, 'listPersonas']);
                 Route::get('settings/accounts', [ManualPublicationSettingsController::class, 'listAccounts']);
 
@@ -1040,8 +1031,8 @@ Route::prefix('v1')
 
                     Route::post('settings/accounts', [ManualPublicationSettingsController::class, 'storeAccount']);
                     Route::put('settings/accounts/{id}', [ManualPublicationSettingsController::class, 'updateAccount']);
-                    Route::get('settings/accounts/{id}/wechat-connection', [\App\Http\Controllers\Api\V1\WeChatDraftController::class, 'connection'])->whereNumber('id');
-                    Route::post('settings/accounts/{id}/wechat-connection', [\App\Http\Controllers\Api\V1\WeChatDraftController::class, 'connect'])->whereNumber('id')->middleware('throttle:6,1');
+                    Route::get('settings/accounts/{id}/wechat-connection', [WeChatDraftController::class, 'connection'])->whereNumber('id');
+                    Route::post('settings/accounts/{id}/wechat-connection', [WeChatDraftController::class, 'connect'])->whereNumber('id')->middleware('throttle:6,1');
                 });
             });
         }
@@ -1060,9 +1051,7 @@ Route::middleware(['auth:sanctum', 'can:platform:operations', 'log-admin-activit
 
     // 协调点 B — 跨租户订单明细 + 风险收入聚合（读）
 
-
     // 协调点 C — 付款异常处理（写，自动审计）
-
 
     // 协调点 D — 暂停 / 恢复租户（写，自动审计）
     Route::post('tenants/{tenant}/pause', [PlatformAdminController::class, 'pauseTenant'])
@@ -1071,10 +1060,10 @@ Route::middleware(['auth:sanctum', 'can:platform:operations', 'log-admin-activit
         ->name('platform.tenants.recover');
 
     // 实例级品牌标识（登录页 + 默认工作台 Logo 与名称；仅 platform:operations）
-    Route::post('branding', [\App\Http\Controllers\Api\V1\BrandingController::class, 'updateInstance'])
+    Route::post('branding', [BrandingController::class, 'updateInstance'])
         ->middleware('throttle:30,1')
         ->name('platform.branding.update');
-    Route::delete('branding', [\App\Http\Controllers\Api\V1\BrandingController::class, 'resetInstance'])
+    Route::delete('branding', [BrandingController::class, 'resetInstance'])
         ->middleware('throttle:30,1')
         ->name('platform.branding.reset');
 

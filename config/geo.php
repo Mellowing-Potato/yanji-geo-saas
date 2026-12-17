@@ -1,8 +1,10 @@
 <?php
 
 // Legacy thresholds must be explicitly migrated with the database cutover.
-foreach (['GEO_VISIBILITY_MIN_BALANCE_FEN','GEO_AI_BALANCE_GATE_MIN_FEN','GEO_AI_BALANCE_GATE_MIN_FEN_TEXT'] as $legacyPointSetting) {
-    if (env($legacyPointSetting) !== null) throw new RuntimeException('积分配置需升级：'.$legacyPointSetting.' 请改用 POINTS 名称并按旧值乘 5。');
+foreach (['GEO_VISIBILITY_MIN_BALANCE_FEN', 'GEO_AI_BALANCE_GATE_MIN_FEN', 'GEO_AI_BALANCE_GATE_MIN_FEN_TEXT'] as $legacyPointSetting) {
+    if (env($legacyPointSetting) !== null) {
+        throw new RuntimeException('积分配置需升级：'.$legacyPointSetting.' 请改用 POINTS 名称并按旧值乘 5。');
+    }
 }
 unset($legacyPointSetting);
 
@@ -254,11 +256,13 @@ return [
     //
     // ⚠️ env 名与计划书 §11.2 老板生产操作命令逐字一致（GEO_VISIBILITY_PANEL_ENABLED），
     //    改名会让生产 env 写下去不生效。
-    'visibility_panel_enabled' => filter_var(env('GEO_VISIBILITY_PANEL_ENABLED',  true), FILTER_VALIDATE_BOOL),
+    'visibility_panel_enabled' => filter_var(env('GEO_VISIBILITY_PANEL_ENABLED', true), FILTER_VALIDATE_BOOL),
     // Paid visibility POSTs require a durable account/body claim before dispatch.
     'visibility_run_claim_required' => true,
     // Paid title POSTs require a durable owner/body claim before model dispatch.
     'title_generation_claim_required' => true,
+    // Paid article quick-polish POSTs require a durable owner/article/body claim before model dispatch.
+    'article_polish_claim_required' => true,
     // Async paid skills require an owner/body claim before queue dispatch.
     'skill_execution_claim_required' => true,
 
@@ -277,7 +281,6 @@ return [
         // 方舟 key 只进生产 secrets/geo.env（本地 .env 到不了生产，.dockerignore 已排除）。
 
         // 端点固定北京区 Responses API；改这里必须同时过 AiProviderEndpointPolicy 白名单。
-
 
         // 梯度约束：网关240 < HTTP 250..260 < Job 280 < worker 300 < retry_after 600。
         'http_timeout' => (int) env('GEO_VISIBILITY_HTTP_TIMEOUT', 250),
