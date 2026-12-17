@@ -12,6 +12,7 @@ use App\Models\ImageLibrary;
 use App\Models\Project;
 use App\Services\Content\ArticleGeoReadinessAnalyzer;
 use App\Services\Content\ArticleMarkdownRenderer;
+use App\Services\Content\ArticlePublishMetaBuilder;
 use App\Services\Content\ArticleTrashService;
 use App\Services\Content\ArticleWordExporter;
 use App\Services\Content\EditorAssetService;
@@ -19,6 +20,7 @@ use App\Services\Content\WeChatArticleExporter;
 use App\Services\Distribution\ExternalTakedownService;
 use App\Services\Geo\FactCards\BrandFactPageConsistencyService;
 use App\Services\Reports\ExportFilename;
+use App\Support\Concerns\RecordsSensitiveAction;
 use App\Support\OperationalTextRedactor;
 use App\Support\TenantContext;
 use Illuminate\Http\JsonResponse;
@@ -28,7 +30,6 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
-use App\Support\Concerns\RecordsSensitiveAction;
 class ArticleController extends Controller
 {
     use RecordsSensitiveAction;
@@ -239,6 +240,29 @@ class ArticleController extends Controller
     }
 
     /**
+     * GET /api/v1/articles/{article}/publish-meta
+     * 零模型费用确定性生成独立站发布元数据（SEO / OpenGraph / Schema.org JSON-LD @graph / 安全 <head> 片段）。
+     */
+    public function publishMeta(Article $article, ArticlePublishMetaBuilder $publishMetaBuilder): JsonResponse
+    {
+        $this->ensureCurrentTenantArticle($article);
+
+        $project = Project::query()
+            ->where('tenant_id', TenantContext::id())
+            ->whereKey($article->project_id)
+            ->firstOrFail();
+
+        return response()->json([
+            'object' => 'article_publish_meta',
+            'article_id' => (int) $article->id,
+            'project_id' => (int) $project->id,
+            'version' => (int) ($article->version ?? 1),
+            'model_calls' => 0,
+            'publish_meta' => $publishMetaBuilder->build($article, $project),
+        ]);
+    }
+
+    /**
      * POST /api/v1/articles/geo-readiness/preview
      * 纯内存只读 GEO 就绪度体检预览（不落库、零模型费用）。
      */
@@ -428,7 +452,9 @@ class ArticleController extends Controller
     public function submitForReview(Request $request, Article $article): JsonResponse
     {
         $this->ensureCurrentTenantArticle($article);
-        if ($article->status === 'pending') return response()->json($this->articlePayload($article));
+        if ($article->status === 'pending') {
+            return response()->json($this->articlePayload($article));
+        }
         abort_unless(in_array($article->status, ['draft', 'editing'], true), 409, '当前文章状态不能提交审核。');
 
         $validated = $request->validate([
@@ -453,7 +479,9 @@ class ArticleController extends Controller
     public function approve(Request $request, Article $article): JsonResponse
     {
         $this->ensureCurrentTenantArticle($article);
-        if ($article->status === 'approved') return response()->json($this->articlePayload($article));
+        if ($article->status === 'approved') {
+            return response()->json($this->articlePayload($article));
+        }
         abort_unless($article->status === 'pending', 409, '文章需要先提交审核。');
 
         $validated = $request->validate([

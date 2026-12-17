@@ -385,6 +385,9 @@ Route::prefix('v1')
         Route::get('articles/{article}/geo-readiness', [ArticleController::class, 'geoReadiness'])
             ->middleware('can:article:view', 'scope:articles:read');
 
+        Route::get('articles/{article}/publish-meta', [ArticleController::class, 'publishMeta'])
+            ->middleware('can:article:view', 'scope:articles:read');
+
         Route::post('articles/{article}/quick-polish/claim', [ArticleQuickPolishController::class, 'claim'])
             ->middleware('can:article:edit', 'scope:articles:write');
 
