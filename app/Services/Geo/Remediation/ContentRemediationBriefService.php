@@ -981,7 +981,6 @@ final class ContentRemediationBriefService
     }
 
     /**
-     * @param  mixed  $raw
      * @return list<string>
      */
     private function normalizeStringList(mixed $raw, int $maxItems, int $maxLength): array
@@ -1008,7 +1007,6 @@ final class ContentRemediationBriefService
     }
 
     /**
-     * @param  mixed  $raw
      * @return list<string>
      */
     private function normalizeHttpUrlList(mixed $raw): array

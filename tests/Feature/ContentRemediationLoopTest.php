@@ -17,6 +17,7 @@ use App\Models\User;
 use App\Support\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Laravel\Sanctum\Sanctum;
 use LogicException;
@@ -397,7 +398,7 @@ class ContentRemediationLoopTest extends TestCase
         Sanctum::actingAs($admin, ['*']);
 
         $now = $this->anchorTime->toDateTimeString();
-        $cardId = (int) \Illuminate\Support\Facades\DB::table('project_brand_fact_cards')->insertGetId([
+        $cardId = (int) DB::table('project_brand_fact_cards')->insertGetId([
             'tenant_id' => $tenant->id,
             'project_id' => $project->id,
             'created_by' => $admin->id,
@@ -419,7 +420,7 @@ class ContentRemediationLoopTest extends TestCase
             'updated_at' => $now,
         ]);
 
-        $auditRunId = (int) \Illuminate\Support\Facades\DB::table('project_fact_audit_runs')->insertGetId([
+        $auditRunId = (int) DB::table('project_fact_audit_runs')->insertGetId([
             'tenant_id' => $tenant->id,
             'project_id' => $project->id,
             'created_by' => $admin->id,
@@ -441,7 +442,7 @@ class ContentRemediationLoopTest extends TestCase
         ]);
 
         $insertConflict = function (string $verdict, string $humanStatus, string $claim) use ($tenant, $project, $auditRunId, $cardId, $now): int {
-            return (int) \Illuminate\Support\Facades\DB::table('project_fact_conflicts')->insertGetId([
+            return (int) DB::table('project_fact_conflicts')->insertGetId([
                 'tenant_id' => $tenant->id,
                 'project_id' => $project->id,
                 'audit_run_id' => $auditRunId,

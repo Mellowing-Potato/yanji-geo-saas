@@ -24,6 +24,7 @@ use App\Services\Geo\ProjectWritingGroundTruthBuilder;
 use App\Services\SkillAgent\RenderBridgeService;
 use App\Services\SkillAgent\SkillAgentRunnerService;
 use App\Services\SkillAgent\SkillAssetLoader;
+use App\Services\SkillAgent\SkillAssets;
 use App\Services\SkillAgent\SkillPromptBuilder;
 use App\Services\SkillAgent\SkillRunPreparer;
 use App\Support\TenantContext;
@@ -34,6 +35,15 @@ use Tests\TestCase;
 class SkillFactCardGroundingTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config([
+            'geo.skills_repo_path' => '',
+            'geo.skill_overlay_path' => base_path('skill-overlays'),
+        ]);
+    }
 
     protected function tearDown(): void
     {
@@ -351,12 +361,26 @@ class SkillFactCardGroundingTest extends TestCase
             );
         });
 
+        $stubAssets = new SkillAssets(
+            'yao-geo-explainer-builder',
+            '# 解释型文章方法论',
+            [],
+            '/skills/render_yao_geo_explainer_builder.py',
+            '{"title":"示例"}',
+            true,
+        );
+        $mockAssetLoader = $this->createMock(SkillAssetLoader::class);
+        $mockAssetLoader->method('loadAll')->willReturn($stubAssets);
+
+        $mockRenderBridge = $this->createMock(RenderBridgeService::class);
+        $mockRenderBridge->method('hasRenderScript')->willReturn(true);
+
         $runner = new SkillAgentRunnerService(
             app(SkillRegistry::class),
             $mockAi,
             $this->createMock(KnowledgeRetrieval::class),
-            new SkillAssetLoader,
-            new RenderBridgeService,
+            $mockAssetLoader,
+            $mockRenderBridge,
             app(PromptTemplateService::class),
             app(ModelUsageRecorder::class),
         );

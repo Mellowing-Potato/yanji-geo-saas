@@ -18,16 +18,27 @@ use Tests\TestCase;
 class SkillAssetOverlayTest extends TestCase
 {
     private string $tmpRoot;
+
     private string $overlayRoot;
+
     private string $skillsRoot;
+
+    /** @var array{0: string|false, 1: mixed, 2: mixed} */
+    private array $previousSkillsEnv;
 
     protected function setUp(): void
     {
         parent::setUp();
 
-        $this->tmpRoot = sys_get_temp_dir() . '/skill-overlay-' . uniqid();
-        $this->overlayRoot = $this->tmpRoot . '/overlay';
-        $this->skillsRoot = $this->tmpRoot . '/skills';
+        $this->previousSkillsEnv = [
+            getenv('SKILLS_REPO_PATH'),
+            $_ENV['SKILLS_REPO_PATH'] ?? null,
+            $_SERVER['SKILLS_REPO_PATH'] ?? null,
+        ];
+
+        $this->tmpRoot = sys_get_temp_dir().'/skill-overlay-'.uniqid();
+        $this->overlayRoot = $this->tmpRoot.'/overlay';
+        $this->skillsRoot = $this->tmpRoot.'/skills';
         mkdir($this->overlayRoot, 0755, true);
         mkdir($this->skillsRoot, 0755, true);
 
@@ -37,6 +48,19 @@ class SkillAssetOverlayTest extends TestCase
 
     protected function tearDown(): void
     {
+        [$process, $envVal, $serverVal] = $this->previousSkillsEnv;
+        putenv($process === false ? 'SKILLS_REPO_PATH' : 'SKILLS_REPO_PATH='.$process);
+        if ($envVal === null) {
+            unset($_ENV['SKILLS_REPO_PATH']);
+        } else {
+            $_ENV['SKILLS_REPO_PATH'] = $envVal;
+        }
+        if ($serverVal === null) {
+            unset($_SERVER['SKILLS_REPO_PATH']);
+        } else {
+            $_SERVER['SKILLS_REPO_PATH'] = $serverVal;
+        }
+
         $this->removeTree($this->tmpRoot);
         parent::tearDown();
     }
@@ -84,7 +108,7 @@ class SkillAssetOverlayTest extends TestCase
         $this->writeScript($this->skillsRoot, 'demo-skill', '# 挂载树里那份（旧的）');
         $this->writeScript($this->overlayRoot, 'demo-skill', '# 覆盖层那份（修好的）');
 
-        $script = (new SkillAssetLoader())->getRenderScript('demo-skill');
+        $script = (new SkillAssetLoader)->getRenderScript('demo-skill');
 
         $this->assertNotNull($script);
         $this->assertStringStartsWith($this->overlayRoot, $script);
@@ -96,7 +120,7 @@ class SkillAssetOverlayTest extends TestCase
         // 另外 18 个技能走的就是这条路，断了它们会一起哑掉。
         $this->writeScript($this->skillsRoot, 'upstream-skill', '# 上游那份');
 
-        $script = (new SkillAssetLoader())->getRenderScript('upstream-skill');
+        $script = (new SkillAssetLoader)->getRenderScript('upstream-skill');
 
         $this->assertNotNull($script);
         $this->assertStringStartsWith($this->skillsRoot, $script);
@@ -104,7 +128,7 @@ class SkillAssetOverlayTest extends TestCase
 
     public function test_returns_null_when_neither_side_has_a_script(): void
     {
-        $this->assertNull((new SkillAssetLoader())->getRenderScript('nowhere-skill'));
+        $this->assertNull((new SkillAssetLoader)->getRenderScript('nowhere-skill'));
     }
 
     public function test_example_json_also_prefers_the_overlay(): void
@@ -114,7 +138,7 @@ class SkillAssetOverlayTest extends TestCase
         $this->writeExample($this->skillsRoot, 'demo-skill', ['shape' => 'old']);
         $this->writeExample($this->overlayRoot, 'demo-skill', ['shape' => 'new']);
 
-        $example = (new SkillAssetLoader())->loadExampleJson('demo-skill');
+        $example = (new SkillAssetLoader)->loadExampleJson('demo-skill');
 
         $this->assertSame(['shape' => 'new'], $example);
     }
