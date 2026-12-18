@@ -1,5 +1,22 @@
 # 版本变化
 
+## v0.6.0（2026-12-18，目标版本准备中，尚未打标发布）— GEO 内容工作台 v2.0 原生实证能力闭环（M0–M5）、本机 Magpie 轻改实测与依赖安全升级
+
+> 本节为目标版本 `v0.6.0` 的发布前准备记录；正式版本标签、四平台免 Docker 便携包与双架构 Docker 镜像尚未发布，`portable/release-pin.json` 与文档下载入口仍保留在已发布的 **`v0.5.0`**，待正式发行流全绿并通过校验后再统一切换。
+
+- **M0–M1 上游技能底座修正与零模型费 GEO 就绪度确定性体检（PR #87 · `3fa0f80`）**：在不动 `resources/skills/upstream-lock.json` 与 `AiVisibilityEntityConfigService` 监测口径哈希前提下，修正多引擎监测能力提示词边界；新增 `ArticleGeoReadinessAnalyzer`（四维加权、段落直接作答就绪率硬封顶、8 大证据块、RAG 六步漏斗、版本前后对比与品牌事实卡一致性确定性核查）、`GET /api/v1/articles/{id}/geo-readiness`、`POST /api/v1/articles/geo-readiness/preview` 与 `public/geo-article-readiness.js`，并联动站点诊断 GEO-04 卡片与 GEO-03 内容翻新摘要。
+- **M2 项目内容实体档案、L1/L2 引语库与全写作真值注入（PR #87 · `3fa0f80`）**：新增 `ProjectContentEntityProfileService`、`ProjectWritingGroundTruthBuilder`、`GET/PUT /api/v1/projects/{id}/content-entity-profile` 与 `public/geo-entity-profile.js`，在项目主页维护 Organization/WebSite/`sameAs`/ContactPoint 与 L1/L2 具名引语白名单，并将生效品牌事实卡与实体档案自动注入全写作与接力链路（共享一致快照）；同步落地对比/榜单两段式正文附录剥离与 `JsonLdConsistencyAnalyzer` 一致性核验。
+- **M3 原生「轻改 vs 深改」双轨内容改写工作流（PR #87 · `3fa0f80`）**：新增 `2026_12_18_000001_create_article_polish_claims_table` 迁移、`ArticleGeoQuickPolishService`、`ArticlePolishCheckpoint`、`ArticleQuickPolishController` 与 `public/geo-article-polish.js`；轻改严格执行 `claim → quick-polish → seen` 付费幂等确认与未知结果冻结不重发，生成前后就绪度对比与事实卡复核预览而不覆写原稿，确认 `apply`（0 额外模型费）对已发布/已审文章强制退回 `draft` 并保存新版本快照（绝不自动发布）；深改保持 `auto_execute=false` 零费用预填跳转「内容优化」技能。
+- **M4 结构化标题包、站内防蚕食查重与独立站 Publish Meta / JSON-LD `@graph`（PR #87 · `3fa0f80`）**：新增 `TitleGeoEvaluator`、`ArticlePublishMetaBuilder`、`GET /api/v1/articles/{id}/publish-meta`、`public/geo-title-packages.js` 与 `public/geo-article-publish-meta.js`；标题库与标题报告输出 6 字段标题包、中英等宽字数评价、同项目非回收站文章防蚕食预警（相似度 `>= 0.65`）与零费用写作/新建草稿移交；独立站元数据面板仅基于项目实体档案、署名作者与正文确定性生成 `Organization/WebSite/Person/Article/HowTo/FAQPage` `@graph` 与 `<head>` 片段（零编造、`</script>` XSS 安全转义、剪贴板诚实失败回退），国内三方渠道复制正文保持零 JSON-LD 混入。
+- **M5 真机浏览器走查缺陷修复、测试隔离与上游安全升级（PR #87 · `13aeb83` / `196f519` / `dd3238a`）**：
+  - 真实浏览器走查拦下并修复多版本文章抽屉 `MutationObserver` 微任务死循环卡死、打开抽屉重复请求 `/publish-meta` 及未选项目查重误显 `无站内撞题` 3 项前端缺陷（补齐不动点与去重 JS 回归测试）；
+  - 修复 `AutomationDynamicInputTest` / `TaskOrchestrationTest` / `GeoMvpWorkflowTest` / `GeoAnalysisReliabilityTest` 的 `reports` 磁盘跨用例隔离；
+  - 最小化升级 `composer.lock` 中 `guzzlehttp/guzzle`、`symfony/*`（6 项）与 `vlucas/phpdotenv` 修复上游安全通告（`composer audit --locked` 与 `npm audit --package-lock-only` 均为 0 漏洞），同步对齐 `THIRD_PARTY_NOTICES.md` 全部 128 项依赖。
+
+**合入前 CI 与本机实测已跑：** PR #87（`3fa0f80`，head `dd3238a`）在合入 `main` 前通过全部 6/6 云端检查（双架构 SQLite + PostgreSQL 全量 PHPUnit、全量 `npm run test:js`、依赖审计、3 平台 `Portable Runtime Verification` 与 `PR Body Check`）；macOS Apple Silicon 本机隔离实例（`127.0.0.1:8099`）已完成 5 条核心交互路径的真实浏览器走查，并接入本机 Magpie（`0.1.6606` / `qwen-token-plan/qwen3.8-flash`）完整实测路径 2 真实模型轻改预览（`90 → 97`、冲突 `1 → 0`）→ 确认保存 `v3`（自动退回 `draft`，0 额外模型费）→ `v2 ↔ v3` 就绪度对比 → `v3` 独立站 `@graph` 元数据渲染。
+
+**未跑 / 待验收：** `v0.6.0` 正式打标触发的 12 项发行流（含四平台便携包冷装、双架构 GHCR 镜像及 macOS/Windows 四项公开标准安装入口验收）；正式发版后经公开 `sh install.sh` 升级或全新安装 `v0.6.0` 便携包实测；非 Magpie 第三方直连文本模型轻改实测；以及历史延续待验收项（国内渠道真实账号验收、带杀软 Windows 个人机跨版本升级等）。
+
 ## v0.5.0（2026-12-15，已发布）— 国内开放信源发布链路、浏览器草稿助手 `0.7.0`、用户确认公开链接回传与全流程自测体验升级
 
 已通过 [GitHub Release v0.5.0](https://github.com/Mellowing-Potato/yanji-geo-saas/releases/tag/v0.5.0) 正式发布，对应构建源 `fb8ae161ca89b763fd7d6cbd8c2c87f3c7c06fc3`，统一 `SHA256SUMS` 摘要为 `97fe4e22e13f4895f9cbe9a7c1f6329cb9a3ca5883deaca919efa19d5f1c36cd`；`v0.4.3`、`v0.4.2`、`v0.4.1`、`v0.4.0`、`v0.3.1`、`v0.3.0`、`v0.2.0`、`v0.1.3`、`v0.1.2`、`v0.1.1` 与 `v0.1.0` 的历史标签与资产保持不变。
