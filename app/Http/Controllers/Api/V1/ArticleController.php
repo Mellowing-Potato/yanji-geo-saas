@@ -10,13 +10,17 @@ use App\Models\ArticleVersion;
 use App\Models\Author;
 use App\Models\ImageLibrary;
 use App\Models\Project;
+use App\Services\Content\ArticleGeoReadinessAnalyzer;
 use App\Services\Content\ArticleMarkdownRenderer;
-use App\Services\Content\ArticleWordExporter;
+use App\Services\Content\ArticlePublishMetaBuilder;
 use App\Services\Content\ArticleTrashService;
+use App\Services\Content\ArticleWordExporter;
 use App\Services\Content\EditorAssetService;
 use App\Services\Content\WeChatArticleExporter;
 use App\Services\Distribution\ExternalTakedownService;
+use App\Services\Geo\FactCards\BrandFactPageConsistencyService;
 use App\Services\Reports\ExportFilename;
+use App\Support\Concerns\RecordsSensitiveAction;
 use App\Support\OperationalTextRedactor;
 use App\Support\TenantContext;
 use Illuminate\Http\JsonResponse;
@@ -26,7 +30,6 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
-use App\Support\Concerns\RecordsSensitiveAction;
 class ArticleController extends Controller
 {
     use RecordsSensitiveAction;
@@ -38,6 +41,8 @@ class ArticleController extends Controller
         private readonly ArticleTrashService $articleTrash,
         private readonly ExternalTakedownService $takedown,
         private readonly ArticleMarkdownRenderer $markdownRenderer,
+        private readonly ArticleGeoReadinessAnalyzer $readinessAnalyzer,
+        private readonly BrandFactPageConsistencyService $brandFactConsistency,
     ) {}
 
     /**
@@ -124,6 +129,195 @@ class ArticleController extends Controller
             'article_id' => $article->id,
             'version' => $article->version,
             'html' => $this->markdownRenderer->renderMarkdown((string) $article->body_markdown),
+        ]);
+    }
+
+    /**
+     * GET /api/v1/articles/{article}/geo-readiness
+     * 零模型费用确定性 GEO 就绪度体检 + 生效品牌事实卡一致性核查 + 可选历史版本对比。
+     */
+    public function geoReadiness(Request $request, Article $article): JsonResponse
+    {
+        $this->ensureCurrentTenantArticle($article);
+
+        $validated = $request->validate([
+            'compare_version_id' => 'nullable|integer|min:1',
+            'lang' => 'nullable|string|in:auto,zh,en',
+        ]);
+
+        $project = Project::query()
+            ->where('tenant_id', TenantContext::id())
+            ->whereKey($article->project_id)
+            ->firstOrFail();
+
+        $lang = (string) ($validated['lang'] ?? 'auto');
+        $factConsistency = $this->brandFactConsistency->evaluate(
+            $project,
+            (string) ($article->body_markdown ?? ''),
+            (string) ($article->title ?? ''),
+        );
+        $hasCleanActiveFactCards = ($factConsistency['active_cards_checked_count'] ?? 0) > 0
+            && ($factConsistency['high_severity_count'] ?? 0) === 0;
+
+        $readiness = $this->readinessAnalyzer->analyze((string) ($article->body_markdown ?? ''), [
+            'format' => 'markdown',
+            'lang' => $lang,
+            'site_domain' => $project->brand_url,
+            'title' => $article->title,
+            'seo_title' => $article->seo_title,
+            'seo_description' => $article->seo_description,
+            'canonical_url' => $article->canonical_url,
+            'og' => [
+                'title' => $article->og_title,
+                'description' => $article->og_description,
+                'image' => $article->og_image,
+            ],
+            'has_entity_fact_card' => $hasCleanActiveFactCards,
+        ]);
+
+        $versionComparison = null;
+        if (! empty($validated['compare_version_id'])) {
+            $compareVersion = ArticleVersion::query()
+                ->where('tenant_id', TenantContext::id())
+                ->where('article_id', $article->id)
+                ->whereKey((int) $validated['compare_version_id'])
+                ->first();
+
+            if (! $compareVersion) {
+                abort(404);
+            }
+
+            $beforeFactConsistency = $this->brandFactConsistency->evaluate(
+                $project,
+                (string) ($compareVersion->body_markdown ?? ''),
+                (string) ($compareVersion->title ?? ''),
+            );
+            $beforeHasCleanActiveFactCards = ($beforeFactConsistency['active_cards_checked_count'] ?? 0) > 0
+                && ($beforeFactConsistency['high_severity_count'] ?? 0) === 0;
+
+            $beforeReadiness = $this->readinessAnalyzer->analyze((string) ($compareVersion->body_markdown ?? ''), [
+                'format' => 'markdown',
+                'lang' => $lang,
+                'site_domain' => $project->brand_url,
+                'title' => $compareVersion->title,
+                'seo_title' => $compareVersion->seo_title,
+                'seo_description' => $compareVersion->seo_description,
+                'canonical_url' => $compareVersion->canonical_url,
+                'og' => [
+                    'title' => $compareVersion->og_title,
+                    'description' => $compareVersion->og_description,
+                    'image' => $compareVersion->og_image,
+                ],
+                'has_entity_fact_card' => $beforeHasCleanActiveFactCards,
+            ]);
+
+            $compared = $this->readinessAnalyzer->compare($beforeReadiness, $readiness);
+            $versionComparison = [
+                'compared_version' => [
+                    'id' => $compareVersion->id,
+                    'version' => $compareVersion->version,
+                    'title' => $compareVersion->title,
+                    'created_at' => $compareVersion->created_at?->toISOString(),
+                ],
+                'before' => $compared['before'],
+                'delta' => array_merge($compared['delta'], [
+                    'fact_conflict_count_delta' => (int) ($factConsistency['conflict_count'] ?? 0)
+                        - (int) ($beforeFactConsistency['conflict_count'] ?? 0),
+                ]),
+                'before_fact_card_consistency' => $beforeFactConsistency,
+            ];
+        }
+
+        return response()->json([
+            'article_id' => $article->id,
+            'project_id' => $article->project_id,
+            'version' => $article->version,
+            'model_calls' => 0,
+            'readiness' => $readiness,
+            'fact_card_consistency' => $factConsistency,
+            'version_comparison' => $versionComparison,
+        ]);
+    }
+
+    /**
+     * GET /api/v1/articles/{article}/publish-meta
+     * 零模型费用确定性生成独立站发布元数据（SEO / OpenGraph / Schema.org JSON-LD @graph / 安全 <head> 片段）。
+     */
+    public function publishMeta(Article $article, ArticlePublishMetaBuilder $publishMetaBuilder): JsonResponse
+    {
+        $this->ensureCurrentTenantArticle($article);
+
+        $project = Project::query()
+            ->where('tenant_id', TenantContext::id())
+            ->whereKey($article->project_id)
+            ->firstOrFail();
+
+        return response()->json([
+            'object' => 'article_publish_meta',
+            'article_id' => (int) $article->id,
+            'project_id' => (int) $project->id,
+            'version' => (int) ($article->version ?? 1),
+            'model_calls' => 0,
+            'publish_meta' => $publishMetaBuilder->build($article, $project),
+        ]);
+    }
+
+    /**
+     * POST /api/v1/articles/geo-readiness/preview
+     * 纯内存只读 GEO 就绪度体检预览（不落库、零模型费用）。
+     */
+    public function previewGeoReadiness(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'project_id' => 'nullable|integer|min:1',
+            'title' => 'nullable|string|max:500',
+            'seo_title' => 'nullable|string|max:255',
+            'seo_description' => 'nullable|string|max:1000',
+            'canonical_url' => 'nullable|string|max:2000',
+            'body_markdown' => 'required|string|max:300000',
+            'format' => 'nullable|string|in:auto,markdown,html',
+            'lang' => 'nullable|string|in:auto,zh,en',
+        ]);
+
+        $project = null;
+        $factConsistency = null;
+        $hasCleanActiveFactCards = false;
+
+        if (! empty($validated['project_id'])) {
+            $project = Project::query()
+                ->where('tenant_id', TenantContext::id())
+                ->whereKey((int) $validated['project_id'])
+                ->first();
+
+            if (! $project) {
+                abort(404);
+            }
+
+            $factConsistency = $this->brandFactConsistency->evaluate(
+                $project,
+                (string) $validated['body_markdown'],
+                (string) ($validated['title'] ?? ''),
+            );
+            $hasCleanActiveFactCards = ($factConsistency['active_cards_checked_count'] ?? 0) > 0
+                && ($factConsistency['high_severity_count'] ?? 0) === 0;
+        }
+
+        $readiness = $this->readinessAnalyzer->analyze((string) $validated['body_markdown'], [
+            'format' => (string) ($validated['format'] ?? 'markdown'),
+            'lang' => (string) ($validated['lang'] ?? 'auto'),
+            'site_domain' => $project?->brand_url,
+            'title' => $validated['title'] ?? null,
+            'seo_title' => $validated['seo_title'] ?? null,
+            'seo_description' => $validated['seo_description'] ?? null,
+            'canonical_url' => $validated['canonical_url'] ?? null,
+            'has_entity_fact_card' => $hasCleanActiveFactCards,
+        ]);
+
+        return response()->json([
+            'project_id' => $project?->id,
+            'model_calls' => 0,
+            'readiness' => $readiness,
+            'fact_card_consistency' => $factConsistency,
         ]);
     }
 
@@ -258,7 +452,9 @@ class ArticleController extends Controller
     public function submitForReview(Request $request, Article $article): JsonResponse
     {
         $this->ensureCurrentTenantArticle($article);
-        if ($article->status === 'pending') return response()->json($this->articlePayload($article));
+        if ($article->status === 'pending') {
+            return response()->json($this->articlePayload($article));
+        }
         abort_unless(in_array($article->status, ['draft', 'editing'], true), 409, '当前文章状态不能提交审核。');
 
         $validated = $request->validate([
@@ -283,7 +479,9 @@ class ArticleController extends Controller
     public function approve(Request $request, Article $article): JsonResponse
     {
         $this->ensureCurrentTenantArticle($article);
-        if ($article->status === 'approved') return response()->json($this->articlePayload($article));
+        if ($article->status === 'approved') {
+            return response()->json($this->articlePayload($article));
+        }
         abort_unless($article->status === 'pending', 409, '文章需要先提交审核。');
 
         $validated = $request->validate([

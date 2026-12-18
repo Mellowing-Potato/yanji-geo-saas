@@ -2,7 +2,10 @@
 
 namespace App\Services\SkillAgent;
 
+use App\Services\Content\ArticleGeoReadinessAnalyzer;
+use App\Services\Content\TitleGeoEvaluator;
 use App\Services\DTOs\SkillBrief;
+use App\Support\TenantContext;
 
 /**
  * 交付内容组装（计划 §7 第 3 步：把 SkillAgentRunnerService 按职责拆小，「渲染/交付」这一块）。
@@ -120,6 +123,33 @@ class SkillDeliveryAssembler
                 }
             }
             unset($candidate);
+
+            $tenantId = TenantContext::id() ? (int) TenantContext::id() : null;
+            $projectId = $brief->projectId > 0 ? $brief->projectId : null;
+            $brandName = trim((string) ($data['brand_name'] ?? data_get($data, 'project.name') ?? $brief->field('brand_name', '')));
+
+            $titlePackages = (new TitleGeoEvaluator)->buildPackages(
+                array_values(array_filter($data['title_candidates'], 'is_array')),
+                [
+                    'tenant_id' => $tenantId,
+                    'project_id' => $projectId,
+                    'brand_name' => $brandName,
+                ],
+            );
+
+            $evalById = [];
+            foreach ($titlePackages as $pkg) {
+                $evalById[$pkg['id']] = $pkg['geo_eval'];
+            }
+            foreach ($data['title_candidates'] as &$candidate) {
+                if (is_array($candidate) && isset($candidate['id'], $evalById[$candidate['id']])) {
+                    $candidate['geo_eval'] = $evalById[$candidate['id']];
+                }
+            }
+            unset($candidate);
+
+            $data['title_packages'] = $titlePackages;
+            $data['packages'] = $titlePackages;
         }
 
         if (str_contains($brief->skillId, 'panorama-audit')) {
@@ -165,11 +195,15 @@ class SkillDeliveryAssembler
             return str_replace('研究覆盖', '计划监测', $text);
         };
         foreach (['analysis_summary', 'summary', 'executive_summary', 'conclusion', 'subtitle'] as $key) {
-            if (is_string($data[$key] ?? null)) $data[$key] = $correctSummary($data[$key]);
+            if (is_string($data[$key] ?? null)) {
+                $data[$key] = $correctSummary($data[$key]);
+            }
         }
         if (is_array($data['summary_cards'] ?? null)) {
             foreach ($data['summary_cards'] as &$card) {
-                if (! is_array($card)) continue;
+                if (! is_array($card)) {
+                    continue;
+                }
                 $label = (string) ($card['label'] ?? $card['key'] ?? '');
                 if (preg_match('/P0/i', $label)) {
                     $card['value'] = $verified ? $p0.' 条' : '待校验';
@@ -184,9 +218,13 @@ class SkillDeliveryAssembler
         if (is_array($data['sections'] ?? null)) {
             foreach ($data['sections'] as &$section) {
                 if (! is_array($section) || ! preg_match('/摘要|速览|概览|结论/u', (string) ($section['title'] ?? ''))
-                    || ! is_array($section['paragraphs'] ?? null)) continue;
+                    || ! is_array($section['paragraphs'] ?? null)) {
+                    continue;
+                }
                 foreach ($section['paragraphs'] as &$paragraph) {
-                    if (! is_string($paragraph)) continue;
+                    if (! is_string($paragraph)) {
+                        continue;
+                    }
                     $paragraph = $correctSummary($paragraph);
                 }
                 unset($paragraph);
@@ -235,6 +273,10 @@ class SkillDeliveryAssembler
             }
 
             return implode("\n\n", $lines)."\n";
+        }
+
+        if (str_contains($skillId, 'comparison-builder') || str_contains($skillId, 'ranking-article-builder')) {
+            return $this->extractComparisonOrRankingPublishableBody($structured, $fallback);
         }
 
         if (! str_contains($skillId, 'explainer-builder')) {
@@ -331,6 +373,7 @@ class SkillDeliveryAssembler
                     || trim($candidate['id']) === '' || ! is_string($candidate['title'] ?? null)
                     || trim($candidate['title']) === '') {
                     $issues[] = '候选标题缺少 ID 或标题';
+
                     continue;
                 }
                 $ids[] = trim($candidate['id']);
@@ -491,5 +534,316 @@ class SkillDeliveryAssembler
         $report['next_action'] = $report['passed'] ? '可交付' : '修复后重新检查';
 
         return $report;
+    }
+
+    /**
+     * 在内容生产类技能的质量报告上附挂零费用只读 geo_readiness 诊断摘要。
+     * 严守门禁边界：不修改 passed / blocking / score / checks / issues。
+     *
+     * @param  array<string, mixed>  $report
+     * @param  array<string, mixed>|null  $structured
+     * @return array<string, mixed>
+     */
+    public function withGeoReadinessSummary(
+        array $report,
+        string $skillId,
+        string $publishableContent,
+        ?array $structured = null,
+    ): array {
+        if (! SkillPromptBuilder::isEmpiricalWritingSkill($skillId)) {
+            return $report;
+        }
+
+        $trimmed = trim($publishableContent);
+        if ($trimmed === '') {
+            return $report;
+        }
+
+        $title = is_array($structured) && is_string($structured['title'] ?? null)
+            ? trim($structured['title'])
+            : '';
+
+        $analysis = (new ArticleGeoReadinessAnalyzer)->analyze($trimmed, [
+            'fmt' => 'markdown',
+            'title' => $title,
+        ]);
+
+        $report['geo_readiness'] = [
+            'read_only' => true,
+            'overall_score' => $analysis['overall_score'] ?? 0,
+            'grade' => $analysis['grade'] ?? 'D',
+            'detected_lang' => $analysis['detected_lang'] ?? 'zh',
+            'dimensions' => $analysis['dimensions'] ?? [],
+            'direct_ready_rate_pct' => $analysis['paragraph_readiness']['direct_ready_rate_pct'] ?? 0,
+            'evidence_blocks_completed' => $analysis['evidence_blocks']['completed_count'] ?? 0,
+            'evidence_blocks_total' => 8,
+            'evidence_blocks' => $analysis['evidence_blocks'] ?? [],
+            'top_issues' => array_slice(is_array($analysis['issues'] ?? null) ? $analysis['issues'] : [], 0, 5),
+        ];
+
+        return $report;
+    }
+
+    /**
+     * 为对比型与榜单型文章技能提取可发布正文（剥离两段式研究依据/参考来源/自检附录；无标记时安全回退原全文）。
+     *
+     * @param  array<string, mixed>  $structured
+     */
+    private function extractComparisonOrRankingPublishableBody(array $structured, string $fallback): string
+    {
+        foreach (['publishable_article', 'publishable_article_markdown', 'article_markdown'] as $key) {
+            $candidate = is_string($structured[$key] ?? null) ? trim($structured[$key]) : '';
+            if ($candidate !== '') {
+                return $this->stripTwoStageEditorialAppendix($candidate, preserveTrailingNewline: true);
+            }
+        }
+
+        $trimmedFallback = ltrim($fallback);
+        $fallbackLooksLikeRawJson = $trimmedFallback === '' || str_starts_with($trimmedFallback, '{');
+        $sections = $structured['article_sections'] ?? $structured['sections'] ?? null;
+        $title = trim((string) ($structured['title'] ?? ''));
+
+        if ($fallbackLooksLikeRawJson && $title !== '' && is_array($sections) && $sections !== []) {
+            $indexedSections = array_values(array_filter($sections, 'is_array'));
+            $sectionHeadings = array_map(
+                static fn (array $sec): string => trim((string) ($sec['heading'] ?? $sec['title'] ?? '')),
+                $indexedSections,
+            );
+
+            $lines = ['# '.$title];
+            foreach ($indexedSections as $idx => $section) {
+                $heading = $sectionHeadings[$idx];
+                if ($heading === '') {
+                    continue;
+                }
+
+                $hasSubsequentSubstantive = false;
+                for ($j = $idx + 1, $total = count($sectionHeadings); $j < $total; $j++) {
+                    if ($sectionHeadings[$j] !== '' && $this->classifyEditorialAppendixHeading($sectionHeadings[$j]) === 'none') {
+                        $hasSubsequentSubstantive = true;
+                        break;
+                    }
+                }
+
+                if ($this->isEditorialAppendixHeading($heading, $hasSubsequentSubstantive)) {
+                    continue;
+                }
+
+                $paragraphs = $section['paragraphs'] ?? $section['body'] ?? $section['content'] ?? [];
+                if (is_string($paragraphs)) {
+                    $paragraphs = [$paragraphs];
+                }
+                if (! is_array($paragraphs)) {
+                    continue;
+                }
+                $cleanParagraphs = array_values(array_filter(array_map(
+                    static fn ($p): string => trim(is_scalar($p) ? (string) $p : ''),
+                    $paragraphs,
+                )));
+                if ($cleanParagraphs === []) {
+                    continue;
+                }
+                $lines[] = '';
+                $lines[] = '## '.$heading;
+                foreach ($cleanParagraphs as $paragraph) {
+                    $lines[] = '';
+                    $lines[] = $paragraph;
+                }
+            }
+
+            if (count($lines) > 1) {
+                return implode("\n", $lines)."\n";
+            }
+        }
+
+        return $this->stripTwoStageEditorialAppendix($fallback, preserveTrailingNewline: false);
+    }
+
+    /**
+     * 剥离两段式 Markdown 中的前置「第一部分：内容主体」包装行及尾部「补充说明/参考来源/研究依据/自检」附录。
+     * 严守三条防误伤边界：
+     * 1) 逐行追踪 ``` / ~~~ 代码围栏，围栏内任何标题一律忽略；
+     * 2) 加粗标题仅识别独立闭合整行（**标题**），绝不误伤行内加粗导语（如 "**补充说明**：..."）；
+     * 3) 前中部「研究方法与评估维度 / 研究方法论」若未带第二部分/Part 2/附录、未搭配参考来源/证据边界/理论对齐，
+     *    且其后仍有实质非附录二级标题，绝不截断。
+     */
+    private function stripTwoStageEditorialAppendix(string $markdown, bool $preserveTrailingNewline): string
+    {
+        if (trim($markdown) === '') {
+            return $markdown;
+        }
+
+        $normalized = str_replace(["\r\n", "\r"], "\n", $markdown);
+        $strippedStageWrapper = false;
+
+        // 移除首行可选的第一段编辑包装标题（仅在非代码围栏首部生效）
+        $stageOneWrapperPattern = '/^\s*#{1,3}\s*(?:(?:第一部分|第一阶段|Part\s*1|Stage\s*1)\s*[:：·\-—]?\s*)?(?:内容主体|可发布正文|文章主体|文章正文)\s*\n+/iu';
+        if (preg_match($stageOneWrapperPattern, $normalized) === 1) {
+            $normalized = preg_replace($stageOneWrapperPattern, '', $normalized, 1) ?? $normalized;
+            $strippedStageWrapper = true;
+        }
+
+        $lines = explode("\n", $normalized);
+        $inFence = false;
+        $fenceChar = '';
+        $fenceLen = 0;
+        $byteOffset = 0;
+
+        /** @var list<array{line_index: int, byte_offset: int, level: int, text: string, class: string}> $headings */
+        $headings = [];
+
+        foreach ($lines as $lineIdx => $line) {
+            $lineByteLen = strlen($line) + 1;
+
+            if (! $inFence) {
+                if (preg_match('/^\s*(`{3,}|~{3,})/', $line, $fm) === 1) {
+                    $inFence = true;
+                    $fenceChar = $fm[1][0];
+                    $fenceLen = strlen($fm[1]);
+                    $byteOffset += $lineByteLen;
+
+                    continue;
+                }
+            } else {
+                $closePattern = '/^\s*'.preg_quote($fenceChar, '/').'{'.$fenceLen.',}\s*$/';
+                if (preg_match($closePattern, $line) === 1) {
+                    $inFence = false;
+                    $fenceChar = '';
+                    $fenceLen = 0;
+                }
+                $byteOffset += $lineByteLen;
+
+                continue;
+            }
+
+            $parsedHeading = $this->extractStandaloneHeadingLine($line);
+            if ($parsedHeading !== null) {
+                $headings[] = [
+                    'line_index' => $lineIdx,
+                    'byte_offset' => $byteOffset,
+                    'level' => $parsedHeading['level'],
+                    'text' => $parsedHeading['text'],
+                    'class' => $this->classifyEditorialAppendixHeading($parsedHeading['text']),
+                ];
+            }
+
+            $byteOffset += $lineByteLen;
+        }
+
+        $headingCount = count($headings);
+        for ($i = 0; $i < $headingCount; $i++) {
+            $candidate = $headings[$i];
+            if ($candidate['class'] === 'none') {
+                continue;
+            }
+
+            if ($candidate['class'] === 'trailing_only') {
+                $hasLaterSubstantiveHeading = false;
+                for ($j = $i + 1; $j < $headingCount; $j++) {
+                    if ($headings[$j]['level'] <= 2 && $headings[$j]['class'] === 'none') {
+                        $hasLaterSubstantiveHeading = true;
+                        break;
+                    }
+                }
+                if ($hasLaterSubstantiveHeading) {
+                    continue;
+                }
+            }
+
+            $prefix = substr($normalized, 0, $candidate['byte_offset']);
+            $compactChars = mb_strlen(preg_replace('/\s+/u', '', $prefix) ?? '', 'UTF-8');
+            if ($compactChars >= 80) {
+                // 同时清理紧贴附录标题上方的分隔线 --- / *** / ___
+                $cleaned = preg_replace('/(?:\n\s*(?:-{3,}|\*{3,}|_{3,})\s*)+\z/u', '', rtrim($prefix)) ?? rtrim($prefix);
+
+                return rtrim($cleaned)."\n";
+            }
+        }
+
+        if ($strippedStageWrapper) {
+            return $preserveTrailingNewline ? rtrim($normalized)."\n" : ltrim($normalized);
+        }
+
+        return $markdown;
+    }
+
+    /**
+     * 识别独立成行的 Markdown ATX 标题或独立闭合加粗标题行（拒绝 "**补充说明**：正文..." 这类行内加粗导语）。
+     *
+     * @return array{level: int, text: string}|null
+     */
+    private function extractStandaloneHeadingLine(string $line): ?array
+    {
+        if (preg_match('/^\s*(#{1,4})\s+(.+?)\s*#*\s*$/u', $line, $m) === 1) {
+            $text = trim($m[2]);
+
+            return $text !== '' ? ['level' => strlen($m[1]), 'text' => $text] : null;
+        }
+
+        if (preg_match('/^\s*\*{2}\s*([^*\n]+?)\s*\*{2}\s*$/u', $line, $m) === 1) {
+            $text = trim($m[1]);
+            if ($text !== '' && mb_strlen($text, 'UTF-8') <= 60 && preg_match('/[。！？；.!;]$/u', $text) !== 1) {
+                return ['level' => 2, 'text' => $text];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * 将标题分类为：
+     * - unconditional: 明确的第二阶段/附录/参考来源/证据边界/自检清单标题，可直接作为附录起点；
+     * - trailing_only: 单独的「补充说明」「研究方法(论)」「研究依据」等，仅当其后已无实质非附录二级标题时才视为尾部附录；
+     * - none: 正文章节标题（如「一、研究方法与评估维度」）。
+     */
+    private function classifyEditorialAppendixHeading(string $heading): string
+    {
+        $trimmed = trim($heading);
+        if ($trimmed === '') {
+            return 'none';
+        }
+
+        // 显式携带「第二部分 / 第二阶段 / Part 2 / Stage 2」前缀的编辑附录章节
+        if (preg_match('/^(?:第二部分|第二阶段|Part\s*2|Stage\s*2)\s*[:：·\-—.]?\s*(.+)$/iu', $trimmed, $m) === 1) {
+            $stageTwoBody = trim($m[1]);
+            if (preg_match('/^(?:补充说明|参考来源|研究依据|研究方法|方法论|发布前自检|自检|GEO\s*(?:优化度评分|自检|合规自查)|附录|改造执行说明|需要用户补充|证据边界|证据核验)/iu', $stageTwoBody) === 1) {
+                return 'unconditional';
+            }
+        }
+
+        // 剥离可选序号前缀（如 "五、" / "5." / "6:"）
+        $core = preg_replace('/^(?:[0-9]+|[一二三四五六七八九十]+)\s*[.、:：)\）·\-—]\s*/u', '', $trimmed) ?? $trimmed;
+        $core = trim($core);
+
+        // 明确附录标题（含附录字样、或搭配参考来源/证据边界/理论对齐/证据台账、或自检/待用户补充清单）
+        $unconditionalPattern = '/^(?:'
+            .'补充说明(?:(?:与|及)(?:参考来源|研究依据|自检(?:清单)?|证据边界))(?:\s*[:：·\-—（(].*)?'
+            .'|参考来源(?:(?:与|及)(?:研究依据|证据边界|核验说明)|台账|清单)?(?:\s*[:：·\-—（(].*)?'
+            .'|研究(?:依据|方法(?:论)?)(?:(?:与|及)(?:参考来源|证据边界|理论对齐|证据台账)|附录)(?:\s*[:：·\-—（(].*)?'
+            .'|(?:发布前)?自检(?:清单|报告|表|与核验|结果)(?:\s*[:：·\-—（(].*)?'
+            .'|GEO\s*(?:优化度评分|自检(?:清单|表)?|合规自查)(?:\s*[:：·\-—（(].*)?'
+            .'|(?:方法论(?:与研究)?)?附录(?:\s*[:：·\-—（(].*|\s+.*|$)'
+            .'|改造执行说明(?:\s*[:：·\-—（(].*)?'
+            .'|需要用户补充(?:确认)?(?:的信息|的事实|清单)?(?:\s*[:：·\-—（(].*)?'
+            .'|证据(?:边界|核验)(?:与待确认项|台账|清单)(?:\s*[:：·\-—（(].*)?'
+            .')$/iu';
+
+        if (preg_match($unconditionalPattern, $core) === 1) {
+            return 'unconditional';
+        }
+
+        // 仅在文末（其后无任何非附录实质二级标题）才作为附录截断的单独方法/补充章节
+        if (preg_match('/^(?:补充说明|研究(?:依据|方法(?:论)?)(?:说明)?)(?:\s*[:：·\-—（(].*)?$/iu', $core) === 1) {
+            return 'trailing_only';
+        }
+
+        return 'none';
+    }
+
+    private function isEditorialAppendixHeading(string $heading, bool $hasSubsequentSubstantiveSection = false): bool
+    {
+        $class = $this->classifyEditorialAppendixHeading($heading);
+
+        return $class === 'unconditional' || ($class === 'trailing_only' && ! $hasSubsequentSubstantiveSection);
     }
 }

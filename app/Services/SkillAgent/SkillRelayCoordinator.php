@@ -109,7 +109,11 @@ class SkillRelayCoordinator
         }
 
         $state = $this->chunkPlan->newChunkState(
-            $prep['chunkSpecs'], $prep['knowledgeContext'], microtime(true), $prep['pageObservation'],
+            $prep['chunkSpecs'],
+            $prep['knowledgeContext'],
+            microtime(true),
+            $prep['pageObservation'],
+            is_array($prep['groundTruthSnapshot'] ?? null) ? $prep['groundTruthSnapshot'] : null,
         );
         $total = count($state['pending']);
 
@@ -169,10 +173,16 @@ class SkillRelayCoordinator
 
         // knowledge_context 与 page_observation 原样传回：绝不重新做 RAG 检索（要花钱的
         // 向量调用），也绝不重新抓一遍客户的站点。
+        $hasGroundTruthSnapshot = array_key_exists('ground_truth_snapshot', $state);
+        $groundTruthSnapshot = is_array($state['ground_truth_snapshot'] ?? null)
+            ? $state['ground_truth_snapshot']
+            : null;
         $prep = $this->runPreparer->prepare(
             $brief,
             (string) ($state['knowledge_context'] ?? ''),
             $this->modelCaller->observationFromState($state),
+            groundTruthOverride: $groundTruthSnapshot,
+            hasGroundTruthOverride: $hasGroundTruthSnapshot,
         );
 
         $llm = $this->chunkRunner->runTask(
@@ -250,10 +260,16 @@ class SkillRelayCoordinator
     {
         $relay = $this->relayFor($brief);
         $state = $relay->state;
+        $hasGroundTruthSnapshot = array_key_exists('ground_truth_snapshot', $state);
+        $groundTruthSnapshot = is_array($state['ground_truth_snapshot'] ?? null)
+            ? $state['ground_truth_snapshot']
+            : null;
         $prep = $this->runPreparer->prepare(
             $brief,
             (string) ($state['knowledge_context'] ?? ''),
             $this->modelCaller->observationFromState($state),
+            groundTruthOverride: $groundTruthSnapshot,
+            hasGroundTruthOverride: $hasGroundTruthSnapshot,
         );
 
         // lastLlmResult 传 null：它是对象，过不了 json，接力存不下来。

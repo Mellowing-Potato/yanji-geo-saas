@@ -98,11 +98,22 @@ const MACHINE_ONLY = [
   },
 ];
 
-/** A 类：本次补上的三条，必须真在代码里（不是只写在文档里）。 */
+/** A 类：用户可见端点，必须真在前端代码里接线且仍在 routes/api.php 注册（防止"只写后端不接页面"）。 */
 const WIRED = [
-  { fragment: "PATCH /api/v1/workspace", needle: 'api("/api/v1/workspace"', file: "public/geo-entry-workspace-settings.js" },
-  { fragment: "GET /api/v1/me/permissions", needle: 'api("/api/v1/me/permissions")', file: "public/geo-entry-workspace-settings.js" },
-  { fragment: "GET /api/v1/url-imports/{urlImport}", needle: "/api/v1/url-imports/${encodeURIComponent(id)}", file: "public/geo-entry-url-import-detail.js" },
+  { fragment: "PATCH /api/v1/workspace", routeNeedle: "Route::patch('workspace'", needle: 'api("/api/v1/workspace"', file: "public/geo-entry-workspace-settings.js" },
+  { fragment: "GET /api/v1/me/permissions", routeNeedle: "me/permissions", needle: 'api("/api/v1/me/permissions")', file: "public/geo-entry-workspace-settings.js" },
+  { fragment: "GET /api/v1/url-imports/{urlImport}", routeNeedle: "Route::get('{urlImport}', [UrlImportController::class, 'show'])", needle: "/api/v1/url-imports/${encodeURIComponent(id)}", file: "public/geo-entry-url-import-detail.js" },
+  // GEO 内容工作台 v2.0（M1–M4）新增用户可见端点台账
+  { fragment: "GET /api/v1/articles/{article}/geo-readiness", routeNeedle: "Route::get('articles/{article}/geo-readiness'", needle: "/api/v1/articles/${encodeURIComponent(targetArticleId)}/geo-readiness", file: "public/geo-article-readiness.js" },
+  { fragment: "POST /api/v1/articles/geo-readiness/preview", routeNeedle: "Route::post('articles/geo-readiness/preview'", needle: '"/api/v1/articles/geo-readiness/preview"', file: "public/geo-article-readiness.js" },
+  { fragment: "GET/PUT /api/v1/projects/{projectId}/content-entity-profile", routeNeedle: "Route::get('projects/{projectId}/content-entity-profile'", needle: "/api/v1/projects/${projectId}/content-entity-profile", file: "public/geo-entity-profile.js" },
+  { fragment: "PUT /api/v1/projects/{projectId}/content-entity-profile", routeNeedle: "Route::put('projects/{projectId}/content-entity-profile'", needle: 'method: "PUT"', file: "public/geo-entity-profile.js" },
+  { fragment: "POST /api/v1/articles/{article}/quick-polish/claim", routeNeedle: "Route::post('articles/{article}/quick-polish/claim'", needle: "/api/v1/articles/${encodeURIComponent(articleId)}/quick-polish/claim", file: "public/geo-article-polish.js" },
+  { fragment: "POST /api/v1/articles/{article}/quick-polish", routeNeedle: "Route::post('articles/{article}/quick-polish'", needle: "/api/v1/articles/${encodeURIComponent(articleId)}/quick-polish`", file: "public/geo-article-polish.js" },
+  { fragment: "POST /api/v1/articles/{article}/quick-polish/seen", routeNeedle: "Route::post('articles/{article}/quick-polish/seen'", needle: "/api/v1/articles/${encodeURIComponent(articleId)}/quick-polish/seen", file: "public/geo-article-polish.js" },
+  { fragment: "POST /api/v1/articles/{article}/quick-polish/apply", routeNeedle: "Route::post('articles/{article}/quick-polish/apply'", needle: "/api/v1/articles/${encodeURIComponent(articleId)}/quick-polish/apply", file: "public/geo-article-polish.js" },
+  { fragment: "GET /api/v1/materials/titles?project_id=...", routeNeedle: "indexTitles", needle: "/api/v1/materials/titles${query}", file: "public/geo-title-packages.js" },
+  { fragment: "GET /api/v1/articles/{article}/publish-meta", routeNeedle: "Route::get('articles/{article}/publish-meta'", needle: "/api/v1/articles/${encodeURIComponent(articleId)}/publish-meta", file: "public/geo-article-publish-meta.js" },
 ];
 
 console.log("\n[1] 机器/冻结接口台账：登记有效且前端确实没有引用");
@@ -119,8 +130,13 @@ for (const entry of MACHINE_ONLY) {
   );
 }
 
-console.log("\n[2] 本次补上的三条：前端代码里真有调用");
+console.log("\n[2] 用户可见新增端点：routes/api.php 已注册且前端代码里真有调用");
 for (const entry of WIRED) {
+  assert(
+    `routes/api.php 注册了 ${entry.fragment}`,
+    routesSource.includes(entry.routeNeedle),
+    `routes/api.php 缺少：${entry.routeNeedle}`,
+  );
   const source = readFileSync(join(ROOT, entry.file), "utf8");
   assert(
     `${entry.file} 调用了 ${entry.fragment}`,
@@ -131,10 +147,17 @@ for (const entry of WIRED) {
 
 console.log("\n[3] 补上入口的页面真的被加载（脚本标签在模板里）");
 const welcome = readFileSync(join(ROOT, "resources/views/welcome.blade.php"), "utf8");
-assert("welcome.blade.php 加载 geo-entry-workspace-settings.js",
-  welcome.includes("/geo-entry-workspace-settings.js"));
-assert("welcome.blade.php 加载 geo-entry-url-import-detail.js",
-  welcome.includes("/geo-entry-url-import-detail.js"));
+for (const scriptName of [
+  "/geo-entry-workspace-settings.js",
+  "/geo-entry-url-import-detail.js",
+  "/geo-article-readiness.js",
+  "/geo-entity-profile.js",
+  "/geo-article-polish.js",
+  "/geo-title-packages.js",
+  "/geo-article-publish-meta.js",
+]) {
+  assert(`welcome.blade.php 加载 ${scriptName}`, welcome.includes(scriptName));
+}
 
 console.log(`\n${failures === 0 ? "✓ 全部通过" : "✗ 有失败"}：${checks} 项断言，${failures} 项失败\n`);
 process.exit(failures === 0 ? 0 : 1);

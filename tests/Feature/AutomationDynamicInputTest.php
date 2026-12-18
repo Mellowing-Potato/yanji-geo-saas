@@ -15,6 +15,7 @@ use App\Services\Contracts\AiProvider;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 use Tests\Support\ValidExplainerAiProvider;
@@ -48,6 +49,7 @@ class AutomationDynamicInputTest extends TestCase
         parent::setUp();
         config(['app.tenant_domain' => 'geo.example.test']);
         Queue::fake();
+        Storage::fake('reports');
         $this->app->bind(AiProvider::class, fn () => new ValidExplainerAiProvider);
     }
 

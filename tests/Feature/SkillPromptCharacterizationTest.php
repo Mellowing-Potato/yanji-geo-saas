@@ -31,18 +31,23 @@ class SkillPromptCharacterizationTest extends TestCase
 {
     /** 拆分前实测冻结的指纹（sha256 => 长度）。改动提示词构造会立刻红，这是刻意的。 */
     private const FROZEN = [
-        'chunk_markdown_no_obs' => ['45addf499cda637d7115dea4cd6374a44b695f9d44e8df93e7f7ce0f867884cc', 975],
-        'chunk_markdown_with_obs' => ['e326f74de33e07536158663f9e6d532b8147e08eb87dd75a20f8a805897a6ab7', 2089],
-        'chunk_json_no_obs' => ['a7e2b9a12646d8ca2dda5e944d02947a2d7dd165190c169541239c543463a08f', 2049],
-        'chunk_json_intent' => ['798e92465d0bfbff8a4a38af4edb8c1b4c620d62cb2b3d8c4d1e175a83077de0', 2105],
+        // M2: content writing skills (explainer/comparison/ranking/content-refiner) uniformly append
+        // the public GEO empirical writing & anti-hallucination discipline across chunk, pipeline, and fallback paths;
+        // empty/unconfigured projects omit the brand fact-card ground-truth section so non-writing skills stay unchanged.
+        'chunk_markdown_no_obs' => ['6e7ddb563ef082c4d7f14b59afe48edb5dfa632ead78b38a7f07ff0f82fef566', 2674],
+        'chunk_markdown_with_obs' => ['f5e37ffbde2db36a9e9fc52047e305066fd7e5da038313aacc77ec5c722c5e3f', 3788],
+        'chunk_json_no_obs' => ['b08a28ef4e81593f94faea5579c195b1671cbc83593f3b81da4796ee8b4017b6', 3748],
+        'chunk_json_intent' => ['440039f7476ce6d9e4e3e98ec3ce0646c419b7cc630c7b86be7972471a58acd8', 3804],
         'pipeline_render_system' => ['bf8ecdc671c8541b9922cddf7b2c28b28ead3ccd02bee5f8b0fba030953e0e5a', 215],
-        // G2 + R7: explainer spells out the 80–120-character core answer rule,
-        // 2000–4000-character body budget, required minimums, and evidence boundaries.
-        'pipeline_render_user' => ['65bb3ae20568921ca4583db52f1aa9729beb7fd9244706759c11d9bcc83aaa19', 3845],
-        'pipeline_no_render_user' => ['f346b8614c90e19be375a2937ddf74a0481279541678c47f5aff41e503fa5f1a', 2792],
-        'fallback_yao-geo-explainer-builder' => ['e83f85823c863586f3802c8cdda2b0eb934a5fdca176338418b3a73767595c01', 1713],
-        'fallback_yao-geo-brand-graph' => ['8632608254cfde31900ce8664a2ace7c7e285f3ac8308ce3238f6ab641bf3915', 1585],
-        'fallback_yao-geo-knowledge-base-builder' => ['55062a5b80f7c6c27377390e9f68b39c40a527ae395d5880dd4deb91bae9e7a8', 1256],
+        // G2 + R7 + M2: explainer spells out the 80–120-character core answer rule,
+        // 2000–4000-character body budget, required minimums, evidence boundaries, and M2 empirical writing discipline.
+        'pipeline_render_user' => ['56c7e5f836c907d0384ece1ea0e49cea6159d218be4f8b7c39b01a10688be885', 5544],
+        'pipeline_no_render_user' => ['f1251c9ca2aebbb7d5988d882588480a7388305fda4ddca7c20d41eb9c8f0d8f', 4491],
+        'fallback_yao-geo-explainer-builder' => ['8748ee0d30709c65a320d363bf747ffce73750aa69bfbf3431308afbf80821c7', 3412],
+        // M0: align monitoring capability boundary with GEO-01 (Doubao + Bailian Qwen + OpenAI Responses);
+        // unconfigured/unsupported engines stay unintegrated/manual candidates and unsampled runs cannot claim coverage.
+        'fallback_yao-geo-brand-graph' => ['3fbd7e1ce8a45afcb4e0605e4e943d62ecb1d50a32810a859ea42f08e55d0126', 1817],
+        'fallback_yao-geo-knowledge-base-builder' => ['fc95ae873e4c3c1d7822d09e8f289fa7bb03c31526d8709f282b5c0d0d96c450', 1488],
         'fallback_yao-geo-intent-miner' => ['a593578308a868527c0cbd75d3e82f0f94ff32fa735822579c395720d7a85fa3', 332],
     ];
 
@@ -172,6 +177,11 @@ class SkillPromptCharacterizationTest extends TestCase
             $this->assertFingerprint('fallback_'.$skillId, $prompt);
             $this->assertStringContainsString('## Skill ID', $prompt);
             $this->assertStringContainsString('## 前置阶段输出', $prompt);
+            if (in_array($skillId, ['yao-geo-brand-graph', 'yao-geo-knowledge-base-builder'], true)) {
+                $this->assertStringNotContainsString('只接入豆包', $prompt);
+                $this->assertStringContainsString('豆包（火山方舟）、通义千问（阿里云百炼）与 OpenAI Responses 联网监测', $prompt);
+                $this->assertStringContainsString('未实际完成采样前均不得写成已覆盖', $prompt);
+            }
         }
     }
 

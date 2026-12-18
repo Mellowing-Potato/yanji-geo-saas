@@ -37,19 +37,32 @@ class TitleAiGenerationService
         'question' => '疑问式的',
     ];
 
+    private readonly TitleGeoEvaluator $evaluator;
+
     public function __construct(
         private readonly AiProvider $ai,
-    ) {}
+        ?TitleGeoEvaluator $evaluator = null,
+    ) {
+        $this->evaluator = $evaluator ?? new TitleGeoEvaluator;
+    }
 
     /**
-     * 基于关键词批量生成文章标题。
+     * 基于关键词批量生成文章标题（向后兼容保留 titles，同时输出零额外模型费的 packages 套件与防蚕食评估）。
      *
      * call_result 是本次真实模型调用的结果（含 token 数），交给控制器显式扣点用；
      * 供应商成功但输出无效时，模板兜底仍保留调用回执并记账。
      *
      * @param  list<string>  $keywords
      * @param  array<string, mixed>  $attemptOptions
-     * @return array{titles: list<string>, fallback_used: bool, fallback_reason: ?string, call_result: ?AiProviderCallResult, pending: bool}
+     * @return array{
+     *   titles: list<string>,
+     *   packages: list<array<string, mixed>>,
+     *   fallback_used: bool,
+     *   fallback_reason: ?string,
+     *   call_result: ?AiProviderCallResult,
+     *   pending: bool,
+     *   error?: ?string
+     * }
      */
     public function generateTitles(
         array $keywords,
@@ -62,6 +75,19 @@ class TitleAiGenerationService
         $keywords = array_values(array_filter(array_map('strval', $keywords), static fn (string $k): bool => $k !== ''));
         $count = max(1, min((int) $count, 50));
 
+        $evalOptions = [
+            'tenant_id' => isset($attemptOptions['_eval_tenant_id']) ? (int) $attemptOptions['_eval_tenant_id'] : null,
+            'project_id' => isset($attemptOptions['_eval_project_id']) ? (int) $attemptOptions['_eval_project_id'] : null,
+            'brand_name' => isset($attemptOptions['_eval_brand_name']) ? (string) $attemptOptions['_eval_brand_name'] : '',
+            'keywords' => $keywords,
+            'style' => $style,
+        ];
+        $gatewayAttemptOptions = array_diff_key($attemptOptions, [
+            '_eval_tenant_id' => true,
+            '_eval_project_id' => true,
+            '_eval_brand_name' => true,
+        ]);
+
         $modelAttemptStarted = false;
         try {
             if ($keywords === []) {
@@ -69,20 +95,28 @@ class TitleAiGenerationService
             }
 
             $modelAttemptStarted = true;
-            $callResult = $this->requestTitlesFromModel($keywords, $count, $style, $customPrompt, $model, $attemptOptions);
+            $callResult = $this->requestTitlesFromModel($keywords, $count, $style, $customPrompt, $model, $gatewayAttemptOptions);
             if (! $callResult->success) {
                 if ($callResult->provider === '' && $callResult->model === ''
                     && ($callResult->gateway['pre_send_rejection'] ?? false)) {
-                    return ['titles' => [], 'fallback_used' => false, 'fallback_reason' => null,
-                        'call_result' => null, 'pending' => false, 'error' => $callResult->errorMessage];
+                    return [
+                        'titles' => [],
+                        'packages' => [],
+                        'fallback_used' => false,
+                        'fallback_reason' => null,
+                        'call_result' => null,
+                        'pending' => false,
+                        'error' => $callResult->errorMessage,
+                    ];
                 }
                 // Only an explicit pre-send decision proves the model was not
                 // reached. Missing receipt fields on a failed attempt are not
                 // evidence that a supplier charge did not occur.
-                if (isset($attemptOptions['task_id'])
+                if (isset($gatewayAttemptOptions['task_id'])
                     && data_get($callResult->gateway, 'pre_send_rejection') !== true) {
                     return [
                         'titles' => [],
+                        'packages' => [],
                         'fallback_used' => false,
                         'fallback_reason' => null,
                         'call_result' => $callResult,
@@ -90,19 +124,25 @@ class TitleAiGenerationService
                     ];
                 }
 
+                $mockTitles = $this->generateMockTitles($keywords, $count, $style);
+
                 return [
-                    'titles' => $this->generateMockTitles($keywords, $count, $style),
+                    'titles' => $mockTitles,
+                    'packages' => $this->evaluator->buildPackages($mockTitles, $evalOptions),
                     'fallback_used' => true,
                     'fallback_reason' => $callResult->errorMessage ?: 'ai_unavailable',
                     'call_result' => null,
                     'pending' => false,
                 ];
             }
-            $titles = $this->parseGeneratedTitles(trim((string) $callResult->content));
+
+            $parsed = $this->parseGeneratedTitlesAndPackages(trim((string) $callResult->content));
+            $titles = $parsed['titles'];
 
             if ($titles !== []) {
                 return [
                     'titles' => $titles,
+                    'packages' => $this->evaluator->buildPackages($parsed['candidates'], $evalOptions),
                     'fallback_used' => false,
                     'fallback_reason' => null,
                     'call_result' => $callResult,
@@ -112,17 +152,21 @@ class TitleAiGenerationService
 
             // The supplier answered successfully even if the content is unusable.
             // Preserve its receipt so template fallback cannot become a free call.
+            $mockTitles = $this->generateMockTitles($keywords, $count, $style);
+
             return [
-                'titles' => $this->generateMockTitles($keywords, $count, $style),
+                'titles' => $mockTitles,
+                'packages' => $this->evaluator->buildPackages($mockTitles, $evalOptions),
                 'fallback_used' => true,
                 'fallback_reason' => 'empty_result',
                 'call_result' => $callResult,
                 'pending' => false,
             ];
         } catch (Throwable $exception) {
-            if ($modelAttemptStarted && isset($attemptOptions['task_id'])) {
+            if ($modelAttemptStarted && isset($gatewayAttemptOptions['task_id'])) {
                 return [
                     'titles' => [],
+                    'packages' => [],
                     'fallback_used' => false,
                     'fallback_reason' => null,
                     'call_result' => null,
@@ -130,8 +174,11 @@ class TitleAiGenerationService
                 ];
             }
 
+            $mockTitles = $this->generateMockTitles($keywords, $count, $style);
+
             return [
-                'titles' => $this->generateMockTitles($keywords, $count, $style),
+                'titles' => $mockTitles,
+                'packages' => $this->evaluator->buildPackages($mockTitles, $evalOptions),
                 'fallback_used' => true,
                 'fallback_reason' => $exception->getMessage(),
                 'call_result' => null,
@@ -174,16 +221,16 @@ class TitleAiGenerationService
     }
 
     /**
-     * 解析模型输出文本为标题列表（JSON 优先 / 纯文本兜底 / 结构噪声丢弃）。
+     * 解析模型输出文本为标题列表与可选结构化套件输入（JSON 优先 / 纯文本兜底 / 结构噪声丢弃）。
      *
      * 纵深防御：无论网关返回什么，geo-saas 都不得把 JSON 结构噪声（{ } [ ] " , :）当标题入库。
-     * - 内容为 JSON（{ 或 [ 开头）：json_decode 成功且能定位字符串列表 → 抽取标题；
-     *   失败（畸形 JSON）→ 直接返回 [] 走兜底，绝不降级成逐行文本解析。
+     * - 内容为 JSON（{ 或 [ 开头）：json_decode 成功且能定位字符串列表或结构化 packages 列表 → 抽取标题；
+     *   失败（畸形 JSON）→ 直接返回空走兜底，绝不降级成逐行文本解析。
      * - 纯文本（每行一个标题）：维持现有逐行逻辑，但每行过 sanitizeTitle + 结构噪声过滤。
      *
-     * @return list<string>
+     * @return array{titles: list<string>, candidates: list<string|array<string, mixed>>}
      */
-    private function parseGeneratedTitles(string $content): array
+    private function parseGeneratedTitlesAndPackages(string $content): array
     {
         $trimmed = trim($content);
 
@@ -191,19 +238,33 @@ class TitleAiGenerationService
         if ($trimmed !== '' && ($trimmed[0] === '{' || $trimmed[0] === '[')) {
             $decoded = json_decode($trimmed, true);
             if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
-                $candidates = $this->extractStringListFromDecoded($decoded);
-                $titles = [];
-                foreach ($candidates as $candidate) {
-                    $title = $this->sanitizeTitle((string) $candidate);
-                    if ($title !== null) {
-                        $titles[] = $title;
-                    }
+                $structuredMap = $this->extractStructuredPackagesMap($decoded);
+                $stringCandidates = $this->extractStringListFromDecoded($decoded);
+
+                if ($stringCandidates === [] && $structuredMap !== []) {
+                    $stringCandidates = array_keys($structuredMap);
                 }
 
-                return array_values(array_unique($titles));
+                $titles = [];
+                $candidates = [];
+                $seen = [];
+                foreach ($stringCandidates as $rawCandidate) {
+                    $title = $this->sanitizeTitle((string) $rawCandidate);
+                    if ($title === null || isset($seen[$title])) {
+                        continue;
+                    }
+                    $seen[$title] = true;
+                    $titles[] = $title;
+                    $candidates[] = isset($structuredMap[$title])
+                        ? [...$structuredMap[$title], 'title' => $title]
+                        : $title;
+                }
+
+                return ['titles' => $titles, 'candidates' => $candidates];
             }
+
             // 畸形 JSON：绝不降级成逐行文本解析，返回空 → 上层 fallback
-            return [];
+            return ['titles' => [], 'candidates' => []];
         }
 
         // 2. 纯文本路径：逐行解析（带结构噪声过滤）
@@ -214,8 +275,47 @@ class TitleAiGenerationService
                 $titles[] = $title;
             }
         }
+        $uniqueTitles = array_values(array_unique($titles));
 
-        return array_values(array_unique($titles));
+        return ['titles' => $uniqueTitles, 'candidates' => $uniqueTitles];
+    }
+
+    /**
+     * 提取 JSON 中可选的结构化 packages / title_candidates 对象映射（仅认顺序列表且每项为含合法 title 的关联数组，排除错误响应对象）。
+     *
+     * @param  array<mixed>  $decoded
+     * @return array<string, array<string, mixed>>
+     */
+    private function extractStructuredPackagesMap(array $decoded): array
+    {
+        $list = null;
+        if (array_is_list($decoded) && $decoded !== [] && is_array($decoded[0] ?? null)) {
+            $list = $decoded;
+        } else {
+            foreach (['packages', 'title_packages', 'title_candidates'] as $key) {
+                if (isset($decoded[$key]) && is_array($decoded[$key]) && array_is_list($decoded[$key]) && $decoded[$key] !== []) {
+                    $list = $decoded[$key];
+                    break;
+                }
+            }
+        }
+
+        if ($list === null) {
+            return [];
+        }
+
+        $map = [];
+        foreach ($list as $entry) {
+            if (! is_array($entry) || array_is_list($entry) || ! is_string($entry['title'] ?? null)) {
+                return [];
+            }
+            $cleanTitle = $this->sanitizeTitle($entry['title']);
+            if ($cleanTitle !== null && ! isset($map[$cleanTitle])) {
+                $map[$cleanTitle] = $entry;
+            }
+        }
+
+        return $map;
     }
 
     /**
@@ -268,8 +368,6 @@ class TitleAiGenerationService
      * 清洗单行候选标题；结构噪声 / 无效行返回 null（丢弃）。
      *
      * 去序号前缀 → 去尾随逗号 → 剥首尾成对引号 → 结构噪声判定 → 实效性校验（去标点后须有中日韩/字母/数字）→ 长度 >= 2。
-     *
-     * @return string|null
      */
     private function sanitizeTitle(string $line): ?string
     {

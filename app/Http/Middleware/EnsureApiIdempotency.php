@@ -32,6 +32,13 @@ class EnsureApiIdempotency
         $idempotencyKey = IdempotencyService::requestKey($request);
         $recoverableTitleAttempt = $request->isMethod('POST')
             && $request->is('api/v1/materials/titles/generate');
+        $recoverablePolishAttempt = $request->isMethod('POST')
+            && preg_match('#^api/v1/articles/([1-9][0-9]*)/quick-polish$#D', $routeKey, $polishRouteMatch) === 1;
+        $polishArticleId = $recoverablePolishAttempt ? (int) $polishRouteMatch[1] : 0;
+        if ($recoverablePolishAttempt && $request->user() !== null && ! $request->user()->hasPermission('article:edit')) {
+            return $next($request);
+        }
+        $recoverablePaidAssist = $recoverableTitleAttempt || $recoverablePolishAttempt;
         $recoverableSkillAttempt = $request->isMethod('POST')
             && $routeKey === 'api/v1/skills/execute-async';
         $knowledgeImport = $request->isMethod('POST') && preg_match(
@@ -55,10 +62,14 @@ class EnsureApiIdempotency
                 && config('geo.title_generation_claim_required', true)) {
                 return response()->json(['message' => '请先认领当前账号的标题请求，本次未发送。'], 409);
             }
+            if ($recoverablePolishAttempt && config('geo.article_polish_claim_required', true)) {
+                return response()->json(['message' => '请先认领当前账号及本文的轻改请求，本次未发送。'], 409);
+            }
             if ($request->isMethod('POST') && $routeKey === 'api/v1/visibility/runs'
                 && config('geo.visibility_run_claim_required', true)) {
                 return response()->json(['message' => '请先认领当前账号的监测请求，本次未发送。'], 409);
             }
+
             return $next($request);
         }
 
@@ -78,6 +89,7 @@ class EnsureApiIdempotency
                     ->whereNull('released_at')->exists();
             } catch (Throwable $e) {
                 report($e);
+
                 return response()->json(['message' => '技能任务认领记录暂不可用，本次未入队。'], 503);
             }
             if (! $claimed) {
@@ -96,6 +108,7 @@ class EnsureApiIdempotency
                     ->whereNull('released_at')->exists();
             } catch (Throwable $e) {
                 report($e);
+
                 return response()->json(['message' => '标题请求认领记录暂不可用，本次未发送。'], 503);
             }
             if (! $claimed) {
@@ -114,6 +127,7 @@ class EnsureApiIdempotency
                     ->whereNull('released_at')->exists();
             } catch (Throwable $e) {
                 report($e);
+
                 return response()->json(['message' => '监测请求认领记录暂不可用，本次未发送。'], 503);
             }
             if (! $claimed) {
@@ -121,9 +135,29 @@ class EnsureApiIdempotency
             }
         }
 
+        if ($recoverablePolishAttempt && config('geo.article_polish_claim_required', true)) {
+            try {
+                $claimed = DB::table('article_polish_claims')
+                    ->where('tenant_id', IdempotencyService::currentTenantId())
+                    ->where('user_id', IdempotencyService::currentUserId())
+                    ->where('article_id', $polishArticleId)
+                    ->where('request_hash', IdempotencyService::requestHash($request->all()))
+                    ->where('request_key', $idempotencyKey)
+                    ->whereNull('released_at')
+                    ->exists();
+            } catch (Throwable $e) {
+                report($e);
+
+                return response()->json(['message' => '轻改请求认领记录暂不可用，本次未发送。'], 503);
+            }
+            if (! $claimed) {
+                return response()->json(['message' => '请先认领当前账号及本次参数的文章轻改请求，本次未发送。'], 409);
+            }
+        }
+
         // 已完成的重复请求走无锁快速路径。
         $replay = IdempotencyService::maybeReplayJson($request, $routeKey,
-            includePending: false, replayFailedResponse: ! $recoverableTitleAttempt);
+            includePending: false, replayFailedResponse: ! $recoverablePaidAssist);
         if ($replay instanceof JsonResponse) {
             return $replay;
         }
@@ -144,7 +178,7 @@ class EnsureApiIdempotency
         } catch (LockTimeoutException) {
             // 竞争请求等待期间，首请求可能刚好完成。先尝试回放一次，仍未完成才明确告知重试。
             $replay = IdempotencyService::maybeReplayJson($request, $routeKey,
-                includePending: false, replayFailedResponse: ! $recoverableTitleAttempt);
+                includePending: false, replayFailedResponse: ! $recoverablePaidAssist);
             if ($replay instanceof JsonResponse) {
                 return $replay;
             }
@@ -171,8 +205,8 @@ class EnsureApiIdempotency
             // 锁外的首次查询与拿锁之间存在时间窗，必须在锁内再查一次。
             // 如果另一请求刚保存了结果，这里直接回放，绝不进入付费业务。
             $replay = IdempotencyService::maybeReplayJson($request, $routeKey,
-                includePending: ! $recoverableTitleAttempt,
-                replayFailedResponse: ! $recoverableTitleAttempt);
+                includePending: ! $recoverablePaidAssist,
+                replayFailedResponse: ! $recoverablePaidAssist);
             if ($replay instanceof JsonResponse) {
                 return $replay;
             }
@@ -184,7 +218,7 @@ class EnsureApiIdempotency
                     IdempotencyService::hashForRequest($request),
                     $tenantId,
                     $userId,
-                    recoverFailedResponse: $recoverableTitleAttempt,
+                    recoverFailedResponse: $recoverablePaidAssist,
                 );
             } catch (ConflictHttpException $e) {
                 return response()->json(['message' => $e->getMessage()], Response::HTTP_CONFLICT);
@@ -200,7 +234,7 @@ class EnsureApiIdempotency
                 ], Response::HTTP_SERVICE_UNAVAILABLE, ['Retry-After' => '5']);
             }
 
-            if (! $reserved && ! $recoverableTitleAttempt) {
+            if (! $reserved && ! $recoverablePaidAssist) {
                 // Unique index is the last line of defence if a lock expires or a nonconforming
                 // caller races us. Re-read the durable row and never continue into business.
                 return IdempotencyService::maybeReplayJson($request, $routeKey)
@@ -214,14 +248,23 @@ class EnsureApiIdempotency
             if ($recoverableTitleAttempt) {
                 $request->attributes->set('title_first_attempt', $reserved);
             }
+            if ($recoverablePolishAttempt) {
+                $request->attributes->set('polish_first_attempt', $reserved);
+            }
             $response = $next($request);
 
-            // These paid routes keep a 5xx as pending. Skill recovery requires
-            // the original keyed execution to have started; neither route may
+            // These paid routes keep a 5xx (or explicit pending 202/409 for article polish) as pending.
+            // Skill recovery requires the original keyed execution to have started; neither route may
             // enter its paid action again just because the response was lost.
-            $pendingRecoveryResponse = ($recoverableTitleAttempt || $recoverableSkillAttempt)
+            $isPolishPendingStatus = $recoverablePolishAttempt
                 && $response instanceof JsonResponse
-                && $response->getStatusCode() >= Response::HTTP_INTERNAL_SERVER_ERROR;
+                && in_array($response->getStatusCode(), [Response::HTTP_ACCEPTED, Response::HTTP_CONFLICT], true)
+                && (($response->getData(true)['pending'] ?? false) === true);
+            $pendingRecoveryResponse = (
+                ($recoverableTitleAttempt || $recoverableSkillAttempt || $recoverablePolishAttempt)
+                && $response instanceof JsonResponse
+                && $response->getStatusCode() >= Response::HTTP_INTERNAL_SERVER_ERROR
+            ) || $isPolishPendingStatus;
             if ($response instanceof JsonResponse && ! $pendingRecoveryResponse) {
                 // 响应必须在仍持有锁时落库；等待者拿锁后才能看到并回放它。
                 IdempotencyService::remember($request, $routeKey, $response, $tenantId, $userId);

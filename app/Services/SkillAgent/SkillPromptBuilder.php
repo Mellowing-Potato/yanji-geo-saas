@@ -3,6 +3,8 @@
 namespace App\Services\SkillAgent;
 
 use App\Services\DTOs\SkillBrief;
+use App\Services\Geo\ProjectContentEntityProfileService;
+use App\Services\Geo\ProjectWritingGroundTruthBuilder;
 
 /**
  * Skill 提示词构造器（计划 §7 第 3 步：把 SkillAgentRunnerService 按职责拆小）。
@@ -31,10 +33,27 @@ class SkillPromptBuilder
     {
         $this->renderSchemaRegistry = $renderSchemaRegistry ?? new RenderSchemaRegistry;
     }
+
     /** 这一段（或这一节）走 Markdown 分节还是 JSON 字段。 */
     public static function isMarkdownSpec(array $spec): bool
     {
         return ($spec['format'] ?? 'json') === 'markdown';
+    }
+
+    /** 是否属于需要加载项目生效品牌事实卡与内容实体档案的内容生产类技能。 */
+    public static function isContentGroundTruthSkill(string $skillId): bool
+    {
+        return self::isEmpiricalWritingSkill($skillId)
+            || str_contains($skillId, 'title-optimizer');
+    }
+
+    /** 是否属于需要注入公共 GEO 实证写作与反幻觉纪律的文章写作/精修技能。 */
+    public static function isEmpiricalWritingSkill(string $skillId): bool
+    {
+        return str_contains($skillId, 'explainer')
+            || str_contains($skillId, 'comparison')
+            || str_contains($skillId, 'ranking')
+            || str_contains($skillId, 'content-refiner');
     }
 
     public function chunkUserPrompt(
@@ -44,6 +63,7 @@ class SkillPromptBuilder
         array $spec,
         string $continuityDigest,
         ?PageObservation $pageObservation = null,
+        ?array $groundTruthSnapshot = null,
     ): string {
         $markdown = self::isMarkdownSpec($spec);
         $roadmap = $brief->skillId === 'yao-geo-execution-roadmap';
@@ -65,6 +85,7 @@ class SkillPromptBuilder
         //    上一节看到过什么，这一节一点也不知道。漏了这一段，后面六节就只能靠印象写，
         //    正好退回 execution 52 那个「报告说客户没有官网」的形状。
         $parts = array_merge($parts, $this->pageFactsSection(($markdown || $roadmap) ? $pageObservation : null));
+        $parts = array_merge($parts, $this->groundTruthPromptSection($brief->skillId, $groundTruthSnapshot));
 
         if ($knowledgeContext) {
             $parts[] = "\n## 知识库参考内容";
@@ -98,6 +119,7 @@ class SkillPromptBuilder
         if ($markdown) {
             $parts[] = $this->markdownSectionInstruction($spec);
             $parts = array_merge($parts, $this->factDisciplineSection($pageObservation));
+            $parts = array_merge($parts, $this->empiricalWritingDisciplineSection($brief->skillId, $brief, $groundTruthSnapshot));
 
             return implode("\n", $parts);
         }
@@ -127,9 +149,15 @@ class SkillPromptBuilder
         $parts[] = "\n## 本段输出要求（第「{$spec['label']}」部分）";
         $parts[] = "只输出以下字段，其余字段一律不要出现：{$fieldList}。";
         $parts[] = '直接输出一个 JSON 对象，只含上述全部字段，不加代码围栏或缩进。';
+        $effectiveMarket = ProjectWritingGroundTruthBuilder::resolveTargetMarket(
+            $groundTruthSnapshot,
+            $brief->field('target_market'),
+        );
         $parts[] = "\n### 重要约束：";
         $parts[] = '1. 必须是合法 JSON，无前言无后缀，且完整闭合（不得截断）';
-        $parts[] = '2. 所有字段值基于品牌真实信息分析填充，中文为主';
+        $parts[] = $effectiveMarket === ProjectContentEntityProfileService::MARKET_GLOBAL
+            ? '2. 所有字段值基于品牌真实信息分析填充，英文为主'
+            : '2. 所有字段值基于品牌真实信息分析填充，中文为主';
         $parts[] = '3. 数组类字段不少于完整结构参考中要求的最少条目数';
         $parts[] = '4. 数值字段（如 scores）必须在指定范围内';
         $parts[] = '5. 表格单元格用简洁短句，避免反复解释相同内容；不得靠省略字段、减少必需条目或编造来源来缩短输出';
@@ -149,6 +177,8 @@ class SkillPromptBuilder
             }
             $parts = array_merge($parts, $this->explainerChunkContractLines($spec, $baseChunkKey));
         }
+
+        $parts = array_merge($parts, $this->empiricalWritingDisciplineSection($brief->skillId, $brief, $groundTruthSnapshot));
 
         return implode("\n", $parts);
     }
@@ -252,7 +282,7 @@ class SkillPromptBuilder
             '3. 品牌别名、英文名、法定名称，以及资质、价格、案例和效果数据，只有用户本次明确提供或可追溯来源已核验时才可写入实体或 JSON-LD；没有就留作待确认项。',
             '4. 每个实体 source_ids、每条关系及三元组 evidence_ids 都必须引用 evidence 中真实存在且确实支持该主张的 ID；不得为通过质量检查而乱绑证据。',
             '5. 缺少产品、功能、技术、场景、案例、用户、时间等实体时，明确列入缺口并给出采集动作，不得补造实体。',
-            '6. 当前系统只接入豆包自动监测。DeepSeek、千问、Kimi、腾讯元宝等只能标为未来接入或人工核验候选，不得写成已接入、固定监测、自动监测或本次已覆盖。',
+            '6. 当前系统支持按项目配置接入豆包（火山方舟）、通义千问（阿里云百炼）与 OpenAI Responses 联网监测；未在当前项目配置或尚未接入自动监测的平台（如 DeepSeek、Kimi、腾讯元宝等）只能标为未接入自动监测或人工核验候选，不得写成已接入、固定监测、自动监测或本次已覆盖，且任何平台在未实际完成采样前均不得写成已覆盖。',
         ];
     }
 
@@ -264,7 +294,7 @@ class SkillPromptBuilder
             '1. source_urls 为空且没有用户选定资料时，本次没有网页或文档来源；项目字段和用户补充说明只能标为“用户提交资料”。',
             '2. brand_url 只是用户提交的待核验定位符，不代表本次已抓取网页；不得声称网站可访问、内容为空、页面缺失或已完成核验。',
             '3. 前置阶段输出属于二手上下文，其中的网页状态、来源等级和日期不得冒充本次核验结果；没有原始来源就列为待确认。',
-            '4. 当前系统只接入豆包自动监测。DeepSeek、千问、Kimi、腾讯元宝等只能标为未来接入或人工核验候选，不得写成当前目标平台、已接入或已覆盖。',
+            '4. 当前系统支持按项目配置接入豆包（火山方舟）、通义千问（阿里云百炼）与 OpenAI Responses 联网监测；未在当前项目配置或尚未接入自动监测的平台（如 DeepSeek、Kimi、腾讯元宝等）只能标为未接入自动监测或人工核验候选，不得写成当前目标平台、已接入或已覆盖，且任何平台在未实际完成采样前均不得写成已覆盖。',
             '5. 不得把待确认的产品、公司主体、竞品、价格、案例或资质创建成已存在的知识实体；缺失项只进入采集清单。',
         ];
     }
@@ -322,6 +352,7 @@ class SkillPromptBuilder
         bool $hasRenderPipeline,
         ?PageObservation $pageObservation = null,
         string $sourceSection = '',
+        ?array $groundTruthSnapshot = null,
     ): array {
         // ─── System Prompt = SKILL.md + references（截断保护） ───
         $instruction = $assets->buildFullInstruction();
@@ -356,6 +387,7 @@ class SkillPromptBuilder
         }
 
         $parts = array_merge($parts, $this->pageFactsSection($pageObservation));
+        $parts = array_merge($parts, $this->groundTruthPromptSection($brief->skillId, $groundTruthSnapshot));
 
         // RAG 知识上下文
         if ($knowledgeContext) {
@@ -376,11 +408,17 @@ class SkillPromptBuilder
                 $parts[] = "\n".$assets->exampleJsonSchema;
             }
 
+            $effectiveMarket = ProjectWritingGroundTruthBuilder::resolveTargetMarket(
+                $groundTruthSnapshot,
+                $brief->field('target_market'),
+            );
             $parts[] = "\n### 重要约束：";
             $parts[] = '1. 输出必须是合法 JSON，不要包含任何前言或后缀';
             $parts[] = '2. 所有字段值必须基于品牌真实信息进行分析填充';
             $parts[] = '3. 数组类字段请提供充分的内容（不少于要求的最少条目数）';
-            $parts[] = '4. 字符串字段请用中文填充（除非字段名暗示需要英文）';
+            $parts[] = $effectiveMarket === ProjectContentEntityProfileService::MARKET_GLOBAL
+                ? '4. 字符串字段请用自然专业的英文填充（除非字段名明确要求中文）'
+                : '4. 字符串字段请用中文填充（除非字段名暗示需要英文）';
             $parts[] = '5. 数值字段（如 scores）必须在指定范围内';
         } else {
             // 无渲染脚本：直接输出 Markdown
@@ -408,6 +446,7 @@ class SkillPromptBuilder
         if (str_contains($brief->skillId, 'knowledge-base-builder')) {
             $parts = array_merge($parts, $this->knowledgeBaseFactDisciplineSection());
         }
+        $parts = array_merge($parts, $this->empiricalWritingDisciplineSection($brief->skillId, $brief, $groundTruthSnapshot));
 
         $userPrompt = implode("\n", $parts);
 
@@ -498,8 +537,13 @@ class SkillPromptBuilder
         return $lines;
     }
 
-    public function fallbackUserPrompt(string $skillId, SkillBrief $brief, string $knowledgeContext, string $sourceSection = ''): string
-    {
+    public function fallbackUserPrompt(
+        string $skillId,
+        SkillBrief $brief,
+        string $knowledgeContext,
+        string $sourceSection = '',
+        ?array $groundTruthSnapshot = null,
+    ): string {
         $parts = [];
         $parts[] = '## Skill ID';
         $parts[] = $skillId;
@@ -523,6 +567,8 @@ class SkillPromptBuilder
             $parts[] = '请输出含 refined_article 的 JSON 对象；refined_article 每节必须包含 heading 和非空 paragraphs 数组。报告分析与优化正文分开。';
         }
 
+        $parts = array_merge($parts, $this->groundTruthPromptSection($skillId, $groundTruthSnapshot));
+
         if ($knowledgeContext) {
             $parts[] = "\n## 知识库参考内容";
             $parts[] = $knowledgeContext;
@@ -538,6 +584,7 @@ class SkillPromptBuilder
         if (str_contains($skillId, 'knowledge-base-builder')) {
             $parts = array_merge($parts, $this->knowledgeBaseFactDisciplineSection());
         }
+        $parts = array_merge($parts, $this->empiricalWritingDisciplineSection($skillId, $brief, $groundTruthSnapshot));
 
         if (! empty($brief->contextFromPreviousStage)) {
             $parts[] = "\n## 前置阶段输出";
@@ -545,6 +592,43 @@ class SkillPromptBuilder
         }
 
         return implode("\n", $parts);
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $groundTruthSnapshot
+     * @return list<string>
+     */
+    private function groundTruthPromptSection(string $skillId, ?array $groundTruthSnapshot): array
+    {
+        if (! self::isContentGroundTruthSkill($skillId)) {
+            return [];
+        }
+
+        return ProjectWritingGroundTruthBuilder::formatGroundTruthSection($groundTruthSnapshot);
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $groundTruthSnapshot
+     * @return list<string>
+     */
+    private function empiricalWritingDisciplineSection(
+        string $skillId,
+        SkillBrief $brief,
+        ?array $groundTruthSnapshot,
+    ): array {
+        if (! self::isEmpiricalWritingSkill($skillId)) {
+            return [];
+        }
+
+        $targetMarket = ProjectWritingGroundTruthBuilder::resolveTargetMarket(
+            $groundTruthSnapshot,
+            $brief->field('target_market'),
+        );
+
+        return ProjectWritingGroundTruthBuilder::formatEmpiricalWritingDisciplineSection(
+            $targetMarket,
+            $groundTruthSnapshot,
+        );
     }
 
     private function formatBriefFieldValue(mixed $value): string

@@ -507,6 +507,7 @@ class GeoMvpWorkflowTest extends TestCase
     public function test_analysis_full_pipeline_uses_runner_execution_id_and_normalizes_formats(): void
     {
         config(['geo.analysis_pipeline_mode' => 'full']);
+        Storage::fake('reports');
         Storage::fake('public');
 
         $runner = new class implements SkillAgentRunner

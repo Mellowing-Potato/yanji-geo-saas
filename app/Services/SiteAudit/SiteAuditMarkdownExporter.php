@@ -189,13 +189,51 @@ final class SiteAuditMarkdownExporter
         }
 
         if (! empty($jsonLd['recommended_script_html'])) {
-            $lines[] = '### 3.4 建议部署的 JSON-LD 修复代码片段（需人工确认后交网站管理员部署）';
+            $lines[] = '### 3.5 建议部署的 JSON-LD 修复代码片段（需人工确认后交网站管理员部署）';
             $lines[] = '';
             $lines[] = '> '.($jsonLd['deployment_notice'] ?? JsonLdConsistencyAnalyzer::DEPLOYMENT_NOTICE);
             $lines[] = '';
             $lines[] = '```html';
             $lines[] = (string) $jsonLd['recommended_script_html'];
             $lines[] = '```';
+            $lines[] = '';
+        }
+
+        $contentReadiness = is_array($jsonLd['content_readiness'] ?? null) ? $jsonLd['content_readiness'] : null;
+        if ($contentReadiness !== null && ($contentReadiness['status'] ?? '') === 'evaluated') {
+            $lines[] = '### 3.6 页面内容 GEO 可抽取度体检（零模型费确定性评估）';
+            $lines[] = sprintf(
+                '- 综合就绪度得分：%d / 100（等级 %s，段落直接作答就绪率 %.1f%%，封顶上限 %d 分）',
+                (int) ($contentReadiness['overall_score'] ?? 0),
+                (string) ($contentReadiness['grade'] ?? 'D'),
+                (float) ($contentReadiness['paragraphs']['direct_ready_rate_pct'] ?? 0.0),
+                (int) ($contentReadiness['readiness_cap'] ?? 100),
+            );
+            $dims = is_array($contentReadiness['dimensions'] ?? null) ? $contentReadiness['dimensions'] : [];
+            $lines[] = sprintf(
+                '- 四维得分：主题与意图对齐 %d · 结构与可理解度 %d · 可引用与片段抽取度 %d · 技术与链接规范 %d',
+                (int) ($dims['topic_alignment']['score'] ?? 0),
+                (int) ($dims['understandability']['score'] ?? 0),
+                (int) ($dims['citability_extractability']['score'] ?? 0),
+                (int) ($dims['technical_compliance']['score'] ?? 0),
+            );
+            $eb = is_array($contentReadiness['evidence_blocks'] ?? null) ? $contentReadiness['evidence_blocks'] : [];
+            $lines[] = sprintf(
+                '- 8 大证据块完成度：%d / %d',
+                (int) ($eb['completed_count'] ?? 0),
+                (int) ($eb['total_count'] ?? 8),
+            );
+            $topIssues = is_array($contentReadiness['top_issues'] ?? null) ? $contentReadiness['top_issues'] : [];
+            if ($topIssues !== []) {
+                $lines[] = '- 优先优化建议：';
+                foreach (array_slice($topIssues, 0, 5) as $issue) {
+                    $lines[] = sprintf(
+                        '  - [%s] %s',
+                        strtoupper((string) ($issue['severity'] ?? 'medium')),
+                        (string) ($issue['message'] ?? ''),
+                    );
+                }
+            }
             $lines[] = '';
         }
 

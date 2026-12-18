@@ -2,7 +2,6 @@
 
 namespace App\Services\SkillAgent;
 
-use App\Models\SkillExecution;
 use App\Services\DTOs\AiProviderCallResult;
 use App\Services\DTOs\SkillBrief;
 use App\Services\DTOs\SkillDefinition;
@@ -357,6 +356,7 @@ class SkillChunkFinalizer
             $titleIssues = $this->deliveryAssembler->titleDeliveryIssues($intermediateData['structured'] ?? [], $renderResult);
             if ($titleIssues !== []) {
                 $outputPaths['result_text'] ??= $rawOutput;
+
                 return new SkillExecutionResult(
                     executionId: 0, skillId: $brief->skillId, success: false,
                     outputPaths: $outputPaths, intermediateData: $intermediateData,
@@ -403,6 +403,7 @@ class SkillChunkFinalizer
             if ($skill->id === 'yao-geo-content-refiner' && $articleContent === '') {
                 $intermediateData['delivery_incomplete'] = 'refined_article_missing_or_invalid';
                 $outputPaths['result_text'] ??= $rawOutput;
+
                 return new SkillExecutionResult(
                     executionId: 0,
                     skillId: $brief->skillId,
@@ -427,6 +428,12 @@ class SkillChunkFinalizer
                         ! $markdownSections,
                     );
                 $qualityReport = $this->deliveryAssembler->withPublishableChecks(
+                    $qualityReport,
+                    $skill->id,
+                    $articleContent,
+                    $intermediateData['structured'] ?? [],
+                );
+                $qualityReport = $this->deliveryAssembler->withGeoReadinessSummary(
                     $qualityReport,
                     $skill->id,
                     $articleContent,
@@ -475,6 +482,7 @@ class SkillChunkFinalizer
             );
         if (isset($articleContent)) {
             $qualityReport = $this->deliveryAssembler->withPublishableChecks($qualityReport, $skill->id, $articleContent, $intermediateData['structured'] ?? []);
+            $qualityReport = $this->deliveryAssembler->withGeoReadinessSummary($qualityReport, $skill->id, $articleContent, $intermediateData['structured'] ?? []);
             $this->artifactWriter->storeFinalQualityReport($qualityReport, $outputPaths);
         }
 

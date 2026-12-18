@@ -631,6 +631,110 @@
                                     <div class="fc-conflicts-list" id="factConflictsList"></div>
                                 </div>
                             </section>
+
+                            <section class="fc-module ep-module" id="projectEntityProfileModule" aria-labelledby="entityProfileModuleTitle">
+                                <details class="ep-details" id="entityProfileDetails">
+                                    <summary class="fc-audit-summary ep-summary">
+                                        <div class="fc-head-title">
+                                            <h3 class="fc-module-title" id="entityProfileModuleTitle">③ 内容实体档案与 L1/L2 引语库</h3>
+                                            <span class="md-badge md-badge--neutral" id="epConfiguredBadge">待加载</span>
+                                            <span class="md-badge md-badge--neutral">独立存储 · 零模型费 · 不变更监测哈希</span>
+                                        </div>
+                                        <span class="fc-audit-toggle">展开配置</span>
+                                    </summary>
+                                    <div class="ep-body">
+                                        <p class="fc-hint">独立存储在项目内容实体配置（<code>content_entity_profile</code>）中，自动注入写作技能、轻改快改与独立站 JSON-LD，<strong>绝不污染 AI 可见性监测口径版本哈希</strong>。L1 已核实引语允许正文直引；L2 待确认引语自动保留待确认标注；未配置引语时（L3）自动禁止编造匿名专家或客户发言。</p>
+                                        <form class="fc-form ep-form" id="entityProfileForm">
+                                            <div class="fc-form-grid">
+                                                <div class="md-field">
+                                                    <label class="md-field-label" for="epLegalNameInput">企业法定全称</label>
+                                                    <input class="md-input" id="epLegalNameInput" name="legal_name" type="text" maxlength="200" placeholder="例如：上海青松数科信息技术有限公司">
+                                                </div>
+                                                <div class="md-field">
+                                                    <label class="md-field-label" for="epTargetMarketSelect">写作目标市场模式</label>
+                                                    <select class="md-input" id="epTargetMarketSelect" name="target_market">
+                                                        <option value="domestic">国内中文（domestic · 20–32 字标题 / 国内 AI 搜索）</option>
+                                                        <option value="global">出海英文（global · 40–64 chars / ChatGPT &amp; Perplexity）</option>
+                                                        <option value="bilingual">中英双语（bilingual · 双语实体对齐）</option>
+                                                    </select>
+                                                </div>
+                                                <div class="md-field">
+                                                    <label class="md-field-label" for="epCanonicalUrlInput">官方规范基址（Canonical URL）</label>
+                                                    <input class="md-input md-input--mono" id="epCanonicalUrlInput" name="canonical_base_url" type="url" maxlength="1000" placeholder="https://example.com">
+                                                </div>
+                                                <div class="md-field">
+                                                    <label class="md-field-label" for="epBrandLogoInput">官方 Logo 链接（选填）</label>
+                                                    <input class="md-input md-input--mono" id="epBrandLogoInput" name="brand_logo" type="url" maxlength="1000" placeholder="https://example.com/logo.png">
+                                                </div>
+                                            </div>
+
+                                            <div class="ep-split-grid">
+                                                <div class="md-field">
+                                                    <label class="md-field-label" for="epAlternateNamesInput">补充简称 / 英文名（最多 10 个，逗号或换行分隔）</label>
+                                                    <textarea class="md-input ep-textarea" id="epAlternateNamesInput" name="alternate_names" rows="2" placeholder="例如：青松数科, QingSong Cloud"></textarea>
+                                                </div>
+                                                <div class="md-field">
+                                                    <label class="md-field-label" for="epOfficialSameAsInput">官方权威主页 sameAs（最多 15 条公开 http(s) 链接，每行一条）</label>
+                                                    <textarea class="md-input md-input--mono ep-textarea" id="epOfficialSameAsInput" name="official_same_as" rows="2" placeholder="https://github.com/example&#10;https://zhihu.com/org/example"></textarea>
+                                                </div>
+                                            </div>
+
+                                            <div class="md-field">
+                                                <label class="md-field-label" for="epPricingSummaryInput">已核实公开价格 / 免费档摘要（选填，500 字内）</label>
+                                                <input class="md-input" id="epPricingSummaryInput" name="pricing_summary" type="text" maxlength="500" placeholder="例如：社区版开源免费，企业私有化版 19800 元/年起">
+                                            </div>
+
+                                            <fieldset class="ep-fieldset">
+                                                <legend class="ep-legend">官方联系口径（ContactPoint · 选填，留空不编造）</legend>
+                                                <div class="fc-form-grid">
+                                                    <div class="md-field">
+                                                        <label class="md-field-label" for="epContactNameInput">团队 / 联系人名称</label>
+                                                        <input class="md-input" id="epContactNameInput" type="text" maxlength="120" placeholder="企业交付支持组">
+                                                    </div>
+                                                    <div class="md-field">
+                                                        <label class="md-field-label" for="epContactRoleInput">职能角色</label>
+                                                        <input class="md-input" id="epContactRoleInput" type="text" maxlength="120" placeholder="售前与技术支持">
+                                                    </div>
+                                                    <div class="md-field">
+                                                        <label class="md-field-label" for="epContactEmailInput">公开联系邮箱</label>
+                                                        <input class="md-input md-input--mono" id="epContactEmailInput" type="email" maxlength="200" placeholder="support@example.com">
+                                                    </div>
+                                                    <div class="md-field">
+                                                        <label class="md-field-label" for="epContactPhoneInput">公开联系电话</label>
+                                                        <input class="md-input md-input--mono" id="epContactPhoneInput" type="text" maxlength="60" placeholder="400-000-0000">
+                                                    </div>
+                                                    <div class="md-field">
+                                                        <label class="md-field-label" for="epContactLocationInput">服务地区</label>
+                                                        <input class="md-input" id="epContactLocationInput" type="text" maxlength="200" placeholder="中国大陆 / Global">
+                                                    </div>
+                                                    <div class="md-field">
+                                                        <label class="md-field-label" for="epContactUrlInput">官方联系页 URL</label>
+                                                        <input class="md-input md-input--mono" id="epContactUrlInput" type="url" maxlength="1000" placeholder="https://example.com/contact">
+                                                    </div>
+                                                </div>
+                                            </fieldset>
+
+                                            <div class="ep-quotes-block">
+                                                <div class="fc-module-head">
+                                                    <div>
+                                                        <h4 class="ep-subtitle">L1 / L2 具名引语白名单（最多 20 条）</h4>
+                                                        <p class="fc-hint">发言人与引语原文必填；含“待确认/某专家”等未核实占位词不得标为 L1 已核实。</p>
+                                                    </div>
+                                                    <button class="md-btn md-btn--secondary md-btn--sm" id="epAddQuoteButton" type="button">+ 新增具名引语</button>
+                                                </div>
+                                                <div class="ep-quotes-list" id="epQuotesList"></div>
+                                            </div>
+
+                                            <div class="ep-actions-row">
+                                                <button class="md-btn md-btn--primary" id="epSaveButton" type="submit">保存内容实体档案</button>
+                                                <button class="md-btn md-btn--ghost md-btn--sm" id="epReloadButton" type="button">重新加载</button>
+                                                <span class="fc-hint" id="epUpdatedMeta"></span>
+                                            </div>
+                                            <p class="md-status" id="entityProfileMessage" role="status" aria-live="polite"></p>
+                                        </form>
+                                    </div>
+                                </details>
+                            </section>
                         </div>
                     </section>
                     <section class="md-panel rm-panel" id="projectRemediationSection" aria-labelledby="projectRemediationTitle">

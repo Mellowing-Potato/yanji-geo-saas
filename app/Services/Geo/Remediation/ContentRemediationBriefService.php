@@ -4,10 +4,12 @@ namespace App\Services\Geo\Remediation;
 
 use App\Models\AiVisibilityRun;
 use App\Models\Article;
+use App\Models\ArticleVersion;
 use App\Models\Project;
 use App\Models\ProjectRemediationBrief;
 use App\Models\ProjectRemediationRetest;
 use App\Models\SkillExecution;
+use App\Services\Content\ArticleGeoReadinessAnalyzer;
 use App\Support\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -28,6 +30,7 @@ final class ContentRemediationBriefService
 
     public function __construct(
         private readonly MonitoringInsightDiffService $diffService,
+        private readonly ArticleGeoReadinessAnalyzer $readinessAnalyzer = new ArticleGeoReadinessAnalyzer,
     ) {}
 
     /**
@@ -513,6 +516,7 @@ final class ContentRemediationBriefService
             ] : null,
             'target_article_version_before' => $brief->target_article_version_before,
             'target_article_version_after' => $brief->target_article_version_after,
+            'readiness_delta' => $this->resolveBriefReadinessDelta($brief),
             'refiner_execution_id' => $brief->refiner_execution_id,
             'refiner_execution' => $brief->refinerExecution ? [
                 'id' => (int) $brief->refinerExecution->id,
@@ -836,6 +840,115 @@ final class ContentRemediationBriefService
         return 'still_absent';
     }
 
+    /**
+     * 当翻新简报绑定目标文章且存在 version_before 版本快照时，零模型费计算前后 GEO 就绪度变化；
+     * 若缺失历史版本快照则安全返回 null，不抛错、不改变既有简报字段。
+     *
+     * @return array<string, mixed>|null
+     */
+    private function resolveBriefReadinessDelta(ProjectRemediationBrief $brief): ?array
+    {
+        $articleId = (int) ($brief->target_article_id ?? 0);
+        $versionBefore = (int) ($brief->target_article_version_before ?? 0);
+        if ($articleId <= 0 || $versionBefore <= 0 || ! Schema::hasTable('article_versions')) {
+            return null;
+        }
+
+        $beforeSnapshot = ArticleVersion::query()
+            ->where('tenant_id', $brief->tenant_id)
+            ->where('article_id', $articleId)
+            ->where('version', $versionBefore)
+            ->orderByDesc('id')
+            ->first();
+
+        if (! $beforeSnapshot) {
+            return null;
+        }
+
+        $versionAfterTarget = $brief->target_article_version_after !== null
+            ? (int) $brief->target_article_version_after
+            : null;
+
+        $afterInput = null;
+        $resolvedVersionAfter = null;
+
+        if ($versionAfterTarget !== null && $versionAfterTarget > 0) {
+            $afterSnapshot = ArticleVersion::query()
+                ->where('tenant_id', $brief->tenant_id)
+                ->where('article_id', $articleId)
+                ->where('version', $versionAfterTarget)
+                ->orderByDesc('id')
+                ->first();
+
+            if ($afterSnapshot) {
+                $resolvedVersionAfter = (int) $afterSnapshot->version;
+                $afterInput = [
+                    'content' => (string) ($afterSnapshot->body_markdown ?? ''),
+                    'options' => [
+                        'format' => 'markdown',
+                        'title' => $afterSnapshot->title,
+                        'seo_title' => $afterSnapshot->seo_title,
+                        'seo_description' => $afterSnapshot->seo_description,
+                        'canonical_url' => $afterSnapshot->canonical_url,
+                    ],
+                ];
+            }
+        }
+
+        if ($afterInput === null) {
+            $article = Article::query()
+                ->where('tenant_id', $brief->tenant_id)
+                ->where('project_id', $brief->project_id)
+                ->whereKey($articleId)
+                ->first();
+
+            if (! $article) {
+                return null;
+            }
+
+            $resolvedVersionAfter = (int) ($article->version ?? 1);
+            $afterInput = [
+                'content' => (string) ($article->body_markdown ?? ''),
+                'options' => [
+                    'format' => 'markdown',
+                    'title' => $article->title,
+                    'seo_title' => $article->seo_title,
+                    'seo_description' => $article->seo_description,
+                    'canonical_url' => $article->canonical_url,
+                ],
+            ];
+        }
+
+        $beforeInput = [
+            'content' => (string) ($beforeSnapshot->body_markdown ?? ''),
+            'options' => [
+                'format' => 'markdown',
+                'title' => $beforeSnapshot->title,
+                'seo_title' => $beforeSnapshot->seo_title,
+                'seo_description' => $beforeSnapshot->seo_description,
+                'canonical_url' => $beforeSnapshot->canonical_url,
+            ],
+        ];
+
+        $compared = $this->readinessAnalyzer->compare($beforeInput, $afterInput);
+
+        return [
+            'version_before' => (int) $beforeSnapshot->version,
+            'version_after' => $resolvedVersionAfter,
+            'score_before' => (int) $compared['before']['overall_score'],
+            'score_after' => (int) $compared['after']['overall_score'],
+            'grade_before' => (string) $compared['before']['grade'],
+            'grade_after' => (string) $compared['after']['grade'],
+            'overall_score_delta' => (int) $compared['delta']['overall_score'],
+            'direct_ready_rate_pct_delta' => (float) $compared['delta']['direct_ready_rate_pct'],
+            'evidence_blocks_delta' => (int) $compared['delta']['evidence_blocks']['completed_count_delta'],
+            'newly_completed_blocks' => $compared['delta']['evidence_blocks']['newly_completed'],
+            'issues_resolved' => $compared['delta']['issues_resolved'],
+            'issues_resolved_count' => (int) $compared['delta']['issues_resolved_count'],
+            'dimensions_delta' => $compared['delta']['dimensions'],
+        ];
+    }
+
     private function resolveProjectArticle(Project $project, int $articleId): Article
     {
         $article = Article::query()
@@ -868,7 +981,6 @@ final class ContentRemediationBriefService
     }
 
     /**
-     * @param  mixed  $raw
      * @return list<string>
      */
     private function normalizeStringList(mixed $raw, int $maxItems, int $maxLength): array
@@ -895,7 +1007,6 @@ final class ContentRemediationBriefService
     }
 
     /**
-     * @param  mixed  $raw
      * @return list<string>
      */
     private function normalizeHttpUrlList(mixed $raw): array

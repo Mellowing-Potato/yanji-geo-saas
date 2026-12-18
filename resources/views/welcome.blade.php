@@ -317,6 +317,7 @@
     <script src="/geo-site-audit.js?v={{ \App\Support\PublicAssetVersion::for('geo-site-audit.js') }}" defer></script>
     <script src="/geo-periodic-report.js?v={{ \App\Support\PublicAssetVersion::for('geo-periodic-report.js') }}" defer></script>
     <script src="/geo-fact-cards.js?v={{ \App\Support\PublicAssetVersion::for('geo-fact-cards.js') }}" defer></script>
+    <script src="/geo-entity-profile.js?v={{ \App\Support\PublicAssetVersion::for('geo-entity-profile.js') }}" defer></script>
     <script src="/geo-remediation.js?v={{ \App\Support\PublicAssetVersion::for('geo-remediation.js') }}" defer></script>
     <script src="/geo-publication-checks.js?v={{ \App\Support\PublicAssetVersion::for('geo-publication-checks.js') }}" defer></script>
     <script src="/geo-monitoring-schedule.js?v={{ \App\Support\PublicAssetVersion::for('geo-monitoring-schedule.js') }}" defer></script>
@@ -329,9 +330,13 @@
     <script src="/geo-entry-knowledge-preview.js?v={{ \App\Support\PublicAssetVersion::for('geo-entry-knowledge-preview.js') }}" defer></script>
     <script src="/geo-entry-knowledge-base.js?v={{ \App\Support\PublicAssetVersion::for('geo-entry-knowledge-base.js') }}" defer></script>
     <script src="/geo-entry-content-library.js?v={{ \App\Support\PublicAssetVersion::for('geo-entry-content-library.js') }}" defer></script>
+    <script src="/geo-article-readiness.js?v={{ \App\Support\PublicAssetVersion::for('geo-article-readiness.js') }}" defer></script>
+    <script src="/geo-article-polish.js?v={{ \App\Support\PublicAssetVersion::for('geo-article-polish.js') }}" defer></script>
     <script src="/geo-image-generate.js?v={{ \App\Support\PublicAssetVersion::for('geo-image-generate.js') }}" defer></script>
     <script src="/geo-workbench-ux.js?v={{ \App\Support\PublicAssetVersion::for('geo-workbench-ux.js') }}" defer></script>
     <script src="/geo-entry-publishing.js?v={{ \App\Support\PublicAssetVersion::for('geo-entry-publishing.js') }}" defer></script>
+    <script src="/geo-title-packages.js?v={{ \App\Support\PublicAssetVersion::for('geo-title-packages.js') }}" defer></script>
+    <script src="/geo-article-publish-meta.js?v={{ \App\Support\PublicAssetVersion::for('geo-article-publish-meta.js') }}" defer></script>
 <script src="/geo-entry-platform.js?v={{ \App\Support\PublicAssetVersion::for('geo-entry-platform.js') }}" defer></script>
 {{-- 计划 §9.5：账户注销申请（申请 + 15 天冷静期 + 期内登录即恢复）。 --}}
 <script src="/geo-entry-account.js?v={{ \App\Support\PublicAssetVersion::for('geo-entry-account.js') }}" defer></script>

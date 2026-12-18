@@ -400,6 +400,89 @@ HTML;
         $this->assertNull($tooNewBa['delta_exact_url_runs']);
     }
 
+    public function test_site_audit_overlays_content_readiness_summary_and_flags_organization_username_stub(): void
+    {
+        [$tenant, $admin, $project] = $this->createProjectFixture('geo04-readiness');
+        Sanctum::actingAs($admin, ['*']);
+
+        $html = <<<'HTML'
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>青松智造 MES 系统如何对接工业网关？实施指南</title>
+  <meta name="description" content="详解青松智造 MES 系统对接边缘工业网关的定义边界、协议性能对比表与三步联调流程，帮助制造企业技术团队快速完成产线数据采集。">
+  <meta property="og:title" content="青松智造 MES 系统如何对接工业网关？实施指南">
+  <meta property="og:description" content="详解青松智造 MES 系统对接边缘工业网关的三步联调流程。">
+  <link rel="canonical" href="https://qingsong.example.com/guides/mes-gateway">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    "name": "qingsong_dev99",
+    "url": "https://qingsong.example.com"
+  }
+  </script>
+</head>
+<body>
+  <article>
+    <h1>青松智造 MES 系统如何对接工业网关？实施指南</h1>
+    <time datetime="2026-12-01">2026-12-01</time>
+    <p>工业网关对接协议是指将车间 PLC 寄存器状态实时映射为标准消息队列报文的采集机制，端到端同步延迟低于 25ms（样本：qingsong_dev99 联调记录）。</p>
+    <table>
+      <tr><th>协议类型</th><th>平均延迟</th><th>断网重传</th></tr>
+      <tr><td>MQTT TLS</td><td>25ms</td><td>支持 72 小时本地补传</td></tr>
+    </table>
+    <ol>
+      <li>第一步：在网关控制台导入 15 个核心点位表并开启 TLS 双向校验证书。</li>
+      <li>第二步：在 MES 接收端核对连续 1000 条心跳报文的序列完整性。</li>
+    </ol>
+  </article>
+</body>
+</html>
+HTML;
+
+        $this->bindFakeOutbound(
+            dnsMap: ['qingsong.example.com' => ['93.184.216.34']],
+            routes: [
+                'https://qingsong.example.com/guides/mes-gateway' => [
+                    'status' => 200,
+                    'headers' => ['Content-Type' => 'text/html; charset=UTF-8'],
+                    'body' => $html,
+                ],
+                'https://qingsong.example.com/robots.txt' => [
+                    'status' => 200,
+                    'headers' => ['Content-Type' => 'text/plain; charset=UTF-8'],
+                    'body' => "User-agent: *\nAllow: /\n",
+                ],
+            ],
+        );
+
+        $res = $this->forTenant($tenant)
+            ->postJson("/api/v1/projects/{$project->id}/site-audits", [
+                'url' => 'https://qingsong.example.com/guides/mes-gateway',
+            ])
+            ->assertCreated();
+
+        $jsonLd = $res->json('data.json_ld_diagnosis');
+        $conflictCodes = array_filter(array_column($jsonLd['fact_conflicts'] ?? [], 'code'));
+        $this->assertContains('organization_username_stub', $conflictCodes);
+
+        $cr = $jsonLd['content_readiness'] ?? null;
+        $this->assertIsArray($cr);
+        $this->assertSame('evaluated', $cr['status']);
+        $this->assertGreaterThanOrEqual(70, $cr['overall_score']);
+        $this->assertTrue($cr['evidence_blocks']['M1_query_aligned_h1']['present']);
+        $this->assertTrue($cr['evidence_blocks']['M5_comparison_table']['present']);
+        $this->assertTrue($cr['evidence_blocks']['M6_ordered_steps']['present']);
+
+        $audit = ProjectSiteAudit::query()->findOrFail((int) $res->json('data.id'));
+        $markdown = app(SiteAuditMarkdownExporter::class)->toMarkdown($audit);
+        $this->assertStringContainsString('页面内容 GEO 可抽取度体检', $markdown);
+        $this->assertStringContainsString('疑似个人账号 handle 误标为机构名', $markdown);
+    }
+
     /**
      * @param  array<string, list<string>>  $dnsMap
      * @param  array<string, array{status: int, headers: array<string, string>, body: string}>  $routes

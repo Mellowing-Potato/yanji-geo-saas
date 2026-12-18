@@ -23,6 +23,7 @@ class SkillChunkPlan
 {
     /** 低于这个字符数认为这次模型输出没用（交白卷和交半句话在客户眼里没区别） */
     public const MIN_USABLE_OUTPUT_CHARS = 40;
+
     /**
      * 全景 audit 分段生成的分组。把 15 张命名表 + 标量字段拆成 4 段，每段独立一次 LLM 调用，
      * 降低单次输出体量；实际是否写完由结束原因和完整性闸判断。
@@ -284,10 +285,11 @@ class SkillChunkPlan
         string $knowledgeContext,
         float $startTime,
         ?PageObservation $pageObservation = null,
+        ?array $groundTruthSnapshot = null,
     ): array {
         $specs = array_values($specs);
 
-        return [
+        $state = [
             // 冻结本次用的分段谱：常量哪天改了，跑到一半的接力仍按开跑时那份走完。
             'specs' => $specs,
             // RAG 结果存下来，接力后续步骤直接复用，不重新检索（那是要花钱的向量调用）。
@@ -311,6 +313,13 @@ class SkillChunkPlan
             'cancelled' => false,
             'started_at' => $startTime,
         ];
+
+        if ($groundTruthSnapshot !== null) {
+            // 内容写作技能冻结本次生效品牌事实卡与实体档案快照，确保接力全段一致不漂移。
+            $state['ground_truth_snapshot'] = $groundTruthSnapshot;
+        }
+
+        return $state;
     }
 
     /**

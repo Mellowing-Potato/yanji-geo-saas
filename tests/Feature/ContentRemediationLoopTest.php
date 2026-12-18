@@ -17,6 +17,7 @@ use App\Models\User;
 use App\Support\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Laravel\Sanctum\Sanctum;
 use LogicException;
@@ -397,7 +398,7 @@ class ContentRemediationLoopTest extends TestCase
         Sanctum::actingAs($admin, ['*']);
 
         $now = $this->anchorTime->toDateTimeString();
-        $cardId = (int) \Illuminate\Support\Facades\DB::table('project_brand_fact_cards')->insertGetId([
+        $cardId = (int) DB::table('project_brand_fact_cards')->insertGetId([
             'tenant_id' => $tenant->id,
             'project_id' => $project->id,
             'created_by' => $admin->id,
@@ -419,7 +420,7 @@ class ContentRemediationLoopTest extends TestCase
             'updated_at' => $now,
         ]);
 
-        $auditRunId = (int) \Illuminate\Support\Facades\DB::table('project_fact_audit_runs')->insertGetId([
+        $auditRunId = (int) DB::table('project_fact_audit_runs')->insertGetId([
             'tenant_id' => $tenant->id,
             'project_id' => $project->id,
             'created_by' => $admin->id,
@@ -441,7 +442,7 @@ class ContentRemediationLoopTest extends TestCase
         ]);
 
         $insertConflict = function (string $verdict, string $humanStatus, string $claim) use ($tenant, $project, $auditRunId, $cardId, $now): int {
-            return (int) \Illuminate\Support\Facades\DB::table('project_fact_conflicts')->insertGetId([
+            return (int) DB::table('project_fact_conflicts')->insertGetId([
                 'tenant_id' => $tenant->id,
                 'project_id' => $project->id,
                 'audit_run_id' => $auditRunId,
@@ -670,5 +671,121 @@ class ContentRemediationLoopTest extends TestCase
         return $this
             ->withServerVariables(['HTTP_HOST' => $tenant->subdomain.'.geo.example.test'])
             ->withHeader('X-Tenant', $tenant->subdomain);
+    }
+
+    public function test_remediation_brief_attaches_readiness_delta_when_version_before_snapshot_exists_and_null_when_missing(): void
+    {
+        [$tenant, $admin] = $this->createTenantAdmin('remed-delta');
+        $project = $this->createProjectFor($tenant, $admin, '北辰智控', 'https://beichen.example.com');
+        Sanctum::actingAs($admin, ['*']);
+
+        [$set, $v1] = $this->createQuestionSetVersion($tenant, $project, $admin, '选型问集', 1, [
+            ['key' => 'q_ edge', 'question' => '边缘工业网关如何评估本地缓存可靠性？', 'is_branded' => false, 'intent_tier' => 'comparison'],
+        ]);
+
+        $this->seedRun($tenant, $project, $admin, [
+            'batch_id' => 'batch-delta-1',
+            'question_set_id' => $set->id,
+            'question_set_version_id' => $v1->id,
+            'config_version' => 'cfg_v1',
+            'engine_key' => 'volces',
+            'question_item_key' => 'q_ edge',
+            'question' => '边缘工业网关如何评估本地缓存可靠性？',
+            'answer_text' => '建议考察断网续传能力。',
+            'created_at' => $this->anchorTime->subDays(2),
+        ]);
+
+        TenantContext::set($tenant);
+        $noSnapArticle = Article::forceCreate([
+            'tenant_id' => $tenant->id,
+            'project_id' => $project->id,
+            'author_id' => $admin->id,
+            'title' => '无快照旧文章',
+            'body_markdown' => '## 无 H1 草稿',
+            'content_type' => 'explainer',
+            'status' => Article::STATUS_DRAFT,
+            'version' => 1,
+            'metadata' => [],
+        ]);
+
+        $versionedArticle = Article::forceCreate([
+            'tenant_id' => $tenant->id,
+            'project_id' => $project->id,
+            'author_id' => $admin->id,
+            'title' => '北辰智控重磅发布边缘新品',
+            'body_markdown' => "## 北辰智控重磅发布边缘新品\n\n我们的边缘网关行业领先，不是普通设备，而是全新架构。",
+            'content_type' => 'explainer',
+            'status' => Article::STATUS_DRAFT,
+            'version' => 1,
+            'metadata' => [],
+        ]);
+        $versionedArticle->snapshotVersion($admin->id);
+        TenantContext::forget();
+
+        // 1) 缺 version_before 快照时安全返回 readiness_delta = null
+        $noSnapRes = $this->forTenant($tenant)
+            ->postJson("/api/v1/projects/{$project->id}/remediation/briefs", [
+                'source_type' => 'single_run_gap',
+                'insight_type' => 'persistent_brand_gap',
+                'current_batch_id' => 'batch-delta-1',
+                'question_item_key' => 'q_ edge',
+                'target_question' => '边缘工业网关如何评估本地缓存可靠性？',
+                'target_article_id' => $noSnapArticle->id,
+            ])
+            ->assertCreated();
+        $this->assertNull($noSnapRes->json('data.readiness_delta'));
+
+        // 2) 有 v1 快照且文章升级为 v2 后返回精确 readiness_delta
+        $briefRes = $this->forTenant($tenant)
+            ->postJson("/api/v1/projects/{$project->id}/remediation/briefs", [
+                'source_type' => 'single_run_gap',
+                'insight_type' => 'persistent_brand_gap',
+                'current_batch_id' => 'batch-delta-1',
+                'question_item_key' => 'q_ edge',
+                'target_question' => '边缘工业网关如何评估本地缓存可靠性？',
+                'target_article_id' => $versionedArticle->id,
+            ])
+            ->assertCreated();
+        $briefId = (int) $briefRes->json('data.id');
+
+        TenantContext::set($tenant);
+        $versionedArticle->update([
+            'version' => 2,
+            'title' => '边缘工业网关如何评估本地缓存可靠性？三步测试指南',
+            'seo_title' => '边缘工业网关如何评估本地缓存可靠性？2026 三步测试指南',
+            'seo_description' => '详解边缘工业网关断网本地缓存的定义边界、存储介质对比表与三步断连恢复实测方法，帮助工程团队量化评估网关可靠性。',
+            'body_markdown' => <<<'MD'
+# 边缘工业网关如何评估本地缓存可靠性？三步测试指南
+
+边缘网关断网缓存是指在公网链路中断期间将采集报文持久化至本地闪存并在网络恢复后按序补传的容灾机制，可支持 72 小时零丢包缓存。
+
+| 存储方案 | 掉电保护时长 | 最大缓存条数 |
+| --- | --- | --- |
+| 工业级 eMMC 队列 | 72 小时 | 500 万条 |
+| 纯内存环形缓冲 | 0 小时 | 10 万条 |
+
+## 如何分两步完成断网压测？
+
+1. 第一步：以每秒 500 条报文持续写入并在第 10 分钟拔除上行网线模拟断网。
+2. 第二步：保持断连 2 小时后恢复链路，核对服务端接收序列号连续率是否达到 100%。
+MD,
+        ]);
+        $versionedArticle->snapshotVersion($admin->id);
+        TenantContext::forget();
+
+        $updatedRes = $this->forTenant($tenant)
+            ->patchJson("/api/v1/projects/{$project->id}/remediation/briefs/{$briefId}", [
+                'target_article_version_after' => 2,
+            ])
+            ->assertOk();
+
+        $delta = $updatedRes->json('data.readiness_delta');
+        $this->assertIsArray($delta);
+        $this->assertSame(1, $delta['version_before']);
+        $this->assertSame(2, $delta['version_after']);
+        $this->assertGreaterThan(25, $delta['overall_score_delta']);
+        $this->assertGreaterThanOrEqual(4, $delta['evidence_blocks_delta']);
+        $this->assertContains('vague_hype_terms', $delta['issues_resolved']);
+        $this->assertContains('negative_pivot_pattern', $delta['issues_resolved']);
     }
 }

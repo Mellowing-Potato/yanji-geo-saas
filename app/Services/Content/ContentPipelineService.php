@@ -7,6 +7,7 @@ use App\Services\Contracts\ContentPipeline as ContentPipelineContract;
 use App\Services\Contracts\KnowledgeRetrieval;
 use App\Services\DTOs\ContentBrief;
 use App\Services\DTOs\ContentDraft;
+use App\Services\Geo\ProjectWritingGroundTruthBuilder;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -98,10 +99,20 @@ class ContentPipelineService implements ContentPipelineContract
     }
     JSON;
 
+    private readonly ProjectWritingGroundTruthBuilder $groundTruthBuilder;
+
     public function __construct(
         private readonly AiProvider $aiProvider,
         private readonly KnowledgeRetrieval $knowledgeRetrieval,
-    ) {}
+        mixed $legacyDependency = null,
+        ?ProjectWritingGroundTruthBuilder $groundTruthBuilder = null,
+    ) {
+        if ($legacyDependency instanceof ProjectWritingGroundTruthBuilder && $groundTruthBuilder === null) {
+            $this->groundTruthBuilder = $legacyDependency;
+        } else {
+            $this->groundTruthBuilder = $groundTruthBuilder ?? new ProjectWritingGroundTruthBuilder;
+        }
+    }
 
     public function generate(ContentBrief $brief): ContentDraft
     {
@@ -116,21 +127,24 @@ class ContentPipelineService implements ContentPipelineContract
         // ─── 1. RAG 知识检索 ───
         $knowledgeContext = '';
         $citedChunks = [];
-        $queryText = $brief->targetKeyword . ' ' . $brief->brandName;
+        $queryText = $brief->targetKeyword.' '.$brief->brandName;
 
         $chunks = $this->knowledgeRetrieval->retrieve($queryText, topK: 5,
             filters: ['project_id' => $brief->projectId, 'user_id' => $brief->userId]);
         if (! empty($chunks)) {
             $knowledgeContext = $this->knowledgeRetrieval->buildContextString($chunks);
-            $citedChunks = array_map(fn($c) => [
+            $citedChunks = array_map(fn ($c) => [
                 'chunk_id' => $c->chunkId,
                 'doc_title' => $c->documentTitle,
                 'score' => $c->relevanceScore,
             ], $chunks);
         }
 
+        // ─── 2. 加载项目生效品牌事实卡与内容实体真值基线（0 模型费用） ───
+        $groundTruthSnapshot = $this->groundTruthBuilder->buildForProjectId($brief->projectId);
+
         // ─── 3. 构建生成 prompt ───
-        $prompt = $this->buildGenerationPrompt($brief, $knowledgeContext);
+        $prompt = $this->buildGenerationPrompt($brief, $knowledgeContext, $groundTruthSnapshot);
         $systemPrompt = $this->buildSystemPrompt($brief->contentType);
 
         // ─── 4. 调用 AI 结构化生成（替代旧的 generate + regex 解析） ───
@@ -151,7 +165,7 @@ class ContentPipelineService implements ContentPipelineContract
                 bodyMarkdown: '',
                 summary: '',
                 contentType: $brief->contentType,
-                suggestions: ['AI 生成失败: ' . ($aiResult->errorMessage ?? '未知错误')],
+                suggestions: ['AI 生成失败: '.($aiResult->errorMessage ?? '未知错误')],
             );
         }
 
@@ -184,13 +198,23 @@ class ContentPipelineService implements ContentPipelineContract
         );
     }
 
-    public function refine(string $markdown, array $feedback = []): ContentDraft
+    public function refine(string $markdown, array $feedback = [], ?int $projectId = null): ContentDraft
     {
-        $prompt = "请优化以下文章内容，使其更适合被 AI 搜索引擎引用。\n";
+        $groundTruthSnapshot = $this->groundTruthBuilder->buildForProjectId($projectId);
+        $parts = ['请优化以下文章内容，使其更适合被 AI 搜索引擎引用。'];
         if (! empty($feedback)) {
-            $prompt .= "\n优化要求：\n" . implode("\n", $feedback) . "\n";
+            $parts[] = "\n优化要求：\n".implode("\n", $feedback);
         }
-        $prompt .= "\n原始文章：\n{$markdown}";
+        $parts = array_merge($parts, ProjectWritingGroundTruthBuilder::formatGroundTruthSection($groundTruthSnapshot));
+        $parts = array_merge(
+            $parts,
+            ProjectWritingGroundTruthBuilder::formatEmpiricalWritingDisciplineSection(
+                ProjectWritingGroundTruthBuilder::resolveTargetMarket($groundTruthSnapshot),
+                $groundTruthSnapshot,
+            ),
+        );
+        $parts[] = "\n原始文章：\n{$markdown}";
+        $prompt = implode("\n", $parts);
 
         $aiResult = $this->aiProvider->generateStructured(
             $prompt,
@@ -203,7 +227,7 @@ class ContentPipelineService implements ContentPipelineContract
             return new ContentDraft(
                 title: '',
                 bodyMarkdown: $markdown,
-                summary: '优化失败: ' . ($aiResult->errorMessage ?? '未知错误'),
+                summary: '优化失败: '.($aiResult->errorMessage ?? '未知错误'),
                 contentType: 'refined',
             );
         }
@@ -253,11 +277,11 @@ class ContentPipelineService implements ContentPipelineContract
         $titles = $structured['titles'] ?? [];
 
         // 按评分降序排列，提取标题文本
-        usort($titles, fn($a, $b) => ($b['score'] ?? 0) <=> ($a['score'] ?? 0));
+        usort($titles, fn ($a, $b) => ($b['score'] ?? 0) <=> ($a['score'] ?? 0));
 
         $result = array_values(array_filter(
-            array_map(fn($t) => trim($t['text'] ?? ''), $titles),
-            fn(string $t) => mb_strlen($t) > 5,
+            array_map(fn ($t) => trim($t['text'] ?? ''), $titles),
+            fn (string $t) => mb_strlen($t) > 5,
         ));
 
         return ! empty($result) ? $result : [$brief->targetKeyword];
@@ -271,21 +295,26 @@ class ContentPipelineService implements ContentPipelineContract
         $base = '你是一个专业的 GEO（生成式引擎优化）内容创作专家。你的文章需要被 AI 搜索引擎引用和推荐。';
 
         return match ($contentType) {
-            'explainer' => $base . "\n请写一篇权威的解释型长文，使用清晰的结构化格式，包含定义、原理、示例、常见问题。",
-            'comparison' => $base . "\n请写一篇客观的产品对比文章，包含对比表格、优劣势分析、适用场景推荐。",
-            'ranking' => $base . "\n请写一篇排名推荐文章，包含产品列表、评分维度、读者指南。",
-            default => $base . "\n请写一篇高质量的 SEO 优化文章，结构清晰、信息丰富。",
+            'explainer' => $base."\n请写一篇权威的解释型长文，使用清晰的结构化格式，包含定义、原理、示例、常见问题。",
+            'comparison' => $base."\n请写一篇客观的产品对比文章，包含对比表格、优劣势分析、适用场景推荐。",
+            'ranking' => $base."\n请写一篇排名推荐文章，包含产品列表、评分维度、读者指南。",
+            default => $base."\n请写一篇高质量的 SEO 优化文章，结构清晰、信息丰富。",
         };
     }
 
     /**
      * 构建文章生成的 user prompt
+     *
+     * @param  array<string, mixed>|null  $groundTruthSnapshot
      */
-    private function buildGenerationPrompt(ContentBrief $brief, string $knowledgeContext): string
-    {
+    private function buildGenerationPrompt(
+        ContentBrief $brief,
+        string $knowledgeContext,
+        ?array $groundTruthSnapshot = null,
+    ): string {
         $parts = [];
 
-        $parts[] = "## 写作任务";
+        $parts[] = '## 写作任务';
         $parts[] = "- 目标关键词：{$brief->targetKeyword}";
         $parts[] = "- 品牌名称：{$brief->brandName}";
         $parts[] = "- 内容类型：{$brief->contentType}";
@@ -301,13 +330,24 @@ class ContentPipelineService implements ContentPipelineContract
             }
         }
 
+        $parts = array_merge($parts, ProjectWritingGroundTruthBuilder::formatGroundTruthSection($groundTruthSnapshot));
+
         if ($knowledgeContext) {
             $parts[] = "\n## 参考资料（来自品牌知识库）";
             $parts[] = $knowledgeContext;
         }
 
         $parts[] = "\n## 输出要求";
-        $parts[] = "请输出 JSON 格式，包含 title（文章标题）、summary（100字以内摘要）、body（Markdown 格式完整正文）三个字段。";
+        $parts[] = '请输出 JSON 格式，包含 title（文章标题）、summary（100字以内摘要）、body（Markdown 格式完整正文）三个字段。';
+
+        $targetMarket = ProjectWritingGroundTruthBuilder::resolveTargetMarket(
+            $groundTruthSnapshot,
+            $brief->instructions['target_market'] ?? null,
+        );
+        $parts = array_merge(
+            $parts,
+            ProjectWritingGroundTruthBuilder::formatEmpiricalWritingDisciplineSection($targetMarket, $groundTruthSnapshot),
+        );
 
         return implode("\n", $parts);
     }

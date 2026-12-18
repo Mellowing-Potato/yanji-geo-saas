@@ -42,6 +42,7 @@ class GeoAnalysisReliabilityTest extends TestCase
             'geo.analysis_pipeline_mode' => 'full']);
         Http::preventStrayRequests();
         Http::fake();
+        Storage::fake('reports');
         Storage::fake('public');
     }
 

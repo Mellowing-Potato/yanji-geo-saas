@@ -2,6 +2,7 @@
 
 namespace App\Services\SkillAgent;
 
+use App\Services\AI\ModelConnectionUnavailable;
 use App\Services\DTOs\AiProviderCallResult;
 use App\Services\DTOs\SkillBrief;
 use App\Services\DTOs\SkillDefinition;
@@ -39,6 +40,7 @@ class SkillChunkRunner
         private readonly RenderSchemaRegistry $renderSchemaRegistry,
         private readonly SkillChunkFinalizer $chunkFinalizer,
     ) {}
+
     /**
      * 长输出技能分段执行：把大结构按分段谱拆成多段分别生成再合并，绕开单次 max_tokens 截断。
      * config('geo.analysis_chunked') 开启且 chunkSpecsFor() 命中的 skill 走此路径。
@@ -62,8 +64,9 @@ class SkillChunkRunner
         string $tenantId,
         array $specs,
         ?PageObservation $pageObservation = null,
+        ?array $groundTruthSnapshot = null,
     ): SkillExecutionResult {
-        $state = $this->chunkPlan->newChunkState($specs, $knowledgeContext, $startTime, $pageObservation);
+        $state = $this->chunkPlan->newChunkState($specs, $knowledgeContext, $startTime, $pageObservation, $groundTruthSnapshot);
         $lastLlm = null;
 
         while ($state['pending'] !== [] && ! $state['cancelled']) {
@@ -143,6 +146,7 @@ class SkillChunkRunner
                 ? $this->continuityDigest->markdown($state)
                 : $this->continuityDigest->forSkill($brief->skillId, $state['merged'], $spec['key'] ?? null),
             $this->modelCaller->observationFromState($state),
+            is_array($state['ground_truth_snapshot'] ?? null) ? $state['ground_truth_snapshot'] : null,
         );
 
         $attempts = $recordedResult !== null ? [$recordedResult] : $this->modelCaller->generateAndRecord(
@@ -168,7 +172,7 @@ class SkillChunkRunner
 
         foreach ($attempts as $attempt) {
             if (($attempt->gateway['request_sent'] ?? true) === false) {
-                throw new \App\Services\AI\ModelConnectionUnavailable($attempt->errorMessage ?? '模型请求未发送。');
+                throw new ModelConnectionUnavailable($attempt->errorMessage ?? '模型请求未发送。');
             }
             $state['call_count']++;
             $state['token_sum'] += $attempt->totalTokens;
