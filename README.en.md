@@ -2,30 +2,30 @@
   <img src="public/brand/yanji/v1/yanji-horizontal.svg" alt="Yanji GEO-SaaS" width="210" />
   <h1>Yanji GEO-SaaS (言及)</h1>
   <p><b>Open-source, self-hosted GEO (Generative Engine Optimization) project and content delivery workbench.</b></p>
-  <p><a href="README.md">简体中文</a> · English · <a href="https://github.com/Mellowing-Potato/yanji-geo-saas/releases/tag/v0.5.0">v0.5.0</a> · <a href="LICENSE">Apache-2.0</a> · <a href="PORTABLE.md">No-Docker Portable (ZH)</a> · <a href="INSTALL.md">Docker (ZH)</a> · <a href="#frequently-asked-questions-faq">FAQ</a></p>
+  <p><a href="README.md">简体中文</a> · English · <a href="https://github.com/Mellowing-Potato/yanji-geo-saas/releases/tag/v0.6.0">v0.6.0</a> · <a href="LICENSE">Apache-2.0</a> · <a href="PORTABLE.md">No-Docker Portable (ZH)</a> · <a href="INSTALL.md">Docker (ZH)</a> · <a href="#frequently-asked-questions-faq">FAQ</a></p>
 </div>
 
 <br/>
 
 **Yanji GEO-SaaS (言及)** is an open-source, self-hosted **GEO (Generative Engine Optimization / AI Search Optimization) project management and content delivery workbench** built for GEO agencies, solo consultants, and brand marketing teams. Run it locally with **zero Docker on macOS Apple Silicon, Windows x64, and Linux**, or self-host via **Docker**, with **Bring Your Own Key (BYOK)**, strict per-account workspace isolation, a 1024-dimensional RAG knowledge base, 11 rendered GEO skills, AI image generation, read-only client site technical audits, Brand Fact Cards & hallucination checks, a browser draft assistant, **multi-engine AI search visibility monitoring**, trend remediation, and immutable client periodic reports.
 
-> **Latest formal release `v0.5.0` (`v0.6.0` in preparation, unreleased)**: ships per-platform one-click copy (`PUB-01b`), the unified `0.7.0` browser draft assistant framework and 10 experimental domestic graphic/vertical channel adapters (`PUB-01c`/`PUB-02`/`PUB-03`, draft-only, never auto-publishing), user-confirmed public URL backfill wired into GEO-08/GEO-08B (`PUB-04`), and 17 end-to-end dogfooding UX improvements. All four-platform no-Docker portable packages, dual-architecture Docker images, and one-line install commands remain pinned to `v0.5.0` until `v0.6.0` is formally tagged and released. `main` now prepares `v0.6.0` with the native GEO Content v2.0 empirical loop (M0–M5: deterministic GEO readiness scoring & version comparison, project content entity profiles & L1/L2 quote library, dual-track quick-polish/deep-refine workflow, structured title packages & cannibalization guard, standalone Publish Meta & Schema.org JSON-LD `@graph`, and upstream Composer security updates); see [Verified vs. Unverified](#verified-vs-unverified) and [CHANGELOG.md](CHANGELOG.md).
+> **Latest formal release `v0.6.0`**: ships the native GEO Content v2.0 empirical loop (M0–M5: zero-model-cost deterministic GEO readiness scoring & before/after version comparison, project content entity profiles & L1/L2 quote library, dual-track quick-polish/deep-refine workflow, structured title packages & cannibalization guard, standalone Publish Meta & Schema.org JSON-LD `@graph`, real-browser multi-version drawer fixes, and 8 upstream Composer security updates). All four-platform no-Docker portable packages, dual-architecture Docker images, and one-line install commands now point to `v0.6.0`; see [Verified vs. Unverified](#verified-vs-unverified) and [CHANGELOG.md](CHANGELOG.md).
 
 <details>
-<summary><strong>Expand v0.5.0 checksums and release evidence</strong></summary>
+<summary><strong>Expand v0.6.0 checksums and release evidence</strong></summary>
 
-- **Release workflow**: [#49482553668](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49482553668) passed all 12/12 jobs on the first attempt with zero reruns (covering four-platform portable cold installs and all four macOS/Windows public-entry checks)
-- **Unified `SHA256SUMS` digest**: `97fe4e22e13f4895f9cbe9a7c1f6329cb9a3ca5883deaca919efa19d5f1c36cd`
-- **Build source**: `fb8ae161ca89b763fd7d6cbd8c2c87f3c7c06fc3`
-- **Highlights**: `PUB-01b` per-platform one-click copy & `PUB-01c` unified extension framework (PR #83), `PUB-02` first-batch 5 domestic graphic channel experimental draft adapters (PR #84), `PUB-03` second-batch 5 vertical channel adapters + `PUB-04` user-confirmed public URL backfill & 8 dogfooding fixes (PR #85), and 9 dogfooding UX improvements (PR #86)
+- **Release workflow**: [#50216533673](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/50216533673) passed all 12/12 jobs on the first attempt with zero reruns (covering four-platform portable cold installs and all four macOS/Windows public-entry checks)
+- **Unified `SHA256SUMS` digest**: `9b74a442557740cc176b9816abdbec09b6b9894355e3200cfca27300fa9dbc7d`
+- **Build source**: `e7b7786717fb9379a90630cb8cfce9e179c0b5cc`
+- **Highlights**: Native GEO Content v2.0 empirical loop M0–M5 (PR #87 · `3fa0f80`), live local Magpie quick-polish end-to-end verification & 3 real-browser frontend fixes (`13aeb83`), SQLite `reports` disk test isolation (`196f519`), and 8 upstream Composer security advisory upgrades (`dd3238a`)
 
 </details>
 
-> **Contents**: [Quick Install (v0.5.0)](#quick-install-v050) · [3-Minute Getting Started](#3-minute-getting-started) · [Core Capabilities & 6-Stage GEO Workflow](#core-capabilities--6-stage-geo-workflow) · [Screenshots](#screenshots) · [Capabilities & Boundaries](#capabilities--boundaries) · [Yanji vs. GEOFlow](#yanji-vs-geoflow) · [Channel Support](#channel-support) · [FAQ](#frequently-asked-questions-faq) · [Verified vs. Unverified](#verified-vs-unverified) · [License & Attribution](#license-attribution--branding)
+> **Contents**: [Quick Install (v0.6.0)](#quick-install-v060) · [3-Minute Getting Started](#3-minute-getting-started) · [Core Capabilities & 6-Stage GEO Workflow](#core-capabilities--6-stage-geo-workflow) · [Screenshots](#screenshots) · [Capabilities & Boundaries](#capabilities--boundaries) · [Yanji vs. GEOFlow](#yanji-vs-geoflow) · [Channel Support](#channel-support) · [FAQ](#frequently-asked-questions-faq) · [Verified vs. Unverified](#verified-vs-unverified) · [License & Attribution](#license-attribution--branding)
 
 ---
 
-## Quick Install (v0.5.0)
+## Quick Install (v0.6.0)
 
 **Pick your install path in 10 seconds (standard Windows 10/11 x64 and Apple Silicon Mac require no Docker, PHP, Python, or Node):**
 
@@ -34,22 +34,22 @@
 - **Installing via an AI assistant (WorkBuddy / Claude Code / Cursor)**: Copy the full prompt in **Option 2** so the agent stays on the portable path instead of setting up Docker/PHP or running inside a cloud sandbox.
 - **Server deployment / PostgreSQL / Intel Mac**: Use **Option 3: Docker Self-Hosting**.
 
-Platform packages, checksums, corresponding source/relink kits, and Docker image details are on [GitHub Release v0.5.0](https://github.com/Mellowing-Potato/yanji-geo-saas/releases/tag/v0.5.0). See [CHANGELOG.md](CHANGELOG.md).
+Platform packages, checksums, corresponding source/relink kits, and Docker image details are on [GitHub Release v0.6.0](https://github.com/Mellowing-Potato/yanji-geo-saas/releases/tag/v0.6.0). See [CHANGELOG.md](CHANGELOG.md).
 
 ### Option 1: One-Line No-Docker Portable Install (Recommended)
 
-Requires no pre-installed Docker, PHP, or Python. The bootstrapper enforces HTTPS (including redirects), verifies the pinned `SHA256SUMS` digest (`97fe4e22e13f4895f9cbe9a7c1f6329cb9a3ca5883deaca919efa19d5f1c36cd`) and every file inside the archive, and provides a local `yanji` / `yanji.cmd` CLI (`start`, `stop`, `status`, `doctor`, `backup`, `restore`, `upgrade`).
+Requires no pre-installed Docker, PHP, or Python. The bootstrapper enforces HTTPS (including redirects), verifies the pinned `SHA256SUMS` digest (`9b74a442557740cc176b9816abdbec09b6b9894355e3200cfca27300fa9dbc7d`) and every file inside the archive, and provides a local `yanji` / `yanji.cmd` CLI (`start`, `stop`, `status`, `doctor`, `backup`, `restore`, `upgrade`).
 
 **Windows 10 / 11 (64-bit):** Press `Win + X` → choose **Terminal** or **Windows PowerShell** (**do not choose "Administrator" and do not use Command Prompt `cmd.exe`**), then paste and press Enter:
 
 ```powershell
-irm https://github.com/Mellowing-Potato/yanji-geo-saas/releases/download/v0.5.0/get-yanji.ps1 | iex
+irm https://github.com/Mellowing-Potato/yanji-geo-saas/releases/download/v0.6.0/get-yanji.ps1 | iex
 ```
 
 **macOS (Apple Silicon M1–M4) & Linux (x86_64 / ARM64):** Open **Terminal**, then paste and press Enter:
 
 ```sh
-curl -fsSL https://github.com/Mellowing-Potato/yanji-geo-saas/releases/download/v0.5.0/get-yanji.sh | sh
+curl -fsSL https://github.com/Mellowing-Potato/yanji-geo-saas/releases/download/v0.6.0/get-yanji.sh | sh
 ```
 
 > Installation displays download, integrity-check, initialization, and service-start progress. Initial readiness may take about a minute. Fresh portable instances need no email or password; matching installed versions start immediately without re-downloading, and older installed versions automatically back up and upgrade in place. Once running, open `http://127.0.0.1:8000` directly in your local browser (configure `127.0.0.1` to bypass any local proxy), double-click the desktop shortcut, or run `yanji open`. Intel Mac (`macos-x64`) requires Docker below.
@@ -57,7 +57,7 @@ curl -fsSL https://github.com/Mellowing-Potato/yanji-geo-saas/releases/download/
 <details>
 <summary><strong>Offline 3-File Local Install (Step-by-Step, Beginner-Safe)</strong></summary>
 
-1. Download the **3 matching files** for your OS from [GitHub Release v0.5.0](https://github.com/Mellowing-Potato/yanji-geo-saas/releases/tag/v0.5.0) into the **same folder** (e.g., `Downloads`). **Do not manually unzip the archive, and do not rename the files** (if your browser renamed `SHA256SUMS` to `SHA256SUMS (1)` or `SHA256SUMS.txt`, rename it back to `SHA256SUMS`):
+1. Download the **3 matching files** for your OS from [GitHub Release v0.6.0](https://github.com/Mellowing-Potato/yanji-geo-saas/releases/tag/v0.6.0) into the **same folder** (e.g., `Downloads`). **Do not manually unzip the archive, and do not rename the files** (if your browser renamed `SHA256SUMS` to `SHA256SUMS (1)` or `SHA256SUMS.txt`, rename it back to `SHA256SUMS`):
    - **Windows 10/11 x64**: `SHA256SUMS` + `install-local.ps1` + `yanji-windows-x86_64.zip` (do not use GitHub's `Code → Download ZIP` source archive)
    - **macOS Apple Silicon (M1–M4)**: `SHA256SUMS` + `install-local.sh` + `yanji-macos-arm64.tar.gz`
    - **Linux**: `SHA256SUMS` + `install-local.sh` + `yanji-linux-x86_64.tar.gz` (or `yanji-linux-aarch64.tar.gz`)
@@ -65,21 +65,21 @@ curl -fsSL https://github.com/Mellowing-Potato/yanji-geo-saas/releases/download/
    - Open the folder containing those 3 files → click the **top address bar** → type `powershell` and press **Enter** (verify the prompt shows your folder path, not `C:\Windows\system32>`), then run:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\install-local.ps1 -Manifest .\SHA256SUMS -ManifestSha256 97fe4e22e13f4895f9cbe9a7c1f6329cb9a3ca5883deaca919efa19d5f1c36cd
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install-local.ps1 -Manifest .\SHA256SUMS -ManifestSha256 9b74a442557740cc176b9816abdbec09b6b9894355e3200cfca27300fa9dbc7d
 ```
 
    - If all 3 files are in your default `Downloads` folder, you can paste both lines together:
 
 ```powershell
 cd "$HOME\Downloads"
-powershell -NoProfile -ExecutionPolicy Bypass -File .\install-local.ps1 -Manifest .\SHA256SUMS -ManifestSha256 97fe4e22e13f4895f9cbe9a7c1f6329cb9a3ca5883deaca919efa19d5f1c36cd
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install-local.ps1 -Manifest .\SHA256SUMS -ManifestSha256 9b74a442557740cc176b9816abdbec09b6b9894355e3200cfca27300fa9dbc7d
 ```
 
 3. **macOS Apple Silicon & Linux**: Open Terminal in that folder and run (first line clears browser quarantine on macOS):
 
 ```sh
 cd ~/Downloads && xattr -dr com.apple.quarantine ./SHA256SUMS ./install-local.sh ./yanji-macos-arm64.tar.gz 2>/dev/null || true
-sh ./install-local.sh --manifest ./SHA256SUMS --manifest-sha256 97fe4e22e13f4895f9cbe9a7c1f6329cb9a3ca5883deaca919efa19d5f1c36cd
+sh ./install-local.sh --manifest ./SHA256SUMS --manifest-sha256 9b74a442557740cc176b9816abdbec09b6b9894355e3200cfca27300fa9dbc7d
 ```
 
 See [PORTABLE.md](PORTABLE.md) for custom directories and daily CLI commands.
@@ -93,14 +93,14 @@ See [PORTABLE.md](PORTABLE.md) for custom directories and daily CLI commands.
 - **Copy this full prompt to your AI assistant (far more reliable than pasting a bare URL):**
 
 ```text
-Install Yanji v0.5.0 (no-Docker portable edition) on my local machine (repo: https://github.com/Mellowing-Potato/yanji-geo-saas).
+Install Yanji v0.6.0 (no-Docker portable edition) on my local machine (repo: https://github.com/Mellowing-Potato/yanji-geo-saas).
 Follow these rules strictly:
 1. Confirm you are executing on my actual local machine (not a cloud container or remote sandbox). If you only have a remote sandbox, tell me immediately instead of pretending to install.
 2. Do NOT install Docker, PHP, Composer, Node.js, or Python; do NOT git clone the repo to build from source; do NOT manually unzip portable archives; do NOT manually edit .env, current-release.txt, or run/control.json.
 3. Run the official no-Docker one-line installer for my OS (on Windows use a regular non-admin PowerShell):
-   - Windows x64: irm https://github.com/Mellowing-Potato/yanji-geo-saas/releases/download/v0.5.0/get-yanji.ps1 | iex
-   - macOS (Apple Silicon) / Linux: curl -fsSL https://github.com/Mellowing-Potato/yanji-geo-saas/releases/download/v0.5.0/get-yanji.sh | sh
-4. If GitHub downloads time out or I already downloaded the 3 offline files (SHA256SUMS, install-local script, platform archive), cd into that exact folder first, verify all 3 files exist without extra (1)/.txt suffixes and remain zipped, then run the verified local installer from docs/INSTALL-AGENT.md with SHA-256 97fe4e22e13f4895f9cbe9a7c1f6329cb9a3ca5883deaca919efa19d5f1c36cd.
+   - Windows x64: irm https://github.com/Mellowing-Potato/yanji-geo-saas/releases/download/v0.6.0/get-yanji.ps1 | iex
+   - macOS (Apple Silicon) / Linux: curl -fsSL https://github.com/Mellowing-Potato/yanji-geo-saas/releases/download/v0.6.0/get-yanji.sh | sh
+4. If GitHub downloads time out or I already downloaded the 3 offline files (SHA256SUMS, install-local script, platform archive), cd into that exact folder first, verify all 3 files exist without extra (1)/.txt suffixes and remain zipped, then run the verified local installer from docs/INSTALL-AGENT.md with SHA-256 9b74a442557740cc176b9816abdbec09b6b9894355e3200cfca27300fa9dbc7d.
 5. If Windows reports "Access is denied.", tell me to allow %LOCALAPPDATA%\Yanji\program in antivirus/Defender and run the installer in a regular local PowerShell instead of modifying instance files inside a sandbox.
 6. After confirming services are ready, tell me to open http://127.0.0.1:8000 in my system browser to verify the workbench.
 ```
@@ -119,7 +119,7 @@ cd yanji
 bash scripts/install.sh
 ```
 
-The script creates the initial admin interactively and starts `web`, `worker`, `scheduler`, and `postgres` containers. See [INSTALL.md](INSTALL.md) and [v0.5.0 Release](https://github.com/Mellowing-Potato/yanji-geo-saas/releases/tag/v0.5.0) for image, backup/restore, upgrade, and proxy DNS guidance.
+The script creates the initial admin interactively and starts `web`, `worker`, `scheduler`, and `postgres` containers. See [INSTALL.md](INSTALL.md) and [v0.6.0 Release](https://github.com/Mellowing-Potato/yanji-geo-saas/releases/tag/v0.6.0) for image, backup/restore, upgrade, and proxy DNS guidance.
 
 <details>
 <summary><strong>Common Install & Startup Troubleshooting</strong></summary>
@@ -231,7 +231,7 @@ The screenshots below use **sample project data** to illustrate UI layout (not l
 - **Yanji GEO-SaaS** centers on **client project delivery**: organizing materials, 6-stage GEO workflows, skill reports, drafts, AI visibility and crawler analytics, queue health, WordPress/HTTP/manual publishing, and the browser draft assistant per project, with no-Docker portable packages and an **Apache-2.0** license (theme pack generation, public lead forms, legacy target-site Agent packages, and hosted reading/sitemap previews have been retired).
 - **GEOFlow** focuses on **continuous corporate website and multi-site content operations**: combining multi-site publishing, managed sites, target-site Agents, theme packs, lead forms, `llms.txt` / sitemap tooling, editorial task assignments, and team review workflows.
 
-**Baseline**: Yanji's scope reflects the current project workbench (for formal release verification status, see the `v0.1.0`–`v0.5.0` records below), while GEOFlow remains pinned to the historical GEOFlow 3.2.1 snapshot at commit [`6976eec`](https://github.com/yaojingang/GEOFlow/tree/6976eec849cc8be7829f15723c600b111552d99c) checked on 2026-11-14 without further upstream tracking. See [README.md](README.md#言及与-geoflow-的区别) for the full 22-row comparison table, [licenses/ported-files.json](licenses/ported-files.json), and [NOTICE](NOTICE) for file-level provenance. No comparative benchmark of performance, generation quality, or GEO effectiveness has been performed.
+**Baseline**: Yanji's scope reflects the current project workbench (for formal release verification status, see the `v0.1.0`–`v0.6.0` records below), while GEOFlow remains pinned to the historical GEOFlow 3.2.1 snapshot at commit [`6976eec`](https://github.com/yaojingang/GEOFlow/tree/6976eec849cc8be7829f15723c600b111552d99c) checked on 2026-11-14 without further upstream tracking. See [README.md](README.md#言及与-geoflow-的区别) for the full 22-row comparison table, [licenses/ported-files.json](licenses/ported-files.json), and [NOTICE](NOTICE) for file-level provenance. No comparative benchmark of performance, generation quality, or GEO effectiveness has been performed.
 
 ---
 
@@ -281,16 +281,18 @@ Traditional SEO tools target classic keyword rankings and backlinks. Yanji targe
 
 ## Verified vs. Unverified
 
-Current formal release: **`v0.5.0`** (2026-12-15, build source `fb8ae161ca89b763fd7d6cbd8c2c87f3c7c06fc3`, unified `SHA256SUMS` digest `97fe4e22e13f4895f9cbe9a7c1f6329cb9a3ca5883deaca919efa19d5f1c36cd`):
+Current formal release: **`v0.6.0`** (2026-12-18, build source `e7b7786717fb9379a90630cb8cfce9e179c0b5cc`, unified `SHA256SUMS` digest `9b74a442557740cc176b9816abdbec09b6b9894355e3200cfca27300fa9dbc7d`):
 
-| Area | `v0.5.0` Status |
+| Area | `v0.6.0` Status |
 | --- | --- |
-| **Automated CI & Four-Platform Release** | All 12/12 jobs in [release workflow #49482553668](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49482553668) passed on the first attempt with zero reruns: dual-architecture SQLite + PostgreSQL + full `npm run test:js`, four native portable cold installs, dual-architecture Docker images, 17 release assets, and all four public-entry checks ([Mac fresh](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49482553668/job/152340459396), [Mac interrupted](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49482553668/job/152340459367), [Windows fresh](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49482553668/job/152340459450), [Windows interrupted](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49482553668/job/152340459337)) |
-| **Independently Verified (Assets & Live Dogfooding)** | Independent download verification confirmed `SHA256SUMS` (14 entries, 1,511 bytes), pure 7-bit ASCII `get-yanji.ps1` (5,752 bytes), `get-yanji.sh` (1,316 bytes), `install-local.sh` (9,978 bytes), `install-local.ps1` (22,110 bytes), all 17 `v0.5.0` assets, and preservation of all 17 historical `v0.4.3` assets; PR #83/#84/#85/#86 all passed 6/6 CI on merge; on macOS Apple Silicon isolated Chrome, end-to-end dogfooding passed from knowledge import, Brand Fact Cards, explainer generation, AI image generation, one-click copy, Juejin draft write & manual publish to `PUB-04` public URL backfill + GEO-08B/GEO-08 linkage, along with all 9 PR #86 UX fixes |
-| **Unverified / Pending** | Follow-up fresh-draft live re-test of Juejin `60d4612` auto-green readback and non-TUN public GEO-08 crawl, live real-account verification for `PUB-02` (Toutiao, WeChat browser drafts, Sohu, NetEase, Baijiahao) and the remaining 4 `PUB-03` channels (CSDN, Tencent Cloud Developer, Zhihu answers, Xiaohongshu notes), live cross-version Windows upgrades on personal machines with antivirus/WorkBuddy sandboxes, live cross-version portable upgrade preserving custom logos, live OpenAI web-search calls, live Feishu/DingTalk/WeCom Webhook delivery, multi-day scheduled monitoring runs, manual Linux amd64 Docker workflows, manual Windows desktop browser clicks, Magpie container Gateway Key real inference, Intel Mac (`macos-x64`) portable package, Apple Developer ID notarization, and Windows EV code signing |
+| **Automated CI & Four-Platform Release** | All 12/12 jobs in [release workflow #50216533673](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/50216533673) passed on the first attempt with zero reruns: dual-architecture SQLite + PostgreSQL + full `npm run test:js`, 0-advisory dependency audits, four native portable cold installs, dual-architecture Docker images, 17 release assets, and all four public-entry checks ([Mac fresh](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/50216533673/job/154887452687), [Mac interrupted](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/50216533673/job/154887452723), [Windows fresh](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/50216533673/job/154887452688), [Windows interrupted](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/50216533673/job/154887452739)) |
+| **Independently Verified (Assets & Live Dogfooding)** | Independent download verification confirmed `SHA256SUMS` (14 entries, 1,511 bytes), pure 7-bit ASCII `get-yanji.ps1` (5,752 bytes), `get-yanji.sh` (1,316 bytes), `install-local.sh` (9,978 bytes), `install-local.ps1` (22,110 bytes), all 17 `v0.6.0` assets, and preservation of all 17 historical `v0.5.0` assets; PR #87 (`3fa0f80`) passed 6/6 CI on merge; on macOS Apple Silicon isolated preview (`127.0.0.1:8099`), all 5 core GEO Content v2.0 paths passed in a real browser, including live local Magpie (`0.1.6606` / `qwen-token-plan/qwen3.8-flash`) quick-polish preview (`90 → 97`, fact conflict `1 → 0`) → confirm & save `v3` (auto-reverted to `draft`, 0 extra model calls) → `v2 ↔ v3` readiness comparison → `v3` standalone `@graph` Publish Meta |
+| **Unverified / Pending** | Live non-Magpie third-party direct LLM quick-polish calls, live personal-machine `v0.5.0 → v0.6.0` public-entry upgrade UX check, and carried-over items (Juejin `60d4612` follow-up re-test, non-TUN public GEO-08 crawl, real-account verification for remaining `PUB-02`/`PUB-03` channels, Windows antivirus/WorkBuddy sandbox upgrades, live OpenAI web-search calls, live Feishu/DingTalk/WeCom Webhook delivery, multi-day scheduled monitoring runs, manual Linux amd64 Docker workflows, manual Windows desktop browser clicks, Intel Mac `macos-x64` portable package, Apple Developer ID notarization, and Windows EV code signing) |
 
 <details>
-<summary><strong>Expand historical release verification logs (v0.4.3 to v0.1.0)</strong></summary>
+<summary><strong>Expand historical release verification logs (v0.5.0 to v0.1.0)</strong></summary>
+
+- **Historical v0.5.0 formal release (2026-12-15)**: Build source `fb8ae161ca89b763fd7d6cbd8c2c87f3c7c06fc3`, unified `SHA256SUMS` digest `97fe4e22e13f4895f9cbe9a7c1f6329cb9a3ca5883deaca919efa19d5f1c36cd`. All 12/12 jobs in [release workflow #49482553668](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49482553668) passed on the first attempt with zero reruns: dual-architecture SQLite + PostgreSQL + full `npm run test:js`, four native portable cold installs, dual-architecture Docker images, 17 release assets, and all four public-entry checks ([Mac fresh](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49482553668/job/152340459396), [Mac interrupted](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49482553668/job/152340459367), [Windows fresh](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49482553668/job/152340459450), [Windows interrupted](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49482553668/job/152340459337)), alongside independent download verification of `SHA256SUMS` (14 entries, 1,511 bytes), pure 7-bit ASCII `get-yanji.ps1` (5,752 bytes), `get-yanji.sh` (1,316 bytes), `install-local.sh`, `install-local.ps1`, preservation of all 17 historical `v0.4.3` assets, and macOS Chrome end-to-end Juejin draft/backfill + PR #86 UX verification. **Unverified / Pending**: Juejin `60d4612` follow-up re-test, non-TUN public GEO-08 crawl, remaining `PUB-02`/`PUB-03` real-account checks, and items carried over from `v0.4.3`.
 
 - **Historical v0.4.3 formal release (2026-12-14)**: Build source `703427c6df0fbcef9772c7e907e6d5ccd3910e85`, unified `SHA256SUMS` digest `b441caa7eaf67c2996d091a0966d1c347e6d10ca0365c61a41b94ec7a0d844cc`. All 12/12 jobs in [release workflow #49220622262](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49220622262) passed on the first attempt with zero reruns: dual-architecture SQLite + PostgreSQL + full `npm run test:js`, four native portable cold installs, dual-architecture Docker images, 17 release assets, and all four public-entry checks ([Mac fresh](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49220622262/job/151433304057), [Mac interrupted](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49220622262/job/151433303937), [Windows fresh](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49220622262/job/151433303986), [Windows interrupted](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/49220622262/job/151433304008)), alongside independent download verification of `SHA256SUMS` (14 entries, 1,511 bytes), pure 7-bit ASCII `get-yanji.ps1` (5,752 bytes), `get-yanji.sh` (1,316 bytes), `install-local.sh`, `install-local.ps1`, and preservation of all 17 historical `v0.4.2` assets. **Unverified / Pending**: live cross-version Windows upgrades on personal machines with antivirus/WorkBuddy sandboxes and items carried over from `v0.4.2`.
 
@@ -320,7 +322,7 @@ Current formal release: **`v0.5.0`** (2026-12-15, build source `fb8ae161ca89b763
 
 ## License, Attribution & Branding
 
-Yanji source code is licensed under [Apache-2.0](LICENSE). Third-party code, dependencies, fonts and skills retain their licenses; see [NOTICE](NOTICE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Corresponding source and relink kits for portable runtimes are distributed with [GitHub Release v0.5.0](https://github.com/Mellowing-Potato/yanji-geo-saas/releases/tag/v0.5.0).
+Yanji source code is licensed under [Apache-2.0](LICENSE). Third-party code, dependencies, fonts and skills retain their licenses; see [NOTICE](NOTICE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Corresponding source and relink kits for portable runtimes are distributed with [GitHub Release v0.6.0](https://github.com/Mellowing-Potato/yanji-geo-saas/releases/tag/v0.6.0).
 
 Retained GEOFlow-derived code originates from Apache-2.0 historical commits `7a8f6ff2643222cadbfb9b2bbb4252284df6ea72` and v2.3.0 (`97119662325b1d6d88ff6a3f390567bcfa91eedd`), and pinned `yao-geo-skills` assets come from commit `136eb92c90946ea56ec63f912d5025bcbc884f39` (MIT). Yanji has frozen this early Apache-2.0 historical baseline and evolves completely independently without tracking or porting newer upstream code; retained derived files and immutable historical migrations continue to preserve their original copyright, license, and modification notices.
 

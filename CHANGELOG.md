@@ -1,8 +1,8 @@
 # 版本变化
 
-## v0.6.0（2026-12-18，目标版本准备中，尚未打标发布）— GEO 内容工作台 v2.0 原生实证能力闭环（M0–M5）、本机 Magpie 轻改实测与依赖安全升级
+## v0.6.0（2026-12-18，已发布）— GEO 内容工作台 v2.0 原生实证能力闭环（M0–M5）、本机 Magpie 轻改实测与依赖安全升级
 
-> 本节为目标版本 `v0.6.0` 的发布前准备记录；正式版本标签、四平台免 Docker 便携包与双架构 Docker 镜像尚未发布，`portable/release-pin.json` 与文档下载入口仍保留在已发布的 **`v0.5.0`**，待正式发行流全绿并通过校验后再统一切换。
+已通过 [GitHub Release v0.6.0](https://github.com/Mellowing-Potato/yanji-geo-saas/releases/tag/v0.6.0) 正式发布，对应构建源 `e7b7786717fb9379a90630cb8cfce9e179c0b5cc`，统一 `SHA256SUMS` 摘要为 `9b74a442557740cc176b9816abdbec09b6b9894355e3200cfca27300fa9dbc7d`；`v0.5.0`、`v0.4.3`、`v0.4.2`、`v0.4.1`、`v0.4.0`、`v0.3.1`、`v0.3.0`、`v0.2.0`、`v0.1.3`、`v0.1.2`、`v0.1.1` 与 `v0.1.0` 的历史标签与资产保持不变。
 
 - **M0–M1 上游技能底座修正与零模型费 GEO 就绪度确定性体检（PR #87 · `3fa0f80`）**：在不动 `resources/skills/upstream-lock.json` 与 `AiVisibilityEntityConfigService` 监测口径哈希前提下，修正多引擎监测能力提示词边界；新增 `ArticleGeoReadinessAnalyzer`（四维加权、段落直接作答就绪率硬封顶、8 大证据块、RAG 六步漏斗、版本前后对比与品牌事实卡一致性确定性核查）、`GET /api/v1/articles/{id}/geo-readiness`、`POST /api/v1/articles/geo-readiness/preview` 与 `public/geo-article-readiness.js`，并联动站点诊断 GEO-04 卡片与 GEO-03 内容翻新摘要。
 - **M2 项目内容实体档案、L1/L2 引语库与全写作真值注入（PR #87 · `3fa0f80`）**：新增 `ProjectContentEntityProfileService`、`ProjectWritingGroundTruthBuilder`、`GET/PUT /api/v1/projects/{id}/content-entity-profile` 与 `public/geo-entity-profile.js`，在项目主页维护 Organization/WebSite/`sameAs`/ContactPoint 与 L1/L2 具名引语白名单，并将生效品牌事实卡与实体档案自动注入全写作与接力链路（共享一致快照）；同步落地对比/榜单两段式正文附录剥离与 `JsonLdConsistencyAnalyzer` 一致性核验。
@@ -13,9 +13,9 @@
   - 修复 `AutomationDynamicInputTest` / `TaskOrchestrationTest` / `GeoMvpWorkflowTest` / `GeoAnalysisReliabilityTest` 的 `reports` 磁盘跨用例隔离；
   - 最小化升级 `composer.lock` 中 `guzzlehttp/guzzle`、`symfony/*`（6 项）与 `vlucas/phpdotenv` 修复上游安全通告（`composer audit --locked` 与 `npm audit --package-lock-only` 均为 0 漏洞），同步对齐 `THIRD_PARTY_NOTICES.md` 全部 128 项依赖。
 
-**合入前 CI 与本机实测已跑：** PR #87（`3fa0f80`，head `dd3238a`）在合入 `main` 前通过全部 6/6 云端检查（双架构 SQLite + PostgreSQL 全量 PHPUnit、全量 `npm run test:js`、依赖审计、3 平台 `Portable Runtime Verification` 与 `PR Body Check`）；macOS Apple Silicon 本机隔离实例（`127.0.0.1:8099`）已完成 5 条核心交互路径的真实浏览器走查，并接入本机 Magpie（`0.1.6606` / `qwen-token-plan/qwen3.8-flash`）完整实测路径 2 真实模型轻改预览（`90 → 97`、冲突 `1 → 0`）→ 确认保存 `v3`（自动退回 `draft`，0 额外模型费）→ `v2 ↔ v3` 就绪度对比 → `v3` 独立站 `@graph` 元数据渲染。
+**本轮与正式发行 CI 已跑：** PR #87（`3fa0f80`，head `dd3238a`）在合入 `main` 前通过全部 6/6 云端检查；正式 [发行流 #50216533673](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/50216533673) 全部 **12 项任务一次全绿通过**（无重跑）：双架构完整测试与依赖审计（SQLite + PostgreSQL + 全量 `npm run test:js`）、四平台原生组包与冷安装验收（含 `macos-arm64`）、双架构 GHCR 镜像、17 项正式资产上传，以及 macOS/Windows 各两项公开标准安装入口验收（[Mac 全新](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/50216533673/job/154887452687)、[Mac 中断接续](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/50216533673/job/154887452723)、[Windows 全新](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/50216533673/job/154887452688)、[Windows 中断接续](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/50216533673/job/154887452739)）；线上发布的 `SHA256SUMS`（14 项条目，1,511 字节，SHA-256 `9b74a442557740cc176b9816abdbec09b6b9894355e3200cfca27300fa9dbc7d`）、纯 7-bit ASCII `get-yanji.ps1`（5,752 字节）、`get-yanji.sh`（1,316 字节）、`install-local.sh`（9,978 字节）、`install-local.ps1`（22,110 字节）及 `v0.5.0` 历史 17 项资产保留状态均已独立下载核对通过；macOS Apple Silicon 本机隔离实例（`127.0.0.1:8099`）已完成 5 条核心交互路径真实浏览器走查，并接入本机 Magpie（`0.1.6606` / `qwen-token-plan/qwen3.8-flash`）完整实测路径 2 真实模型轻改预览（`90 → 97`、冲突 `1 → 0`）→ 确认保存 `v3`（自动退回 `draft`，0 额外模型费）→ `v2 ↔ v3` 就绪度对比 → `v3` 独立站 `@graph` 元数据渲染。
 
-**未跑 / 待验收：** `v0.6.0` 正式打标触发的 12 项发行流（含四平台便携包冷装、双架构 GHCR 镜像及 macOS/Windows 四项公开标准安装入口验收）；正式发版后经公开 `sh install.sh` 升级或全新安装 `v0.6.0` 便携包实测；非 Magpie 第三方直连文本模型轻改实测；以及历史延续待验收项（国内渠道真实账号验收、带杀软 Windows 个人机跨版本升级等）。
+**未跑 / 待验收：** 非 Magpie 第三方直连文本模型轻改实测、真实个人机通过公开入口从 `v0.5.0` 升级至 `v0.6.0` 的桌面体验复核，以及历史延续待验收项（国内渠道真实账号验收、带杀软 Windows 个人机跨版本升级、OpenAI 真实付费联网调用等）。
 
 ## v0.5.0（2026-12-15，已发布）— 国内开放信源发布链路、浏览器草稿助手 `0.7.0`、用户确认公开链接回传与全流程自测体验升级
 
