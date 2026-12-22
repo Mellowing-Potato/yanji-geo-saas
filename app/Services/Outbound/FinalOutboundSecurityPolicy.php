@@ -109,14 +109,15 @@ final class FinalOutboundSecurityPolicy
         $connectTimeout = $this->safeTimeout($trustedOptions['connect_timeout'] ?? 10, 10, 60);
         $callerOnHeaders = is_callable($trustedOptions['on_headers'] ?? null) ? $trustedOptions['on_headers'] : null;
         $callerProgress = is_callable($trustedOptions['progress'] ?? null) ? $trustedOptions['progress'] : null;
-        $onHeaders = static function (ResponseInterface $response) use (
+        $onHeaders = function (ResponseInterface $response) use (
             $maxBytes,
+            $streamingRequested,
             &$limitExceeded,
             &$policyFailureReason,
             $callerOnHeaders,
         ): void {
             $encoding = strtolower(trim($response->getHeaderLine('Content-Encoding')));
-            if ($encoding !== '' && $encoding !== 'identity') {
+            if ($encoding !== '' && $encoding !== 'identity' && ! $this->supportsBoundedDecompression($encoding, $streamingRequested)) {
                 $policyFailureReason = 'encoded_response_forbidden';
                 throw new OutboundRequestBlockedException('encoded_response_forbidden');
             }
@@ -207,10 +208,20 @@ final class FinalOutboundSecurityPolicy
     private function guardResponse(ResponseInterface $response, int $maxBytes, bool $streaming): ResponseInterface
     {
         $encoding = strtolower(trim($response->getHeaderLine('Content-Encoding')));
-        if ($encoding !== '' && $encoding !== 'identity') {
-            throw new OutboundRequestBlockedException('encoded_response_forbidden');
-        }
         $body = $response->getBody();
+        if ($encoding !== '' && $encoding !== 'identity') {
+            if (! $this->supportsBoundedDecompression($encoding, $streaming)) {
+                throw new OutboundRequestBlockedException('encoded_response_forbidden');
+            }
+
+            $contents = $this->decompressBounded($body, $encoding, $maxBytes);
+
+            return $response
+                ->withoutHeader('Content-Encoding')
+                ->withoutHeader('Content-Length')
+                ->withBody(Utils::streamFor($contents));
+        }
+
         $size = $body->getSize();
         if (is_int($size) && $size > $maxBytes) {
             throw new OutboundRequestBlockedException('response_too_large');
@@ -225,6 +236,98 @@ final class FinalOutboundSecurityPolicy
         }
 
         return $response->withBody(Utils::streamFor($contents));
+    }
+
+    private function supportsBoundedDecompression(string $encoding, bool $streaming): bool
+    {
+        if ($streaming || ! function_exists('inflate_init')) {
+            return false;
+        }
+
+        return in_array($encoding, ['gzip', 'x-gzip', 'deflate'], true);
+    }
+
+    /**
+     * Incrementally inflate gzip/deflate bodies while enforcing $maxBytes on both
+     * compressed wire bytes and cumulative decompressed bytes to defeat zip bombs.
+     */
+    private function decompressBounded(\Psr\Http\Message\StreamInterface $body, string $encoding, int $maxBytes): string
+    {
+        $size = $body->getSize();
+        if (is_int($size) && $size > $maxBytes) {
+            throw new OutboundRequestBlockedException('response_too_large');
+        }
+
+        if ($body->isSeekable()) {
+            $body->rewind();
+        }
+
+        $wire = '';
+        while (! $body->eof()) {
+            $chunk = $body->read(16384);
+            if ($chunk === '') {
+                break;
+            }
+            $wire .= $chunk;
+            if (strlen($wire) > $maxBytes) {
+                throw new OutboundRequestBlockedException('response_too_large');
+            }
+        }
+
+        if ($wire === '') {
+            throw new OutboundRequestBlockedException('encoded_response_forbidden');
+        }
+
+        if ($encoding === 'deflate') {
+            $decoded = $this->inflateWireBounded($wire, ZLIB_ENCODING_DEFLATE, $maxBytes);
+            if ($decoded !== null) {
+                return $decoded;
+            }
+            $rawDecoded = $this->inflateWireBounded($wire, ZLIB_ENCODING_RAW, $maxBytes);
+            if ($rawDecoded !== null) {
+                return $rawDecoded;
+            }
+
+            throw new OutboundRequestBlockedException('encoded_response_forbidden');
+        }
+
+        $decoded = $this->inflateWireBounded($wire, ZLIB_ENCODING_GZIP, $maxBytes);
+        if ($decoded === null) {
+            throw new OutboundRequestBlockedException('encoded_response_forbidden');
+        }
+
+        return $decoded;
+    }
+
+    private function inflateWireBounded(string $wire, int $mode, int $maxBytes): ?string
+    {
+        $ctx = @inflate_init($mode);
+        if ($ctx === false) {
+            return null;
+        }
+
+        $out = '';
+        $offset = 0;
+        $total = strlen($wire);
+        while ($offset < $total) {
+            $chunk = substr($wire, $offset, 16384);
+            $offset += strlen($chunk);
+            $isLast = $offset >= $total;
+            $inflated = @inflate_add($ctx, $chunk, $isLast ? ZLIB_FINISH : ZLIB_NO_FLUSH);
+            if ($inflated === false) {
+                return null;
+            }
+            $out .= $inflated;
+            if (strlen($out) > $maxBytes) {
+                throw new OutboundRequestBlockedException('response_too_large');
+            }
+        }
+
+        if (function_exists('inflate_get_status') && inflate_get_status($ctx) !== ZLIB_STREAM_END) {
+            return null;
+        }
+
+        return $out;
     }
 
     /**
@@ -323,6 +426,9 @@ final class FinalOutboundSecurityPolicy
             $options[CURLOPT_RESOLVE] = [$target->host.':'.$target->port.':'.$pinnedIp];
         }
         $options[CURLOPT_ENCODING] = 'identity';
+        if (defined('CURLOPT_HTTP_CONTENT_DECODING')) {
+            $options[CURLOPT_HTTP_CONTENT_DECODING] = false;
+        }
         if (defined('CURLOPT_PROTOCOLS')) {
             $options[CURLOPT_PROTOCOLS] = CURLPROTO_HTTP | CURLPROTO_HTTPS;
         }

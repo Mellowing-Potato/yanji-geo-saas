@@ -370,7 +370,17 @@ final class SafeOutboundHttpClient
     private function blockOrObserve(string $reason, string $host, int $port, array $context = []): void
     {
         if ($this->enforced()) {
-            throw new OutboundRequestBlockedException($reason, proxyFakeIp: (bool) ($context['proxy_fake_ip'] ?? false));
+            $isFakeIp = (bool) ($context['proxy_fake_ip'] ?? false);
+            $cnameHost = null;
+            if ($isFakeIp && $this->resolver instanceof SystemHostResolver) {
+                try {
+                    $cnameHost = $this->resolver->resolveCnameTarget($host);
+                } catch (\Throwable) {
+                    $cnameHost = null;
+                }
+            }
+
+            throw new OutboundRequestBlockedException($reason, proxyFakeIp: $isFakeIp, proxyFakeIpCnameHost: $cnameHost);
         }
 
         // ⚠️ 只记 host:port，不记完整 URL —— query 里可能带 API key / token，

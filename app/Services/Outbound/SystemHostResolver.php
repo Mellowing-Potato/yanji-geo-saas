@@ -17,6 +17,9 @@ final class SystemHostResolver implements HostResolver
     /** @var Closure(string): array<int, array<string, mixed>> */
     private readonly Closure $lookup;
 
+    /** @var Closure(string): array<int, array<string, mixed>> */
+    private readonly Closure $cnameLookup;
+
     /**
      * @param  (Closure(string): array<int, array<string, mixed>>)|null  $lookup
      * @param  (Closure(string, int): array<int, array<string, mixed>>)|null  $dnsLookup
@@ -25,11 +28,13 @@ final class SystemHostResolver implements HostResolver
     {
         if ($lookup instanceof Closure) {
             $this->lookup = $lookup;
+            $this->cnameLookup = $lookup;
 
             return;
         }
 
         $dnsLookup ??= static fn (string $host, int $type): array => @dns_get_record($host, $type) ?: [];
+        $this->cnameLookup = static fn (string $host): array => $dnsLookup($host, DNS_CNAME);
         $this->lookup = static function (string $host) use ($dnsLookup): array {
             $records = [
                 ...$dnsLookup($host, DNS_A),
@@ -49,6 +54,40 @@ final class SystemHostResolver implements HostResolver
     public function resolve(string $host): array
     {
         return $this->resolveHost(strtolower(rtrim($host, '.')), [], 0);
+    }
+
+    /**
+     * Follow CNAME chain (read-only, cycle-safe) and return the terminal canonical host if different from $host.
+     */
+    public function resolveCnameTarget(string $host): ?string
+    {
+        $origin = strtolower(rtrim(trim($host), '.'));
+        if ($origin === '' || filter_var($origin, FILTER_VALIDATE_IP) !== false) {
+            return null;
+        }
+
+        $current = $origin;
+        $visited = [$origin => true];
+        for ($depth = 0; $depth < 8; $depth++) {
+            $next = null;
+            foreach (($this->cnameLookup)($current) as $record) {
+                if (strtoupper((string) ($record['type'] ?? '')) !== 'CNAME') {
+                    continue;
+                }
+                $target = strtolower(rtrim(trim((string) ($record['target'] ?? '')), '.'));
+                if ($target !== '' && ! isset($visited[$target])) {
+                    $next = $target;
+                    break;
+                }
+            }
+            if ($next === null) {
+                break;
+            }
+            $visited[$next] = true;
+            $current = $next;
+        }
+
+        return $current !== $origin ? $current : null;
     }
 
     /**

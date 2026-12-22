@@ -373,4 +373,43 @@ class OutboundProxyFakeIpWebMessageTest extends TestCase
             File::deleteDirectory($root);
         }
     }
+
+    public function test_fake_ip_error_surfaces_terminal_cname_host_when_present(): void
+    {
+        $resolver = new \App\Services\Outbound\SystemHostResolver(
+            dnsLookup: static function (string $host, int $type): array {
+                if ($type === DNS_A && $host === 'www.example.test') {
+                    return [['type' => 'A', 'ip' => '198.18.6.109']];
+                }
+                if ($type === DNS_CNAME && $host === 'www.example.test') {
+                    return [['type' => 'CNAME', 'target' => 'edge-1.cdn.example.net']];
+                }
+                if ($type === DNS_CNAME && $host === 'edge-1.cdn.example.net') {
+                    return [['type' => 'CNAME', 'target' => 'origin.faipod.example']];
+                }
+
+                return [];
+            },
+        );
+        $client = new SafeOutboundHttpClient(
+            $resolver,
+            app(OutboundTransport::class),
+            enforce: true,
+        );
+
+        try {
+            $client->resolveTarget('https://www.example.test/');
+            $this->fail('CNAME 解析到 Fake-IP 必须被拦截。');
+        } catch (OutboundRequestBlockedException $e) {
+            $this->assertTrue($e->proxyFakeIp);
+            $this->assertSame('origin.faipod.example', $e->proxyFakeIpCnameHost);
+            $this->assertStringContainsString('origin.faipod.example', $e->proxyFakeIpWebHint());
+            $this->assertStringContainsString('origin.faipod.example', $e->proxyFakeIpHint());
+        }
+
+        // 无 CNAME 记录时保持原提示，不附带空括号。
+        $plain = new OutboundRequestBlockedException('unsafe_address', proxyFakeIp: true);
+        $this->assertNull($plain->proxyFakeIpCnameHost);
+        $this->assertStringNotContainsString('CNAME', $plain->proxyFakeIpWebHint());
+    }
 }
