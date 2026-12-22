@@ -1,5 +1,19 @@
 # 版本变化
 
+## v0.6.1（2026-12-22，目标版本准备中，尚未打标发布）— `v0.6.0` 便携真机阻断修复、第三方直连模型自动发现、桌面 TUN Fake-IP 安全兼容与上游安全升级
+
+> 本节为目标版本 `v0.6.1` 的发布前准备记录；正式版本标签、四平台免 Docker 便携包与双架构 Docker 镜像尚未发布，`portable/release-pin.json` 与文档下载入口仍保留在已发布的 **`v0.6.0`**，待正式发行流全绿并通过校验后再统一切换。
+
+- **前端真机缺陷与交互修复（PR #88 · `deaa6fa`）**：修复便携桌面单人模式 `#content-library` 的 `MutationObserver` 无限循环卡死（P0），过滤文章轻改抽屉自身面板变更，同项目切回 `#projects` 时保留 GEO-04 的 M1 可抽取度体检结果，去除顶栏独立「换 Logo」按钮（保留「个人设置」中的完整品牌/Logo 配置），并完善图文草稿缺失绑定账号或账号停用时的按钮禁用与错误提示。
+- **第三方直连模型自动发现、阿里云百炼 Token Plan 适配与全局 Key 输入体验（PR #88 · `deaa6fa`）**：新增 `DirectModelDiscoveryService` 与 `POST /api/v1/ai-keys/models` 发现端点（不跨工作区读取已存 Key、响应绝不回显明文 Key）；贴入 API Key 自动识别供应商与可用端点并收敛为单一下拉框，仅同步未配置的视觉/文生图槽位而不覆盖已有配置；全部 5 个模型槽位统一增加 `已输入 N 位` 实时计数与一键清空 `×`。
+- **便携桌面单人模式 TUN Fake-IP 安全兼容与官网体检 `sameAs` 继承（PR #88 · `deaa6fa`）**：新增 IPv6 Fake-IP（`fdfe:dcba:9876::/48`）识别；仅在 `PortableDesktopAccess::enabled()`、HTTPS 443（模型预设按配置端口）、非 IP 字面量、精确匹配内置官方模型预设或内置 `PublicationPlatform` 域名且不含任何真实私网/回环/元数据/ULA/映射/过渡地址时放行并优先公网或 IPv4 Fake-IP，全程保持完整 TLS CA 与主机名校验；多租户模式与非白名单域名仍 100% 拦截。同时让 GEO-04 在显式入参为空时继承项目 M2 `official_same_as`。
+- **浏览器扩展 `0.7.0` 稀土掘金草稿修复（PR #88 · `deaa6fa`）**：在空编辑器守卫中剥离 CodeMirror 5 / DraftJS 零宽字符 `\u200B`，移除掘金静态「自动保存」文案误匹配，并优化 CodeMirror 文本框聚焦粘贴。
+- **上游依赖安全升级与临时单条 `pip-audit` 豁免（PR #88 · `deaa6fa`）**：最小升级 `laravel/reverb`（`v1.10.2 → v1.15.0`，MIT）与 `league/commonmark`（`2.10.12 → 2.11.1`，BSD-3-Clause），同步 `THIRD_PARTY_NOTICES.md` 全部 128 项锁定依赖；针对上游尚无修复版的 `pillow 13.0.0` `CVE-2026-137940`（`GHSA-rr9w-vmjp-9cg9`，`fixed_in: []`，本仓零 `PIL.ImageMath` 调用），在 `.github/workflows/tests.yml` 添加精确单条临时豁免 `--ignore-vuln CVE-2026-137940`，待 `pillow>=13.1.0` 发布并锁版后移除。
+
+**本轮已跑（PR #88 与真机实测）：** PR #88（合并提交 `deaa6fa`，head `abaea27`）在合入 `main` 前通过全部 **6/6 云端检查**：双架构 `Tests`（`linux/amd64` 9m41s、`linux/arm64` 12m10s；覆盖 SQLite 2,139 / PostgreSQL 555 / 全量 `npm run test:js` 含 `direct-model-discovery.test.mjs` / `composer audit --locked` 0 advisories / `npm audit --package-lock-only` 0 vulnerabilities / `pip-audit` 含单条临时豁免）、3 项 `Portable Runtime Verification` 与 `PR Body Check`；macOS Apple Silicon 隔离便携测试实例（`mode=desktop`，TUN 开启）已完成非 Magpie 第三方直连文本模型轻改（保存新版本自动退回 `draft`）、稀土掘金全新 Markdown 草稿自动绿灯回读 + 人工发布 + `PUB-04` 公开链接回填，以及内置官方发布平台 `GEO-08` 只读基线快照实测。
+
+**未跑 / 待验收：** `v0.6.1` 正式打标发行流（12 项任务，含四平台便携包、双架构 Docker 镜像与四项公开标准安装入口）；发版后经公开入口从 `v0.6.0` 跨版本升级至 `v0.6.1` 现场复核；以及历史延续待验收项（`PUB-02`/`PUB-03` 其余国内渠道真实账号验收、带杀软 Windows 个人机跨版本升级、OpenAI 真实付费联网调用、真实 Webhook 投递、跨天定时巡检、Linux amd64 Docker 手工流程与 Windows 本机桌面浏览器手工点击）。
+
 ## v0.6.0（2026-12-18，已发布）— GEO 内容工作台 v2.0 原生实证能力闭环（M0–M5）、本机 Magpie 轻改实测与依赖安全升级
 
 已通过 [GitHub Release v0.6.0](https://github.com/Mellowing-Potato/yanji-geo-saas/releases/tag/v0.6.0) 正式发布，对应构建源 `e7b7786717fb9379a90630cb8cfce9e179c0b5cc`，统一 `SHA256SUMS` 摘要为 `9b74a442557740cc176b9816abdbec09b6b9894355e3200cfca27300fa9dbc7d`；`v0.5.0`、`v0.4.3`、`v0.4.2`、`v0.4.1`、`v0.4.0`、`v0.3.1`、`v0.3.0`、`v0.2.0`、`v0.1.3`、`v0.1.2`、`v0.1.1` 与 `v0.1.0` 的历史标签与资产保持不变。
