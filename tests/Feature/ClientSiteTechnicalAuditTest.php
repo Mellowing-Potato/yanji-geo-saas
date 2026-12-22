@@ -653,7 +653,7 @@ XML;
         // Explicit URL syntax errors still map to invalid_url.
         $this->forTenant($tenant)->postJson(
             "/api/v1/projects/{$project->id}/site-audits",
-            ['url' => 'https://user:pass@encoded-site.example.com/'],
+            ['url' => 'https://user:pass@example.com/'],
         )->assertStatus(422)->assertJsonPath('error_code', 'invalid_url');
     }
 
