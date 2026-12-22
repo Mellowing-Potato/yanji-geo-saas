@@ -143,7 +143,8 @@
     const title = await waitFor('textarea[placeholder*="标题"]');
     const editor = await waitFor('.public-DraftEditor-content[contenteditable="true"]');
     if (! title || ! editor) return { ok: false, code: 'editor_not_found', ...imageMeta };
-    if ((title.value.trim() || editor.textContent.trim()) && ! payload.replaceExisting) {
+    const emptyCheck = (value) => String(value || '').replace(/[\s\u00a0\u200b-\u200d\ufeff]+/gu, '');
+    if ((emptyCheck(title.value) || emptyCheck(editor.textContent)) && ! payload.replaceExisting) {
       return { ok: false, code: 'editor_not_empty', ...imageMeta };
     }
     if (payload.draftUrl && draftUrl() !== payload.draftUrl) {

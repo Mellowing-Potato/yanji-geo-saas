@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Contracts\Outbound\HostResolver;
+use App\Contracts\Outbound\OutboundTransport;
 use App\Exceptions\IngestionFailure;
 use App\Jobs\ProcessUrlImportJob;
 use App\Models\Article;
@@ -16,14 +18,25 @@ use App\Services\Content\UrlImportProcessingService;
 use App\Services\Geo\PublicationCheck\PublicationCheckBlockedException;
 use App\Services\Geo\PublicationCheck\PublicationDriftCheckService;
 use App\Services\Knowledge\DocumentIngestionService;
+use App\Services\Outbound\OutboundRequestBlockedException;
+use App\Services\Outbound\ResolvedOutboundTarget;
+use App\Services\Outbound\SafeOutboundHttpClient;
+use App\Services\Outbound\SecurePendingRequest;
 use App\Services\SiteAudit\ClientSiteTechnicalAuditService;
 use App\Services\SiteAudit\SiteAuditBlockedException;
 use App\Services\SkillAgent\PageFetchService;
+use App\Support\InstanceKey;
 use App\Support\TenantContext;
+use GuzzleHttp\Psr7\Response as PsrResponse;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Tests\Concerns\FakesSafeOutbound;
 use Tests\Support\FixtureIdentity;
 use Tests\TestCase;
+use Yanji\Portable\Platform;
 
 class OutboundProxyFakeIpWebMessageTest extends TestCase
 {
@@ -200,5 +213,164 @@ class OutboundProxyFakeIpWebMessageTest extends TestCase
             $this->assertStringNotContainsString('内网地址', $e->getMessage());
         }
         $this->assertOutboundRequestCount(0);
+    }
+
+    public function test_publication_drift_check_allows_official_platform_fake_ip_only_in_desktop_mode(): void
+    {
+        [$tenant, $user, $project] = $this->makeFixture('fakeip-desktop-pub');
+        $article = Article::query()->create([
+            'tenant_id' => $tenant->id,
+            'project_id' => $project->id,
+            'author_id' => $user->id,
+            'title' => '测试公开文章',
+            'body_markdown' => '青岚测试正文内容用于只读复核基线快照验证。',
+            'status' => 'published',
+        ]);
+        $juejinManual = ManualPublication::forceCreate([
+            'tenant_id' => $tenant->id,
+            'article_id' => $article->id,
+            'persona_id' => 1,
+            'created_by_user_id' => $user->id,
+            'platform' => 'juejin',
+            'content' => '青岚测试正文内容',
+            'content_fingerprint' => hash('sha256', 'fakeip-desktop-juejin-body'),
+            'status' => ManualPublication::STATUS_COMPLETED,
+            'completion_url' => 'https://juejin.cn/post/123456',
+        ]);
+        $customManual = ManualPublication::forceCreate([
+            'tenant_id' => $tenant->id,
+            'article_id' => $article->id,
+            'persona_id' => 1,
+            'created_by_user_id' => $user->id,
+            'platform' => 'custom',
+            'custom_platform' => '测试站点',
+            'content' => '自定义站点正文',
+            'content_fingerprint' => hash('sha256', 'fakeip-desktop-custom-body'),
+            'status' => ManualPublication::STATUS_COMPLETED,
+            'completion_url' => 'https://docs.example.test/post/123',
+        ]);
+
+        $recorded = [];
+        $html = '<html><head><title>测试公开文章</title><link rel="canonical" href="https://juejin.cn/post/123456"></head><body><main><h1>测试公开文章</h1><p>青岚测试正文内容用于只读复核基线快照验证，确保正文长度达到静态可读阈值，并且验证桌面单人模式下内置官方发布平台在代理 Fake-IP 环境中仍能安全完成只读复核。</p></main></body></html>';
+        $resolver = new class implements HostResolver
+        {
+            public function resolve(string $host): array
+            {
+                return ['fdfe:dcba:9876::5d8', '198.18.6.72'];
+            }
+        };
+        $transport = new class($html, $recorded) implements OutboundTransport
+        {
+            /** @param list<array{url: string, selectedIp: string}> $recorded */
+            public function __construct(
+                private readonly string $html,
+                private array &$recorded,
+            ) {}
+
+            public function send(
+                PendingRequest $request,
+                string $method,
+                ResolvedOutboundTarget $target,
+                array $data,
+                int $maxBytes,
+                bool $crossOrigin = false,
+            ): Response {
+                if (! $request instanceof SecurePendingRequest) {
+                    throw new OutboundRequestBlockedException('secure_pending_request_required');
+                }
+                $this->recorded[] = [
+                    'url' => $target->url,
+                    'selectedIp' => $target->selectedIp,
+                ];
+
+                return new Response(new PsrResponse(200, ['Content-Type' => 'text/html; charset=utf-8'], $this->html));
+            }
+        };
+        $this->app->instance(HostResolver::class, $resolver);
+        $this->app->instance(OutboundTransport::class, $transport);
+        $this->app->instance(SafeOutboundHttpClient::class, new SafeOutboundHttpClient($resolver, $transport, true));
+
+        // 1. Multi-tenant / non-desktop mode stays blocked.
+        try {
+            app(PublicationDriftCheckService::class)->runCheck(
+                $project,
+                ProjectPublicationCheck::SOURCE_MANUAL_PUBLICATION,
+                $juejinManual->id,
+                $user->id,
+            );
+            $this->fail('非桌面单人模式下官方发布平台 Fake-IP 必须继续被拦截。');
+        } catch (PublicationCheckBlockedException $e) {
+            $this->assertSame('private_address', $e->errorCode);
+            $this->assertStringContainsString('Fake-IP', $e->getMessage());
+            $this->assertCount(0, $recorded);
+        }
+
+        // 2. Desktop mode allows built-in official publishing platform over HTTPS:443, preferring IPv4 Fake-IP.
+        $root = storage_path('framework/testing/fakeip-pub-desktop-'.bin2hex(random_bytes(8)));
+        $previous = [
+            'instance.portable' => config('instance.portable'),
+            'instance.desktop_mode' => config('instance.desktop_mode'),
+            'instance.portable_root' => config('instance.portable_root'),
+            'app.url' => config('app.url'),
+            'geo.magpie_targets' => config('geo.magpie_targets'),
+        ];
+        $previousEnvPath = $this->app->environmentPath();
+        $previousEnvFile = $this->app->environmentFile();
+        $admin = User::factory()->create([
+            'tenant_id' => $tenant->id,
+            'phone' => FixtureIdentity::phone('fakeip-desktop-admin'),
+            'role' => 'platform_admin',
+        ]);
+        DB::table('instance_settings')->updateOrInsert(['id' => 1], ['key_verification' => null]);
+
+        File::ensureDirectoryExists($root, 0700, true);
+        require_once base_path('portable/src/Platform.php');
+        Platform::protectPrivate($root, true);
+        file_put_contents($root.'/.portable-layout', "yanji-portable-v1\n");
+        $envPath = $root.'/.env';
+        file_put_contents($envPath, 'APP_KEY='.config('app.key')."\nYANJI_INSTANCE_ID=".str_repeat('b', 32)."\nGEO_MAGPIE_TARGETS='{}'\n");
+        Platform::protectPrivate($envPath, false);
+        $this->app->useEnvironmentPath($root)->loadEnvironmentFrom('.env');
+        InstanceKey::bind($envPath);
+        config([
+            'instance.portable' => true,
+            'instance.desktop_mode' => true,
+            'instance.portable_root' => $root,
+            'app.url' => 'http://127.0.0.1:8005',
+            'geo.magpie_targets' => [],
+        ]);
+
+        try {
+            $check = app(PublicationDriftCheckService::class)->runCheck(
+                $project,
+                ProjectPublicationCheck::SOURCE_MANUAL_PUBLICATION,
+                $juejinManual->id,
+                $admin->id,
+            );
+            $this->assertSame(200, $check->http_status);
+            $this->assertSame(ProjectPublicationCheck::STATUS_OK, $check->check_status);
+            $this->assertSame('测试公开文章', $check->page_title);
+            $this->assertCount(1, $recorded);
+            $this->assertSame('198.18.6.72', $recorded[0]['selectedIp']);
+
+            // 3. Non-platform arbitrary domain stays blocked even in desktop mode.
+            try {
+                app(PublicationDriftCheckService::class)->runCheck(
+                    $project,
+                    ProjectPublicationCheck::SOURCE_MANUAL_PUBLICATION,
+                    $customManual->id,
+                    $admin->id,
+                );
+                $this->fail('非内置官方发布平台域名在桌面模式下遇到 Fake-IP 仍必须拦截。');
+            } catch (PublicationCheckBlockedException $e) {
+                $this->assertSame('private_address', $e->errorCode);
+                $this->assertStringContainsString('Fake-IP', $e->getMessage());
+                $this->assertCount(1, $recorded);
+            }
+        } finally {
+            $this->app->useEnvironmentPath($previousEnvPath)->loadEnvironmentFrom($previousEnvFile);
+            config($previous);
+            File::deleteDirectory($root);
+        }
     }
 }

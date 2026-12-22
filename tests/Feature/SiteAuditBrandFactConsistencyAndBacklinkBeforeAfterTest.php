@@ -563,4 +563,70 @@ HTML;
             'X-Tenant-ID' => (string) $tenant->id,
         ]);
     }
+
+    public function test_site_audit_falls_back_to_content_entity_profile_same_as_without_fabricating_when_empty(): void
+    {
+        [$tenant, $admin, $project] = $this->createProjectFixture('geo04-same-as');
+        $settings = $project->settings ?? [];
+        $settings['content_entity_profile'] = [
+            'official_same_as' => [
+                'https://github.com/example/product',
+                'https://qingsong.example.com/about',
+            ],
+        ];
+        $project->update(['settings' => $settings]);
+
+        $this->bindFakeOutbound(
+            ['qingsong.example.com' => ['93.184.216.34']],
+            [
+                'https://qingsong.example.com' => [
+                    'status' => 200,
+                    'headers' => ['Content-Type' => 'text/html; charset=utf-8'],
+                    'body' => '<!doctype html><html><head><title>青松智造</title></head><body><h1>青松智造</h1><p>工业软件桌面工作台。</p></body></html>',
+                ],
+                'https://qingsong.example.com/robots.txt' => [
+                    'status' => 404,
+                    'headers' => ['Content-Type' => 'text/plain'],
+                    'body' => 'not found',
+                ],
+                'https://qingsong.example.com/sitemap.xml' => [
+                    'status' => 404,
+                    'headers' => ['Content-Type' => 'text/plain'],
+                    'body' => 'not found',
+                ],
+            ],
+        );
+
+        TenantContext::set($tenant);
+        Sanctum::actingAs($admin, ['*']);
+
+        // 1) No explicit official_same_as_urls passed -> falls back to M2 content_entity_profile.official_same_as
+        $res = $this->forTenant($tenant)->postJson("/api/v1/projects/{$project->id}/site-audits", [
+            'url' => 'https://qingsong.example.com',
+        ])->assertCreated();
+
+        $snippet = (string) $res->json('data.json_ld_diagnosis.recommended_script_html');
+        $this->assertStringContainsString('https://github.com/example/product', $snippet);
+        $this->assertStringContainsString('https://qingsong.example.com/about', $snippet);
+
+        // 2) Explicit official_same_as_urls overrides fallback
+        $resOverride = $this->forTenant($tenant)->postJson("/api/v1/projects/{$project->id}/site-audits", [
+            'url' => 'https://qingsong.example.com',
+            'official_same_as_urls' => ['https://docs.example.com/official'],
+        ])->assertCreated();
+
+        $snippetOverride = (string) $resOverride->json('data.json_ld_diagnosis.recommended_script_html');
+        $this->assertStringContainsString('https://docs.example.com/official', $snippetOverride);
+        $this->assertStringNotContainsString('https://github.com/example/product', $snippetOverride);
+
+        // 3) Neither configured -> must NOT fabricate sameAs
+        unset($settings['content_entity_profile']);
+        $project->update(['settings' => $settings]);
+        $resEmpty = $this->forTenant($tenant)->postJson("/api/v1/projects/{$project->id}/site-audits", [
+            'url' => 'https://qingsong.example.com',
+        ])->assertCreated();
+
+        $snippetEmpty = (string) $resEmpty->json('data.json_ld_diagnosis.recommended_script_html');
+        $this->assertStringNotContainsString('"sameAs"', $snippetEmpty);
+    }
 }

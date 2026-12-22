@@ -204,6 +204,10 @@ test('未授权覆盖已有内容时停止', async () => {
   assert.equal(outcome.result.code, 'editor_not_empty');
   assert.equal(outcome.writes, 0);
   assert.equal(outcome.body, '旧正文');
+
+  const zwspOnly = await runEditor({ existingContent: { title: '', body: '\u200b' }, simulateSaved: true });
+  assert.equal(zwspOnly.result.ok, true);
+  assert.equal(zwspOnly.writes, 1);
 });
 
 test('仅填入内容但无法确认保存时不回报成功', async () => {

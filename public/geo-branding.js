@@ -5,7 +5,7 @@
      - 图片仅允许 PNG / WebP / JPG（前端预校验 + 服务端魔数/尺寸强校验，拒绝 SVG）；
      - 响应按请求序号 + 当前会话工作区身份双核对，防止切工作区后迟到响应覆盖；
      - 工作区私有 Logo 经受保护 API 拉取并转为 ObjectURL，切换/卸载自动回收；
-     - 顶栏「换 Logo」快捷入口直达设置面板，不修改只读程序包目录。
+     - 在「个人设置」品牌标识卡片中配置，不修改只读程序包目录。
    ============================================================================ */
 (() => {
   const GEO = window.GEO;
@@ -248,15 +248,9 @@
     const saveButton = brandEl('saveBrandSettings');
     const resetButton = brandEl('resetBrandSettings');
     const helpNode = brandEl('brandSettingsHelp');
-    const topbarBtn = brandEl('topbarBrandEditButton');
 
     const manageWorkspace = canManageWorkspace();
     const manageInstance = canManageInstance();
-    const canManageAny = manageWorkspace || manageInstance;
-
-    if (topbarBtn) {
-      topbarBtn.hidden = !canManageAny;
-    }
 
     if (!manageInstance && activeScope === 'instance') {
       activeScope = 'workspace';
@@ -326,8 +320,6 @@
       if (msgNode && brandEl('brandSettingsCard')) {
         setMessage(msgNode, '品牌标识暂时无法读取，请刷新后重试。', 'danger');
       }
-      const topbarBtn = brandEl('topbarBrandEditButton');
-      if (topbarBtn) topbarBtn.hidden = true;
       return false;
     }
   }
@@ -557,7 +549,6 @@
   });
   brandEl('brandSettingsForm')?.addEventListener('submit', saveBrandSettings);
   brandEl('resetBrandSettings')?.addEventListener('click', resetBrandSettings);
-  brandEl('topbarBrandEditButton')?.addEventListener('click', openBrandSettingsShortcut);
 
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     window.addEventListener('beforeunload', () => {

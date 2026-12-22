@@ -719,6 +719,9 @@ Route::prefix('v1')
         Route::post('ai-keys/test', [TenantAiKeyController::class, 'testConnection'])
             ->middleware('can:team:manage', 'throttle:10,1');
 
+        Route::post('ai-keys/models', [TenantAiKeyController::class, 'discoverModels'])
+            ->middleware('can:team:manage', 'throttle:30,1');
+
         Route::get('ai-keys/embedding-reindex', [TenantAiKeyController::class, 'embeddingReindexStatus'])
             ->middleware('can:team:manage');
         Route::post('ai-keys/embedding-reindex/preview', [TenantAiKeyController::class, 'previewEmbeddingReindex'])

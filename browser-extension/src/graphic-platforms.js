@@ -154,7 +154,7 @@
       previewSelectors: ['.bytemd-preview .markdown-body', '.markdown-body'],
       accountSelectors: ['.user-name', '.avatar-wrapper'],
       draftButtonPattern: /^(?:保存草稿|存草稿)$/,
-      savedTipPattern: /保存成功|已保存|草稿已保存|自动保存/,
+      savedTipPattern: /保存成功|已保存|草稿已保存/,
     }),
     tencent_cloud: Object.freeze({
       key: 'tencent_cloud',

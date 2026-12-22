@@ -24,7 +24,6 @@
         <div class="topbar-brand">
             <x-yanji-logo variant="compact" :label="$workspaceBrandName" class="topbar-logo" width="128" height="44" />
             <span class="topbar-title">GEO</span>
-            <button class="topbar-brand-edit" id="topbarBrandEditButton" type="button" hidden aria-label="更换品牌 Logo 与名称" title="更换品牌 Logo 与名称">换 Logo</button>
         </div>
         <span class="topbar-divider" aria-hidden="true"></span>
         <span class="topbar-workspace-id" id="workspaceIdentity" hidden></span>

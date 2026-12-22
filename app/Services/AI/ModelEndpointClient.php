@@ -16,7 +16,7 @@ final class ModelEndpointClient
 
     private const OPTIONAL_DIRECT_PARAMS = [
         'temperature', 'top_p', 'presence_penalty', 'frequency_penalty',
-        'max_tokens', 'max_completion_tokens', 'max_output_tokens',
+        'max_tokens', 'max_completion_tokens', 'max_output_tokens', 'enable_thinking',
     ];
 
     public function post(array $configuration, string $path, array $payload, int $timeout = 120): array
@@ -291,7 +291,7 @@ final class ModelEndpointClient
      * 将上游 4xx 拒绝响应翻译为面向用户的脱敏排查提示：
      * 绝不回显原始响应文本（防回显凭据），仅提取安全字符集错误码并分类说明。
      */
-    private function describeRejectedResponse(int $status, mixed $body, bool $magpie): string
+    public function describeRejectedResponse(int $status, mixed $body, bool $magpie): string
     {
         if ($magpie && in_array($status, [401, 403], true)) {
             return 'Magpie 拒绝了模型鉴权，请检查 Gateway Key 或模型访问权限。';
@@ -307,7 +307,7 @@ final class ModelEndpointClient
         $codeSuffix = $safeCode !== '' ? "，错误码：{$safeCode}" : '';
 
         if ($status === 401 || str_contains($codeLower, 'auth') || str_contains($codeLower, 'invalid_api_key') || str_contains($codeLower, 'invalidapikey')) {
-            return "模型服务拒绝了请求（HTTP {$status}{$codeSuffix}）：API Key 无效、已过期或格式有误，请核对后重新粘贴。";
+            return "模型服务拒绝了请求（HTTP {$status}{$codeSuffix}）：API Key 无效、已过期、格式有误，或与当前 Base URL 体系不匹配（如百炼 Token Plan 专属密钥须使用专属地址，可点「读取可用模型」自动适配）。";
         }
         if (str_contains($codeLower, 'overdue') || str_contains($codeLower, 'arrearage') || str_contains($codeLower, 'quota') || str_contains($codeLower, 'balance')
             || str_contains($msgLower, 'insufficient') || str_contains($msgLower, 'overdue') || str_contains($msgLower, 'arrearage')) {

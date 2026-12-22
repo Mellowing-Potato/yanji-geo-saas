@@ -469,10 +469,13 @@ final class GraphicBrowserDraftService
         $channel = self::resolveChannel($current);
         if ($channel === null
             || $current->status !== ManualPublication::STATUS_IN_PROGRESS
-            || $current->risk_status === 'blocked'
+            || $current->risk_status === 'blocked') {
+            throw new DomainException('请先将未命中拦截词的发布单推进到「进行中」，再通过浏览器助手保存草稿。');
+        }
+        if (! $current->account_id
             || ! $current->account?->is_active
             || ! $current->account?->persona?->is_active) {
-            throw new DomainException('请先使用有效平台账号将发布单推进到进行中，再通过浏览器助手保存草稿。');
+            throw new DomainException('该发布单尚未绑定有效的平台账号（或所属人设已停用）。请先在下方「人设与账号」创建对应平台账号，再点击本发布单右上角「编辑」绑定账号后使用草稿助手。');
         }
         if (! ManualPublicationAccount::query()
             ->whereKey($current->account_id)

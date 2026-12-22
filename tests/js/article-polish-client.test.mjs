@@ -507,3 +507,90 @@ test('cold-start deep-refine awaits GEO.loadSkills before selectRecommendedSkill
   assert.equal(coldStartHarness.skillArticleInput.value, '301', 'article_id input must be prefilled after cold-start loadSkills()');
   assert.equal(coldStartHarness.apiCalls.length, 0, 'Cold-start deep-refine prefill must make 0 model calls');
 });
+
+test('MutationObserver ignores mutations originating inside polish/readiness/publish-meta sections', () => {
+  let obsCallback = null;
+  class SpyMutationObserver {
+    constructor(cb) {
+      obsCallback = cb;
+    }
+
+    observe() {}
+
+    disconnect() {}
+  }
+
+  const elementsMap = new Map();
+  const register = (id, tag = 'DIV') => {
+    const el = new MockElement(id, tag, elementsMap);
+    elementsMap.set(id, el);
+    return el;
+  };
+  const clDrawerMask = register('clDrawerMask');
+  const clDrawerClose = register('clDrawerClose', 'BUTTON');
+  const clDrawerBody = register('clDrawerBody');
+  const clArticlePreview = register('clArticlePreview');
+  const clGeoReadinessSec = register('clGeoReadinessSec');
+  const clDistSec = register('clDistSec');
+  clDrawerBody.appendChild(clArticlePreview);
+  clDrawerBody.appendChild(clGeoReadinessSec);
+  clDrawerBody.appendChild(clDistSec);
+
+  const state = {
+    session: { tenant: { id: 1 }, user: { id: 7, role: 'admin' }, permissions: ['articles:write'] },
+    selectedProject: { id: 11 },
+    clDrawerArticle: { id: 301, project_id: 11, version: 2, status: 'draft', title: '测试标题', body_markdown: '正文' },
+  };
+  const GEO = {
+    state,
+    elements: { clDrawerMask, clDrawerClose, clDrawerBody },
+    api: async () => ({}),
+    escapeHtml: (v) => String(v ?? ''),
+    validationMessage: (e) => e?.message || '',
+    registerViewLoader() {},
+  };
+
+  const context = createContext({
+    window: { GEO },
+    globalThis: {},
+    document: {
+      getElementById: (id) => elementsMap.get(id) || null,
+      createElement: (tag) => new MockElement('', String(tag || 'DIV').toUpperCase(), elementsMap),
+      querySelector: () => null,
+    },
+    MutationObserver: SpyMutationObserver,
+    setTimeout,
+    clearTimeout,
+    console,
+  });
+
+  runInContext(scriptSource, context);
+  assert.equal(typeof obsCallback, 'function', 'polish module must attach MutationObserver');
+
+  const polishSec = elementsMap.get('clGeoPolishSec');
+  assert.ok(polishSec, 'polish section must be mounted');
+
+  // Record innerHTML setter calls by removing the section only on a simulated external check:
+  // mutate a child inside #clGeoReadinessSec and #clGeoPolishSec after bumping article version
+  // (without changing external drawer content). If ignored properly, polish section must NOT re-render.
+  let renderWrites = 0;
+  const origDescriptor = Object.getOwnPropertyDescriptor(MockElement.prototype, 'innerHTML');
+  Object.defineProperty(polishSec, 'innerHTML', {
+    configurable: true,
+    get() { return origDescriptor.get.call(this); },
+    set(val) { renderWrites += 1; origDescriptor.set.call(this, val); },
+  });
+
+  state.clDrawerArticle.version = 3;
+  const childInReadiness = new MockElement('readinessChild', 'SPAN', elementsMap);
+  clGeoReadinessSec.appendChild(childInReadiness);
+  const childInPolish = new MockElement('polishChild', 'SPAN', elementsMap);
+  polishSec.appendChild(childInPolish);
+
+  obsCallback([{ target: childInReadiness }, { target: childInPolish }]);
+  assert.equal(renderWrites, 0, 'self/readiness mutations must be ignored without re-rendering #clGeoPolishSec');
+
+  // An external mutation outside ignored sections must still trigger sync
+  obsCallback([{ target: clArticlePreview }]);
+  assert.equal(renderWrites, 1, 'external drawer mutations must still trigger syncDrawerPolishSection');
+});

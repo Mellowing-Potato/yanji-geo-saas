@@ -194,8 +194,17 @@ class ClientSiteTechnicalAuditService
         $settings = is_array($project->settings) ? $project->settings : [];
         $sameAsInput = array_values(array_filter(
             is_array($options['official_same_as_urls'] ?? null) ? $options['official_same_as_urls'] : [],
-            'is_string',
+            static fn ($url): bool => is_string($url) && trim($url) !== '',
         ));
+        if ($sameAsInput === []) {
+            $profileSameAs = $settings['content_entity_profile']['official_same_as'] ?? null;
+            if (is_array($profileSameAs)) {
+                $sameAsInput = array_values(array_filter(
+                    $profileSameAs,
+                    static fn ($url): bool => is_string($url) && trim($url) !== '',
+                ));
+            }
+        }
 
         if ($extractedFacts !== null) {
             $jsonLdDiagnosis = $this->jsonLdAnalyzer->analyze(

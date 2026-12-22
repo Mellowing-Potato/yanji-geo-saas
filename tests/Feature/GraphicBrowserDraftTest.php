@@ -415,6 +415,34 @@ class GraphicBrowserDraftTest extends TestCase
         $this->assertSame('https://juejin.cn/editor/drafts/7719096262658965544', $saved['draft_url']);
     }
 
+    public function test_in_progress_publication_without_account_returns_specific_account_binding_message(): void
+    {
+        [$tenant, , , , $publication] = $this->fixture('pub02-missing-acct', 'juejin');
+        $publication->update(['account_id' => null]);
+
+        $missingRes = $this->api($tenant)
+            ->postJson('/api/v1/manual-publications/'.$publication->id.'/browser-draft/start', [
+                'revision' => $publication->revision,
+                'publication_title' => '未绑账号测试标题',
+            ])
+            ->assertUnprocessable();
+        $missingMsg = (string) ($missingRes->json('message') ?? $missingRes->json('error') ?? '');
+        $this->assertStringContainsString('尚未绑定有效的平台账号', $missingMsg);
+        $this->assertStringNotContainsString('推进到进行中', $missingMsg);
+        $this->assertStringNotContainsString('推进到「进行中」', $missingMsg);
+
+        [$tenant2, , , , $readyPub] = $this->fixture('pub02-ready-acct', 'juejin');
+        $readyPub->update(['status' => 'ready']);
+        $readyRes = $this->api($tenant2)
+            ->postJson('/api/v1/manual-publications/'.$readyPub->id.'/browser-draft/start', [
+                'revision' => $readyPub->revision,
+                'publication_title' => '待发状态测试标题',
+            ])
+            ->assertUnprocessable();
+        $readyMsg = (string) ($readyRes->json('message') ?? $readyRes->json('error') ?? '');
+        $this->assertStringContainsString('进行中', $readyMsg);
+    }
+
     private function fixture(string $name, string $platform): array
     {
         $tenant = Tenant::create(['subdomain' => $name, 'name' => $name, 'plan' => 'points', 'status' => 'active']);

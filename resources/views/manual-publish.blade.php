@@ -182,7 +182,7 @@
 
     <section id="sec-settings">
         <div class="panel">
-            <div class="panel-head"><h2 tabindex="-1">人设与账号</h2><span class="hint">建单前先建人设；账号可选，未配置时也可保存草稿</span></div>
+            <div class="panel-head"><h2 tabindex="-1">人设与账号</h2><span class="hint">建单前先建人设；纯手动复制发帖可不选账号，使用浏览器草稿助手需先绑定对应平台账号</span></div>
             <div class="panel-body">
                 <h3>人设</h3>
                 <span class="form-msg" id="personaListMsg"></span>

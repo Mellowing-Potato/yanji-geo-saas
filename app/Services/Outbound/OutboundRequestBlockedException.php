@@ -22,11 +22,11 @@ final class OutboundRequestBlockedException extends RuntimeException
 
     public function proxyFakeIpHint(): string
     {
-        return '检测到该域名被本机代理 DNS 解析为虚拟 Fake-IP（198.18.x.x），已被出站安全检查拦截。请在代理软件中关闭 TUN 模式，或将该模型域名（如 *.volces.com、*.aliyuncs.com）加入 Fake-IP 过滤/直连列表后重试。';
+        return '检测到该域名被本机代理 DNS 解析为虚拟 Fake-IP（198.18.x.x / fdfe:dcba:9876::），已被出站安全检查拦截。请在代理软件中关闭 TUN 模式，或将该模型域名（如 *.aliyuncs.com、*.volces.com、*.deepseek.com 等）加入 Fake-IP 过滤/直连列表后重试。';
     }
 
     public function proxyFakeIpWebHint(): string
     {
-        return '检测到该域名被本机代理 DNS 解析为虚拟 Fake-IP（198.18.x.x），已被出站安全检查拦截。请在代理软件中关闭 TUN 模式，或将该网站域名加入 Fake-IP 过滤/直连列表后重试。';
+        return '检测到该域名被本机代理 DNS 解析为虚拟 Fake-IP（198.18.x.x / fdfe:dcba:9876::），已被出站安全检查拦截。请在代理软件中关闭 TUN 模式，或将该网站域名加入 Fake-IP 过滤/直连列表后重试。';
     }
 }

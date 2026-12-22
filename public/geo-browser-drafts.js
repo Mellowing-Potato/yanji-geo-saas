@@ -204,8 +204,16 @@
         openDraftLink.hidden = true;
       }
 
+      var hasAccountField = Object.prototype.hasOwnProperty.call(publication, 'account_id')
+        || Object.prototype.hasOwnProperty.call(publication, 'account');
+      var missingAccount = hasAccountField
+        && (!publication.account_id || (publication.account && publication.account.is_active === false));
+
       if (['draft', 'ready'].includes(publication.status)) {
         stateHint.textContent = '请先点击上方「开始发布」或在下方「流转操作」推进到「进行中」，即可启用浏览器草稿助手。';
+        stateHint.hidden = false;
+      } else if (publication.status === 'in_progress' && missingAccount) {
+        stateHint.textContent = '该发布单尚未绑定有效的' + meta.label + '账号：请先在下方「人设与账号」新建' + meta.label + '账号，再点击本发布单右上角「编辑」绑定账号后即可发送草稿。';
         stateHint.hidden = false;
       } else {
         stateHint.textContent = '';
@@ -216,6 +224,7 @@
       sendBtn.disabled = busy || stale || !options.canTransition
         || publication.status !== 'in_progress'
         || publication.risk_status === 'blocked'
+        || missingAccount
         || blockedByState;
     }
 

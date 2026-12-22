@@ -21,6 +21,9 @@ return [
         // Shared Beijing URL still works; workspace-specific URLs can also be entered.
         // v3/v4 support dimensions=1024.
         'name' => '阿里云百炼', 'base_url' => 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+        'alternate_base_urls' => [
+            'https://dashscope-intl.aliyuncs.com/compatible-mode/v1',
+        ],
         'json_mode' => true, 'embeddings' => true,
         'embedding_models' => ['qwen3.7-text-embedding', 'qwen3.7-text-embedding-flash', 'text-embedding-v4', 'text-embedding-v3'],
         'default_embedding_model' => 'qwen3.7-text-embedding',
@@ -30,6 +33,26 @@ return [
             'image' => 'qwen-image-3.0-pro',
             'embedding' => 'qwen3.7-text-embedding',
             'visibility' => 'qwen3.7-plus',
+        ],
+    ],
+    'dashscope_token_plan' => [
+        // Token Plan / Coding Plan subscriptions use dedicated prefixed keys and isolated endpoints.
+        'name' => '阿里云百炼（Token Plan）',
+        'base_url' => 'https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1',
+        'candidate_base_urls' => [
+            'https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1',
+            'https://coding.dashscope.aliyuncs.com/v1',
+            'https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1',
+            'https://coding-intl.dashscope.aliyuncs.com/v1',
+        ],
+        'key_prefixes' => [implode('-', ['sk', 'sp', ''])],
+        'json_mode' => true, 'embeddings' => false, 'embedding_models' => [],
+        'default_models' => [
+            'text' => 'qwen3.7-plus',
+            'vision' => 'qwen3.7-plus',
+            'image' => 'wan2.7-image-pro',
+            'embedding' => null,
+            'visibility' => null,
         ],
     ],
     'volces' => [

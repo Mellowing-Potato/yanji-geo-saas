@@ -37,6 +37,8 @@ function mountUi({
   helperOrigin = 'http://localhost:8000',
   failStage = false,
   resultOverride = null,
+  accountId,
+  account,
 } = {}) {
   const host = new Element('div');
   const requests = [];
@@ -93,12 +95,16 @@ function mountUi({
   });
   vm.runInContext(source, ctx);
 
+  const publication = {
+    id: 42, revision: 3, platform, type: 'post', status, risk_status: 'clean',
+    source_snapshot: { title: '测试草稿标题' },
+  };
+  if (accountId !== undefined) publication.account_id = accountId;
+  if (account !== undefined) publication.account = account;
+
   ctx.window.GEO_BROWSER_DRAFTS.mount({
     host,
-    publication: {
-      id: 42, revision: 3, platform, type: 'post', status, risk_status: 'clean',
-      source_snapshot: { title: '测试草稿标题' },
-    },
+    publication,
     canTransition: true,
     async apiGet() { return { data: { delivery, stale } }; },
     async apiPost(path, data) {
@@ -226,4 +232,27 @@ test('已保存或待核对草稿渲染「打开草稿编辑页」与「草稿�
       `Terminal status ${terminalStatus} must not instruct user to advance to in_progress`,
     );
   }
+});
+
+test('进行中但未绑定有效平台账号时禁用草稿助手按钮并提示补绑账号', async () => {
+  const missingUi = mountUi({ platform: 'juejin', status: 'in_progress', accountId: null, account: null });
+  await settle();
+  assert.equal(missingUi.button().disabled, true);
+  assert.ok(missingUi.findAll(n => n.tagName === 'p').some(p => !p.hidden
+    && /尚未绑定有效的稀土掘金账号/.test(p.textContent)
+    && /人设与账号/.test(p.textContent)
+    && /编辑/.test(p.textContent)));
+
+  const inactiveUi = mountUi({ platform: 'juejin', status: 'in_progress', accountId: 9, account: { id: 9, is_active: false } });
+  await settle();
+  assert.equal(inactiveUi.button().disabled, true);
+  assert.ok(inactiveUi.findAll(n => n.tagName === 'p').some(p => !p.hidden && /尚未绑定有效的稀土掘金账号/.test(p.textContent)));
+
+  const validUi = mountUi({ platform: 'juejin', status: 'in_progress', accountId: 9, account: { id: 9, is_active: true } });
+  await settle();
+  assert.equal(validUi.button().disabled, false);
+  assert.equal(validUi.findAll(n => n.tagName === 'p').some(p => !p.hidden && /尚未绑定/.test(p.textContent)), false);
+
+  assert.match(blade, /使用浏览器草稿助手需先绑定对应平台账号/);
+  assert.doesNotMatch(blade, /未配置时也可保存草稿/);
 });

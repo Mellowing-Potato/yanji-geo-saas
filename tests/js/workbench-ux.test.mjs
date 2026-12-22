@@ -392,6 +392,173 @@ test('desktop single-user mode upgrades article submit button to one-click final
   assert.ok(toasts.some((t) => t.variant === 'success' && /确认定稿/.test(t.msg)));
 });
 
+test('desktop MutationObserver on #clRows settles without infinite loop and preserves in-flight 定稿中… label', async () => {
+  const MAX_DELIVERIES = 20;
+  let deliveries = 0;
+  const observers = [];
+
+  class ReactiveNode {
+    constructor(tagName, id = '') {
+      this.tagName = String(tagName || 'DIV').toUpperCase();
+      this.id = id;
+      this.className = '';
+      this.dataset = {};
+      this.children = [];
+      this.parentNode = null;
+      this.listeners = {};
+      this._textContent = '';
+      this._title = '';
+      this.disabled = false;
+    }
+
+    get textContent() {
+      return this._textContent;
+    }
+
+    set textContent(val) {
+      this._textContent = String(val ?? '');
+      // Match real Chrome DOM: every textContent assignment replaces the child Text node
+      // and fires a childList MutationRecord even when the string is unchanged.
+      notifyMutate({ type: 'childList', target: this, addedNodes: [], removedNodes: [] });
+    }
+
+    get title() {
+      return this._title;
+    }
+
+    set title(val) {
+      this._title = String(val ?? '');
+    }
+
+    appendChild(child) {
+      child.parentNode = this;
+      this.children.push(child);
+      notifyMutate({ type: 'childList', target: this, addedNodes: [child], removedNodes: [] });
+      return child;
+    }
+
+    querySelectorAll(sel) {
+      const out = [];
+      const walk = (node) => {
+        for (const c of node.children) {
+          if (sel === 'button' && c.tagName === 'BUTTON') out.push(c);
+          walk(c);
+        }
+      };
+      walk(this);
+      return out;
+    }
+
+    addEventListener(type, fn, opts) {
+      (this.listeners[type] ||= []).push({ fn, opts });
+    }
+  }
+
+  function notifyMutate(record) {
+    for (const obs of observers) {
+      for (const reg of obs.targets) {
+        const isSelf = reg.target === record.target;
+        let isDesc = false;
+        if (!isSelf && reg.options.subtree) {
+          let cur = record.target?.parentNode || null;
+          while (cur) {
+            if (cur === reg.target) { isDesc = true; break; }
+            cur = cur.parentNode || null;
+          }
+        }
+        if ((isSelf || isDesc) && record.type === 'childList' && reg.options.childList) {
+          obs.enqueue(record);
+          break;
+        }
+      }
+    }
+  }
+
+  class MockMutationObserver {
+    constructor(cb) {
+      this.cb = cb;
+      this.targets = [];
+      this.records = [];
+      this.scheduled = false;
+      observers.push(this);
+    }
+
+    observe(target, options = {}) {
+      if (target) this.targets.push({ target, options });
+    }
+
+    disconnect() {
+      this.targets = [];
+      this.records = [];
+    }
+
+    enqueue(rec) {
+      this.records.push(rec);
+      if (this.scheduled) return;
+      this.scheduled = true;
+      queueMicrotask(() => {
+        this.scheduled = false;
+        if (!this.records.length) return;
+        deliveries += 1;
+        if (deliveries > MAX_DELIVERIES) {
+          this.records = [];
+          return;
+        }
+        const batch = this.records.splice(0, this.records.length);
+        this.cb(batch, this);
+      });
+    }
+  }
+
+  const rows = new ReactiveNode('tbody', 'clRows');
+  let releaseSubmit;
+  const submitGate = new Promise((resolve) => { releaseSubmit = resolve; });
+  const GEO = {
+    state: { selectedProject: { id: 1 }, clDrawerArticle: null },
+    config: { desktopMode: true },
+    escapeHtml,
+    clToast() {},
+    async loadContentLibrary() {},
+    async api(path) {
+      if (path.endsWith('/submit-review')) {
+        await submitGate;
+        return { data: { id: 7, status: 'pending' } };
+      }
+      return { data: { id: 7, status: 'approved' } };
+    },
+  };
+
+  vm.runInNewContext(uxScript, {
+    window: { GEO, GEO_ENTRY_CONFIG: { desktopMode: true } },
+    document: {
+      getElementById: (id) => (id === 'clRows' ? rows : null),
+      createElement: (tag) => new ReactiveNode(tag),
+    },
+    MutationObserver: MockMutationObserver,
+    queueMicrotask,
+    Date, Array, Number, String, Set, Promise,
+  });
+
+  const submitBtn = new ReactiveNode('button');
+  submitBtn.dataset = { action: 'submit', id: '7' };
+  submitBtn.textContent = '提交审核';
+  rows.appendChild(submitBtn);
+
+  await new Promise((r) => setTimeout(r, 25));
+  assert.ok(deliveries <= 2, `MutationObserver on #clRows must settle without infinite loop (got ${deliveries} deliveries)`);
+  assert.equal(submitBtn.textContent, '确认定稿');
+  assert.equal(submitBtn.dataset.desktopFinalize, '1');
+
+  const deliveriesBeforeFinalize = deliveries;
+  const pendingFinalize = GEO.finalizeDesktopArticle('7', submitBtn);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(submitBtn.textContent, '定稿中…', 'in-flight finalize button label must not be overwritten back to 确认定稿');
+  assert.ok(deliveries - deliveriesBeforeFinalize <= 2, 'finalize state update must not loop observer');
+
+  releaseSubmit();
+  await pendingFinalize;
+});
+
 test('quality-gate blocked execution offers non-charging concise-retry prefill and save-as-editable-draft recovery', async () => {
   const { GEO, form, queryInput } = createHarness();
   const apiCalls = [];

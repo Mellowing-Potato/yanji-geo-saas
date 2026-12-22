@@ -8,13 +8,19 @@ use App\Services\Outbound\OutboundRequestBlockedException;
 use App\Services\Outbound\ResolvedOutboundTarget;
 use App\Services\Outbound\ResponseSizeLimitedStream;
 use App\Services\Outbound\SafeOutboundHttpClient;
+use App\Support\InstanceKey;
 use GuzzleHttp\Psr7\Response as PsrResponse;
 use GuzzleHttp\Psr7\Stream;
 use Illuminate\Http\Client\Factory as LaravelHttpFactory;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Database\Schema\Blueprint;
 use Tests\TestCase;
+use Yanji\Portable\Platform;
 
 /**
  * 出站安全链（批次一 · 单 1）验收测试。
@@ -429,5 +435,262 @@ class OutboundSecurityChainTest extends TestCase
             $this->assertSame('unsafe_address', $e->reasonCode);
             $this->assertFalse($e->proxyFakeIp);
         }
+    }
+
+    public function test_proxy_ipv6_fake_ip_domain_stays_blocked_with_diagnostic_flag_and_literal_or_ula_does_not(): void
+    {
+        try {
+            $this->client(true, ['fdfe:dcba:9876::5a6'])->resolveTarget('https://api.example.com/v1');
+            $this->fail('IPv6 Fake-IP fdfe:dcba:9876::/48 必须继续被出站策略拦截。');
+        } catch (OutboundRequestBlockedException $e) {
+            $this->assertSame('unsafe_address', $e->reasonCode);
+            $this->assertTrue($e->proxyFakeIp);
+            $this->assertStringContainsString('fdfe:dcba:9876::', $e->proxyFakeIpHint());
+        }
+
+        try {
+            $this->client(true, ['93.184.216.34', 'fdfe:dcba:9876::5a6'])->resolveTarget('https://api.example.com/v1');
+            $this->fail('混合公网 IPv4 与 IPv6 Fake-IP 必须被出站策略拦截。');
+        } catch (OutboundRequestBlockedException $e) {
+            $this->assertSame('unsafe_address', $e->reasonCode);
+            $this->assertTrue($e->proxyFakeIp);
+        }
+
+        try {
+            $this->client(true, ['fdfe:dcba:9876::5a6'])->resolveTarget('https://[fdfe:dcba:9876::5a6]/v1');
+            $this->fail('字面量 IPv6 Fake-IP 必须被拦截。');
+        } catch (OutboundRequestBlockedException $e) {
+            $this->assertSame('unsafe_address', $e->reasonCode);
+            $this->assertFalse($e->proxyFakeIp);
+        }
+
+        try {
+            $this->client(true, ['fd12:3456:789a::1'])->resolveTarget('https://internal-v6.example.com/v1');
+            $this->fail('普通私网 IPv6 ULA 必须被拦截。');
+        } catch (OutboundRequestBlockedException $e) {
+            $this->assertSame('unsafe_address', $e->reasonCode);
+            $this->assertFalse($e->proxyFakeIp);
+        }
+    }
+
+    /** @param callable(): void $callback */
+    private function withPortableDesktopMode(bool $desktopMode, callable $callback): void
+    {
+        $root = storage_path('framework/testing/outbound-desktop-'.bin2hex(random_bytes(8)));
+        $previous = [
+            'instance.portable' => config('instance.portable'),
+            'instance.desktop_mode' => config('instance.desktop_mode'),
+            'instance.portable_root' => config('instance.portable_root'),
+            'app.url' => config('app.url'),
+            'geo.magpie_targets' => config('geo.magpie_targets'),
+        ];
+        $previousEnvPath = $this->app->environmentPath();
+        $previousEnvFile = $this->app->environmentFile();
+        $createdSettings = false;
+        $createdUsers = false;
+
+        if (! Schema::hasTable('instance_settings')) {
+            Schema::create('instance_settings', function (Blueprint $table): void {
+                $table->unsignedBigInteger('id')->primary();
+                $table->text('key_verification')->nullable();
+            });
+            $createdSettings = true;
+        }
+        DB::table('instance_settings')->updateOrInsert(['id' => 1], ['key_verification' => null]);
+
+        if (! Schema::hasTable('users')) {
+            Schema::create('users', function (Blueprint $table): void {
+                $table->id();
+                $table->string('role')->default('admin');
+            });
+            $createdUsers = true;
+        }
+        $adminId = DB::table('users')->insertGetId(['role' => 'platform_admin']);
+
+        File::ensureDirectoryExists($root, 0700, true);
+        require_once base_path('portable/src/Platform.php');
+        Platform::protectPrivate($root, true);
+        file_put_contents($root.'/.portable-layout', "yanji-portable-v1\n");
+        $envPath = $root.'/.env';
+        file_put_contents($envPath, 'APP_KEY='.config('app.key')."\nYANJI_INSTANCE_ID=".str_repeat('a', 32)."\nGEO_MAGPIE_TARGETS='{}'\n");
+        Platform::protectPrivate($envPath, false);
+        $this->app->useEnvironmentPath($root)->loadEnvironmentFrom('.env');
+        InstanceKey::bind($envPath);
+        config([
+            'instance.portable' => true,
+            'instance.desktop_mode' => $desktopMode,
+            'instance.portable_root' => $root,
+            'app.url' => 'http://127.0.0.1:8005',
+            'geo.magpie_targets' => [],
+        ]);
+
+        try {
+            $callback();
+        } finally {
+            $this->app->useEnvironmentPath($previousEnvPath)->loadEnvironmentFrom($previousEnvFile);
+            config($previous);
+            File::deleteDirectory($root);
+            if ($createdUsers) {
+                Schema::dropIfExists('users');
+            } else {
+                DB::table('users')->where('id', $adminId)->delete();
+            }
+            if ($createdSettings) {
+                Schema::dropIfExists('instance_settings');
+            }
+        }
+    }
+
+    public function test_desktop_mode_allows_official_https_model_presets_behind_tun_fake_ip_and_prefers_public_or_ipv4(): void
+    {
+        $this->withPortableDesktopMode(true, function (): void {
+            // Mixed public IPv4 + IPv6 Fake-IP: Fake-IP dropped, real public IPv4 selected.
+            $mixed = $this->client(true, ['fdfe:dcba:9876::5a6', '93.184.216.34'])
+                ->resolveTarget('https://coding.dashscope.aliyuncs.com/v1/models');
+            $this->assertSame('93.184.216.34', $mixed->selectedIp);
+            $this->assertSame(['93.184.216.34'], $mixed->addresses);
+
+            // Pure IPv6 + IPv4 Fake-IP: IPv4 Fake-IP preferred over IPv6 Fake-IP.
+            $bothFake = $this->client(true, ['fdfe:dcba:9876::5a8', '198.18.6.29'])
+                ->resolveTarget('https://api.deepseek.com/models');
+            $this->assertSame('198.18.6.29', $bothFake->selectedIp);
+            $this->assertSame(['198.18.6.29', 'fdfe:dcba:9876::5a8'], $bothFake->addresses);
+
+            // Pure IPv6 Fake-IP on official Token Plan host: allowed when no IPv4 exists.
+            $v6Only = $this->client(true, ['fdfe:dcba:9876::5a4'])
+                ->resolveTarget('https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/models');
+            $this->assertSame('fdfe:dcba:9876::5a4', $v6Only->selectedIp);
+            $this->assertSame(['fdfe:dcba:9876::5a4'], $v6Only->addresses);
+
+            // International DashScope alternate preset host: allowed under desktop mode.
+            $intl = $this->client(true, ['198.18.6.30'])
+                ->resolveTarget('https://dashscope-intl.aliyuncs.com/compatible-mode/v1/models');
+            $this->assertSame('198.18.6.30', $intl->selectedIp);
+        });
+    }
+
+    public function test_desktop_fake_ip_compatibility_keeps_all_negative_security_boundaries_blocked(): void
+    {
+        // Multi-tenant / non-desktop mode remains blocked even for official preset hosts.
+        $this->withPortableDesktopMode(false, function (): void {
+            try {
+                $this->client(true, ['198.18.6.29'])->resolveTarget('https://api.deepseek.com/models');
+                $this->fail('非桌面单人模式下官方模型域名解析到 Fake-IP 必须继续被拦截。');
+            } catch (OutboundRequestBlockedException $e) {
+                $this->assertSame('unsafe_address', $e->reasonCode);
+                $this->assertTrue($e->proxyFakeIp);
+            }
+        });
+
+        $this->withPortableDesktopMode(true, function (): void {
+            // Non-preset / arbitrary website stays blocked.
+            try {
+                $this->client(true, ['198.18.6.29'])->resolveTarget('https://example.com/v1');
+                $this->fail('非内置官方模型域名必须继续被拦截。');
+            } catch (OutboundRequestBlockedException $e) {
+                $this->assertSame('unsafe_address', $e->reasonCode);
+                $this->assertTrue($e->proxyFakeIp);
+            }
+
+            // HTTP stays blocked.
+            try {
+                $this->client(true, ['198.18.6.29'])->resolveTarget('http://api.deepseek.com/models');
+                $this->fail('HTTP 协议下的官方模型域名必须继续被拦截。');
+            } catch (OutboundRequestBlockedException $e) {
+                $this->assertSame('unsafe_address', $e->reasonCode);
+                $this->assertTrue($e->proxyFakeIp);
+            }
+
+            // Non-443 port stays blocked.
+            try {
+                $this->client(true, ['198.18.6.29'])->resolveTarget('https://api.deepseek.com:8443/models');
+                $this->fail('非 443 端口的官方模型域名必须继续被拦截。');
+            } catch (OutboundRequestBlockedException $e) {
+                $this->assertSame('unsafe_address', $e->reasonCode);
+                $this->assertTrue($e->proxyFakeIp);
+            }
+
+            // IP literals stay blocked without proxyFakeIp flag.
+            foreach (['https://198.18.6.29/v1', 'https://[fdfe:dcba:9876::5a8]/v1'] as $literalUrl) {
+                $ips = str_contains($literalUrl, ':') && str_contains($literalUrl, '[')
+                    ? ['fdfe:dcba:9876::5a8']
+                    : ['198.18.6.29'];
+                try {
+                    $this->client(true, $ips)->resolveTarget($literalUrl);
+                    $this->fail('IP 字面量必须继续被拦截：'.$literalUrl);
+                } catch (OutboundRequestBlockedException $e) {
+                    $this->assertSame('unsafe_address', $e->reasonCode);
+                    $this->assertFalse($e->proxyFakeIp);
+                }
+            }
+
+            // Official preset host mixed with any real private/loopback/metadata/ULA/mapped/transition IP stays blocked.
+            $mixedCases = [
+                [['198.18.6.29', '10.0.0.8'], 'unsafe_address'],
+                [['93.184.216.34', 'fdfe:dcba:9876::5a6', '127.0.0.1'], 'unsafe_address'],
+                [['198.18.6.29', '169.254.169.254'], 'unsafe_address'],
+                [['198.18.6.29', 'fd12:3456:789a::1'], 'unsafe_address'],
+                [['::ffff:127.0.0.1', '198.18.6.29'], 'mapped_address'],
+                [['198.18.6.29', '::ffff:127.0.0.1'], 'unsafe_address'],
+                [['198.18.6.29', '64:ff9b::127.0.0.1'], 'unsafe_address'],
+            ];
+
+            foreach ($mixedCases as [$ips, $expectedReason]) {
+                $this->assertBlockedWithReason(
+                    $expectedReason,
+                    fn () => $this->client(true, $ips)->resolveTarget('https://api.deepseek.com/models'),
+                );
+            }
+        });
+    }
+
+    public function test_desktop_mode_allows_fake_ip_for_official_publishing_platforms_under_strict_boundaries(): void
+    {
+        $this->withPortableDesktopMode(true, function (): void {
+            $juejin = $this->client(true, ['fdfe:dcba:9876::5d8', '198.18.6.72'])
+                ->resolveTarget('https://juejin.cn/post/123');
+            $this->assertSame('198.18.6.72', $juejin->selectedIp);
+            $this->assertSame(['198.18.6.72', 'fdfe:dcba:9876::5d8'], $juejin->addresses);
+
+            $zhihu = $this->client(true, ['198.18.6.95', 'fdfe:dcba:9876::5ef'])
+                ->resolveTarget('https://zhuanlan.zhihu.com/p/456');
+            $this->assertSame('198.18.6.95', $zhihu->selectedIp);
+
+            $mixedPublic = $this->client(true, ['198.18.6.72', '93.184.216.34'])
+                ->resolveTarget('https://juejin.cn/post/123');
+            $this->assertSame('93.184.216.34', $mixedPublic->selectedIp);
+            $this->assertSame(['93.184.216.34'], $mixedPublic->addresses);
+
+            $blockedFakeIpUrls = [
+                'http://juejin.cn/post/123',
+                'https://juejin.cn:8443/post/123',
+                'https://evil-juejin.cn/post/123',
+                'https://docs.example.test/post/123',
+            ];
+            foreach ($blockedFakeIpUrls as $blockedUrl) {
+                try {
+                    $this->client(true, ['198.18.6.72', 'fdfe:dcba:9876::5d8'])->resolveTarget($blockedUrl);
+                    $this->fail('非内置官方发布平台 HTTPS:443 目标必须继续被拦截：'.$blockedUrl);
+                } catch (OutboundRequestBlockedException $e) {
+                    $this->assertSame('unsafe_address', $e->reasonCode);
+                    $this->assertTrue($e->proxyFakeIp);
+                }
+            }
+
+            $this->assertBlockedWithReason(
+                'unsafe_address',
+                fn () => $this->client(true, ['198.18.6.72', '10.0.0.8'])->resolveTarget('https://juejin.cn/post/123'),
+            );
+        });
+
+        $this->withPortableDesktopMode(false, function (): void {
+            try {
+                $this->client(true, ['198.18.6.72', 'fdfe:dcba:9876::5d8'])->resolveTarget('https://juejin.cn/post/123');
+                $this->fail('非桌面单人模式下官方发布平台域名解析到 Fake-IP 必须继续被拦截。');
+            } catch (OutboundRequestBlockedException $e) {
+                $this->assertSame('unsafe_address', $e->reasonCode);
+                $this->assertTrue($e->proxyFakeIp);
+            }
+        });
     }
 }

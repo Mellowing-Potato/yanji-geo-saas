@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\KnowledgeEmbeddingReindexRun;
 use App\Models\TenantAiKey;
+use App\Services\AI\DirectModelDiscoveryService;
 use App\Services\AI\EmbeddingModelPolicy;
 use App\Services\AI\ModelConfiguration;
 use App\Services\AI\ModelConnectionTester;
@@ -129,10 +130,50 @@ class TenantAiKeyController extends Controller
 
     public function store(Request $request): JsonResponse
     {
-        $key = $this->configuration->save(TenantContext::id(), $request->all());
+        $tenantId = TenantContext::id();
+        $key = $this->configuration->save($tenantId, $request->all());
         $this->auditSensitive('tenant_ai_key.saved', $key, ['provider' => $key->provider, 'slot' => $key->slot]);
 
-        return response()->json($this->configuration->publicConfiguration($key) + ['message' => '模型配置已保存'], 201);
+        $syncedSlots = [];
+        if ($key->slot === 'text' && is_array($request->input('sync_slots'))) {
+            $syncedSlots = $this->configuration->syncUnconfiguredSlots($tenantId, $key, $request->input('sync_slots'));
+            foreach ($syncedSlots as $slot) {
+                $syncedKey = TenantAiKey::withoutGlobalScopes()
+                    ->where('tenant_id', $tenantId)
+                    ->where('slot', $slot)
+                    ->first();
+                if ($syncedKey) {
+                    $this->auditSensitive('tenant_ai_key.saved', $syncedKey, [
+                        'provider' => $syncedKey->provider,
+                        'slot' => $syncedKey->slot,
+                        'synced_from' => 'text',
+                    ]);
+                }
+            }
+        }
+
+        $slotNames = ['vision' => '视觉', 'image' => '文生图'];
+        $message = $syncedSlots !== []
+            ? '模型配置已保存，并已同步配置未填写的'.implode('、', array_map(fn ($s) => $slotNames[$s] ?? $s, $syncedSlots)).'模型。'
+            : '模型配置已保存';
+
+        return response()->json($this->configuration->publicConfiguration($key) + [
+            'synced_slots' => $syncedSlots,
+            'message' => $message,
+        ], 201);
+    }
+
+    public function discoverModels(Request $request, DirectModelDiscoveryService $discovery): JsonResponse
+    {
+        $result = $discovery->discover($request->all(), TenantContext::id());
+        if (! ($result['success'] ?? false)) {
+            $status = (int) ($result['http_status'] ?? 422);
+            unset($result['http_status']);
+
+            return response()->json($result, $status);
+        }
+
+        return response()->json($result, 200);
     }
 
     public function testConnection(Request $request, ModelConnectionTester $tester): JsonResponse
