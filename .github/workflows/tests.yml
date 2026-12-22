@@ -56,7 +56,10 @@ jobs:
           docker run --rm --network none --entrypoint python3 yanji-ci:test -c 'import importlib.metadata as m; print("\n".join(sorted(d.metadata["Name"]+"=="+d.version for d in m.distributions())))' > /tmp/yanji-python-requirements.txt
           python3 -m venv /tmp/yanji-audit
           /tmp/yanji-audit/bin/pip install pip-audit==2.10.1
-          /tmp/yanji-audit/bin/pip-audit --no-deps --disable-pip -r /tmp/yanji-python-requirements.txt
+          # Temporary waiver: pillow 13.0.0 is the latest PyPI release (fixed_in: [] for CVE-2026-137940 / GHSA-rr9w-vmjp-9cg9,
+          # affecting PIL.ImageMath INT32_MIN / -1 on mode-I TIFFs; this repo has zero ImageMath usage).
+          # Remove this flag once pillow>=13.1.0 is published on PyPI and pinned in Dockerfile + licenses/portable-python.json.
+          /tmp/yanji-audit/bin/pip-audit --no-deps --disable-pip --ignore-vuln CVE-2026-137940 -r /tmp/yanji-python-requirements.txt
       - name: Build production image and verify bundled notices
         run: |
           docker buildx build --load --platform '${{ matrix.platform }}' --tag yanji-ci:runtime .
