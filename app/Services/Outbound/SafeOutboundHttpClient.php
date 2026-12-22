@@ -12,6 +12,8 @@ namespace App\Services\Outbound;
 use App\Contracts\Outbound\HostResolver;
 use App\Contracts\Outbound\OutboundTransport;
 use App\Services\AI\MagpieTargets;
+use App\Services\Publishing\PublicationPlatform;
+use App\Support\PortableDesktopAccess;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Log;
@@ -69,6 +71,12 @@ final class SafeOutboundHttpClient
 
     /** @var list<string> */
     private const MAGPIE_LOCAL_CIDRS = ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', 'fc00::/7'];
+
+    /** @var list<string> */
+    private const PROXY_FAKE_IP_CIDRS = [
+        '198.18.0.0/15',
+        'fdfe:dcba:9876::/48',
+    ];
 
     public function __construct(
         private readonly HostResolver $resolver,
@@ -223,6 +231,9 @@ final class SafeOutboundHttpClient
         $allowPrivate = $this->privateTargetAllowed($host, $port);
         $blockedReasons = [];
         $hasProxyFakeIp = false;
+        $publicAddresses = [];
+        $fakeIpAddresses = [];
+        $hasNonFakeBlocked = false;
         foreach ($addresses as $ip) {
             if (filter_var($ip, FILTER_VALIDATE_IP) === false) {
                 throw new OutboundRequestBlockedException('invalid_address');
@@ -231,25 +242,42 @@ final class SafeOutboundHttpClient
             // 否则排查时只能看到第一条，反复上线才能凑齐全貌。
             if ($this->isIpv4MappedAddress($ip)) {
                 $blockedReasons[] = 'mapped_address';
+                $hasNonFakeBlocked = true;
 
                 continue;
             }
             if ($this->isUnsafeTransitionAddress($ip)) {
                 $blockedReasons[] = 'unsafe_address';
+                $hasNonFakeBlocked = true;
 
                 continue;
             }
             if (! $allowPrivate && ! $this->isPublicAddress($ip)) {
                 $blockedReasons[] = 'unsafe_address';
-                if (! $ipLiteral && $this->addressMatchesCidr($ip, '198.18.0.0/15')) {
+                if (! $ipLiteral && $this->isProxyFakeIp($ip)) {
                     $hasProxyFakeIp = true;
+                    $fakeIpAddresses[] = $ip;
+                } else {
+                    $hasNonFakeBlocked = true;
                 }
 
                 continue;
             }
+            $publicAddresses[] = $ip;
         }
 
         if ($blockedReasons !== []) {
+            if (! $allowPrivate
+                && ! $hasNonFakeBlocked
+                && $fakeIpAddresses !== []
+                && $this->allowDesktopOfficialTargetFakeIp($scheme, $host, $port, $ipLiteral)) {
+                $usable = $publicAddresses !== []
+                    ? $this->preferIpv4First($publicAddresses)
+                    : $this->preferIpv4First($fakeIpAddresses);
+
+                return new ResolvedOutboundTarget($normalizedUrl, $scheme, $host, $port, $usable, $usable[0]);
+            }
+
             $this->blockOrObserve($blockedReasons[0], $host, $port, [
                 'rule' => 'non_public_address',
                 'reasons' => array_values(array_unique($blockedReasons)),
@@ -469,6 +497,92 @@ final class SafeOutboundHttpClient
         }
 
         return false;
+    }
+
+    private function isProxyFakeIp(string $ip): bool
+    {
+        foreach (self::PROXY_FAKE_IP_CIDRS as $cidr) {
+            if ($this->addressMatchesCidr($ip, $cidr)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function allowDesktopOfficialTargetFakeIp(string $scheme, string $host, int $port, bool $ipLiteral): bool
+    {
+        return $scheme === 'https'
+            && ! $ipLiteral
+            && PortableDesktopAccess::enabled()
+            && ($this->isOfficialModelPresetEndpoint($scheme, $host, $port)
+                || ($port === 443 && PublicationPlatform::isOfficialDomain($host)));
+    }
+
+    private function isOfficialModelPresetEndpoint(string $scheme, string $host, int $port): bool
+    {
+        if ($scheme !== 'https') {
+            return false;
+        }
+        $providers = config('ai-providers', []);
+        if (! is_array($providers)) {
+            return false;
+        }
+
+        foreach ($providers as $key => $preset) {
+            if ($key === 'custom' || ! is_array($preset)) {
+                continue;
+            }
+            $urls = [];
+            if (is_string($preset['base_url'] ?? null)) {
+                $urls[] = $preset['base_url'];
+            }
+            foreach (['candidate_base_urls', 'alternate_base_urls'] as $listKey) {
+                if (is_array($preset[$listKey] ?? null)) {
+                    foreach ($preset[$listKey] as $candidate) {
+                        if (is_string($candidate)) {
+                            $urls[] = $candidate;
+                        }
+                    }
+                }
+            }
+
+            foreach ($urls as $presetUrl) {
+                $parts = parse_url(trim($presetUrl));
+                if (! is_array($parts) || strtolower((string) ($parts['scheme'] ?? '')) !== 'https') {
+                    continue;
+                }
+                $presetHost = rtrim(strtolower(trim((string) ($parts['host'] ?? ''), '[]')), '.');
+                if ($presetHost === '' || filter_var($presetHost, FILTER_VALIDATE_IP) !== false) {
+                    continue;
+                }
+                $presetPort = (int) ($parts['port'] ?? 443);
+                if ($presetHost === $host && $presetPort === $port) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param  list<string>  $addresses
+     * @return list<string>
+     */
+    private function preferIpv4First(array $addresses): array
+    {
+        $v4 = [];
+        $v6 = [];
+        foreach ($addresses as $ip) {
+            if (str_contains($ip, ':')) {
+                $v6[] = $ip;
+            } else {
+                $v4[] = $ip;
+            }
+        }
+
+        return [...$v4, ...$v6];
     }
 
     private function isPublicAddress(string $ip): bool

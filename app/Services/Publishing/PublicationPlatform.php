@@ -89,6 +89,26 @@ final class PublicationPlatform
         return false;
     }
 
+    public static function isOfficialDomain(string $host): bool
+    {
+        $normalized = rtrim(strtolower(trim($host)), '.');
+        if ($normalized === '' || filter_var($normalized, FILTER_VALIDATE_IP) !== false) {
+            return false;
+        }
+        foreach (self::PLATFORMS as $key => $meta) {
+            if ($key === 'custom') {
+                continue;
+            }
+            foreach ($meta[1] as $domain) {
+                if ($normalized === $domain || str_ends_with($normalized, '.'.$domain)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     public static function acceptsPublishedUrl(string $platform, string $url): bool
     {
         if (! self::acceptsUrl($platform, $url)) {
