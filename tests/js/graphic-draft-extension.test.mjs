@@ -461,7 +461,13 @@ test('juejin CodeMirror virtualized editor verifies via renderedTextHash on prev
   const mdHash = hash(md);
   const renderedHash = hash(renderedClean);
 
-  async function runCodeMirrorCase({ tamperPreview = false } = {}) {
+  async function runCodeMirrorCase({
+    tamperPreview = false,
+    initialCmCode = '',
+    initialPreviewText = '',
+    headerBanner = '',
+    usePaste = false,
+  } = {}) {
     class TextArea {
       #v = '';
       tagName = 'TEXTAREA';
@@ -475,22 +481,39 @@ test('juejin CodeMirror virtualized editor verifies via renderedTextHash on prev
     const stages = [];
     let msgHandler = null;
     const titleEl = new TextArea();
-    let previewText = '';
+    let previewText = initialPreviewText;
+    let bodySaved = false;
+    let pasteEvents = 0;
     const loc = {
       href: 'https://juejin.cn/editor/drafts/new?v=2',
       origin: 'https://juejin.cn',
       pathname: '/editor/drafts/new',
       hash: '',
     };
+    const cmWrapper = {
+      tagName: 'DIV',
+      querySelector(sel) {
+        return sel === '.CodeMirror-code' ? { textContent: initialCmCode } : null;
+      },
+    };
     const cmTextarea = new TextArea();
-    cmTextarea.closest = (sel) => (sel === '.CodeMirror' ? { tagName: 'DIV' } : null);
+    cmTextarea.closest = (sel) => (sel === '.CodeMirror' ? cmWrapper : null);
     cmTextarea.dispatchEvent = (ev) => {
-      if (ev && ev.type === 'input') {
-        // Real CodeMirror 5 ingests textarea value into its internal doc, renders preview, and clears textarea.value!
+      const ingest = () => {
         previewText = tamperPreview ? '被截断的预览正文' : renderedClean;
+        bodySaved = true;
         cmTextarea.value = '';
         loc.href = 'https://juejin.cn/editor/drafts/7719096262658965544?token=should-strip';
         loc.pathname = '/editor/drafts/7719096262658965544';
+      };
+      if (ev && ev.type === 'paste') {
+        pasteEvents++;
+        if (usePaste) {
+          ev.preventDefault?.();
+          ingest();
+        }
+      } else if (ev && ev.type === 'input' && !usePaste) {
+        ingest();
       }
     };
     const previewEl = {
@@ -509,7 +532,7 @@ test('juejin CodeMirror virtualized editor verifies via renderedTextHash on prev
       URL,
       location: loc,
       document: {
-        body: { get textContent() { return previewText ? '保存成功' : ''; } },
+        body: { get textContent() { return bodySaved ? headerBanner + '保存成功' : headerBanner; } },
         querySelector(sel) {
           if (sel.includes('captcha') || sel === 'input[type="password"]') return null;
           if (sel.includes('title')) return titleEl;
@@ -524,8 +547,15 @@ test('juejin CodeMirror virtualized editor verifies via renderedTextHash on prev
       HTMLTextAreaElement: TextArea,
       HTMLInputElement: TextArea,
       Event: class { constructor(type) { this.type = type; } },
-      DataTransfer: class { m = new Map(); setData(k, v) { this.m.set(k, v); } },
-      ClipboardEvent: class { constructor(t, o) { this.type = t; Object.assign(this, o); } },
+      DataTransfer: class {
+        m = new Map();
+        setData(k, v) { this.m.set(k, v); }
+        getData(k) { return this.m.get(k) || ''; }
+      },
+      ClipboardEvent: class {
+        constructor(t, o) { this.type = t; Object.assign(this, o); this.defaultPrevented = false; }
+        preventDefault() { this.defaultPrevented = true; }
+      },
       TextEncoder, Uint8Array, crypto: webcrypto,
       Date: { now: (() => { let t = Date.now(); return () => { t += 150; return t; }; })() },
       setTimeout(cb) { setImmediate(cb); },
@@ -556,7 +586,7 @@ test('juejin CodeMirror virtualized editor verifies via renderedTextHash on prev
       },
     }, {}, () => {});
     const res = await finished;
-    return { res, stages };
+    return { res, stages, pasteEvents };
   }
 
   const ok = await runCodeMirrorCase({ tamperPreview: false });
@@ -565,6 +595,26 @@ test('juejin CodeMirror virtualized editor verifies via renderedTextHash on prev
   assert.equal(ok.res.published, false);
   const savedStage = ok.stages.find(s => s.stage === 'saved');
   assert.equal(savedStage?.draft_url, 'https://juejin.cn/editor/drafts/7719096262658965544');
+
+  // Fresh CodeMirror 5 renders U+200B in .CodeMirror-code and Juejin header always reads 文章将自动保存至草稿箱.
+  const zwspOk = await runCodeMirrorCase({
+    initialCmCode: '\u200b',
+    headerBanner: '文章将自动保存至草稿箱',
+    usePaste: true,
+  });
+  assert.equal(zwspOk.res.ok, true, 'Empty CodeMirror line with U+200B must not trigger editor_not_empty.');
+  assert.equal(zwspOk.res.saved, true);
+  assert.equal(zwspOk.res.published, false);
+  assert.equal(zwspOk.pasteEvents, 1, 'CodeMirror 5 textarea must receive a paste event.');
+  assert.equal(zwspOk.res.draftLabel, '保存成功', 'Header banner 自动保存 must not satisfy saved confirmation.');
+
+  // Fallback to preview text still protects real existing drafts even when .CodeMirror-code is only U+200B.
+  const zwspWithPreview = await runCodeMirrorCase({
+    initialCmCode: '\u200b',
+    initialPreviewText: '已有草稿正文',
+  });
+  assert.equal(zwspWithPreview.res.ok, false);
+  assert.equal(zwspWithPreview.res.code, 'editor_not_empty');
 
   const bad = await runCodeMirrorCase({ tamperPreview: true });
   assert.equal(bad.res.ok, false);

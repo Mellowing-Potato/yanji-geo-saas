@@ -87,6 +87,17 @@
 
     if (isTextarea) {
       const textValue = mode === 'markdown' ? payload.markdown : preparedPlainText;
+      target.focus?.();
+      if (typeof target.closest === 'function' && !!target.closest('.CodeMirror')) {
+        const data = new DataTransfer();
+        data.setData('text/plain', textValue);
+        const pasteEvent = new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data });
+        target.dispatchEvent(pasteEvent);
+        if (!pasteEvent.defaultPrevented) {
+          setTitleValue(target, textValue);
+        }
+        return;
+      }
       setTitleValue(target, textValue);
       return;
     }
@@ -260,8 +271,10 @@
       const surface = resolveEditorSurface(bodyRaw);
       if ((requiresTitle && !titleEl) || !surface) fail('editor_not_found');
 
-      const existingBodyVal = readDirectBody(surface) || (spec.mode === 'markdown' ? readPreviewText() : '');
-      if ((titleEl && (titleEl.value || '').trim()) || existingBodyVal.trim()) {
+      const existingTitleVal = titleEl ? normalizeText(titleEl.value) : '';
+      const existingBodyVal = normalizeText(readDirectBody(surface))
+        || (spec.mode === 'markdown' ? normalizeText(readPreviewText()) : '');
+      if (existingTitleVal || existingBodyVal) {
         fail('editor_not_empty');
       }
 
