@@ -483,9 +483,13 @@
     for (const btn of buttons) {
       const action = btn.dataset?.action || btn.dataset?.clAction || "";
       if (action !== "submit" && action !== "resubmit") continue;
-      btn.dataset.desktopFinalize = "1";
-      btn.textContent = "确认定稿";
-      btn.title = "本机单人模式：一键提交并通过审核，立即开放发稿";
+      // 已升级按钮直接跳过：既防止 textContent 赋值在真实浏览器反复触发 childList 死循环，
+      // 也避免 finalizeDesktopArticle 写入「定稿中…」时被观察回调覆盖回「确认定稿」。
+      if (btn.dataset?.desktopFinalize === "1") continue;
+      if (btn.dataset) btn.dataset.desktopFinalize = "1";
+      if (btn.textContent !== "确认定稿") btn.textContent = "确认定稿";
+      const nextTitle = "本机单人模式：一键提交并通过审核，立即开放发稿";
+      if (btn.title !== nextTitle) btn.title = nextTitle;
     }
   }
 
@@ -530,7 +534,16 @@
       if (!host) continue;
       enhanceDesktopArticleActions(host);
       if (typeof MutationObserver === "function") {
-        const observer = new MutationObserver(() => enhanceDesktopArticleActions(host));
+        let enhancing = false;
+        const observer = new MutationObserver(() => {
+          if (enhancing) return;
+          enhancing = true;
+          try {
+            enhanceDesktopArticleActions(host);
+          } finally {
+            enhancing = false;
+          }
+        });
         observer.observe(host, { childList: true, subtree: true });
       }
       host.addEventListener?.("click", (event) => {
