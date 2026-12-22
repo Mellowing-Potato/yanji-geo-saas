@@ -1056,6 +1056,11 @@ class ClientSiteTechnicalAuditService
                 '仅支持对公开的 http:// 或 https:// 网页执行技术体检，已拒绝非 http(s) 协议。',
                 $reason,
             ),
+            'encoded_response_forbidden' => new SiteAuditBlockedException(
+                'unsupported_encoding',
+                '对方站点返回了不支持或无法安全解压的压缩响应，当前仅支持未压缩或安全大小上限内的 gzip/deflate 页面。',
+                $reason,
+            ),
             'redirect_limit_exceeded', 'invalid_redirect' => new SiteAuditBlockedException(
                 'redirect_loop',
                 __('page_audit.fetch.redirect_loop', ['limit' => self::MAX_REDIRECTS]),
@@ -1071,9 +1076,14 @@ class ClientSiteTechnicalAuditService
                 __('page_audit.fetch.dns_failed'),
                 $reason,
             ),
-            default => new SiteAuditBlockedException(
+            'invalid_url', 'invalid_host', 'invalid_port', 'userinfo_forbidden', 'fragment_forbidden', 'ambiguous_authority', 'control_character' => new SiteAuditBlockedException(
                 'invalid_url',
                 __('page_audit.fetch.invalid_url'),
+                $reason,
+            ),
+            default => new SiteAuditBlockedException(
+                'blocked',
+                '出站安全检查拦截了本次页面抓取，请确认目标网址可公开访问后重试。',
                 $reason,
             ),
         };
