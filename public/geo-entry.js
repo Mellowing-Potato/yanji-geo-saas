@@ -3757,7 +3757,16 @@
     const jsonMode = Boolean(form.elements.json_mode.checked);
     const savedJsonMode = key ? Boolean(key.json_mode ?? preset.json_mode) : false;
     const rawKey = String(form.elements.api_key.value || "").trim();
+    const exactKey = String(form.elements.api_key.value || "");
     const isMasked = form.elements.api_key.dataset?.masked === "true" || rawKey === MASKED_API_KEY_SENTINEL;
+    const showKeyTools = Boolean(exactKey.length > 0 && !isMasked);
+    const keyCount = form.querySelector?.("[data-model-key-count]");
+    const clearKeyBtn = form.querySelector?.("[data-clear-api-key]");
+    if (keyCount) {
+      keyCount.textContent = showKeyTools ? `已输入 ${exactKey.length} 位` : "";
+      keyCount.hidden = !showKeyTools;
+    }
+    if (clearKeyBtn) clearKeyBtn.hidden = !showKeyTools;
     const hasNewKey = Boolean(rawKey && !isMasked);
     const sameSavedEndpoint = Boolean(key && key.provider === provider && (key.base_url || "") === baseUrl);
     const hasEffectiveKey = hasNewKey || sameSavedEndpoint || form.dataset.reuseSlot === "text";
@@ -3826,6 +3835,7 @@
     elements.aikeyList.querySelectorAll("[data-model-slot]").forEach((form) => {
       // A saved slot must not erase Keys or connection proofs being edited elsewhere.
       if (typeof resetSlot === "string" && form.dataset.modelSlot !== resetSlot) return;
+      if (Array.isArray(resetSlot) && !resetSlot.includes(form.dataset.modelSlot)) return;
       const key = state.aiKeys.find((row) => row.slot === form.dataset.modelSlot);
       form.reset();
       delete form.dataset.verificationToken;
@@ -3855,6 +3865,7 @@
       syncModelFormActions(form);
     });
     globalThis.GEO?.syncModelConfigUi?.();
+    globalThis.GEO?.syncDirectModelDiscoveryUi?.(resetSlot);
   }
 
   function modelConfigurationPayload(form) {
@@ -3873,6 +3884,19 @@
     };
     if (!payload.api_key && form.dataset.reuseSlot === "text") {
       payload.reuse_slot = "text";
+    }
+    if (form.dataset.modelSlot === "text" && form.dataset.syncSlotsJson) {
+      const syncCheckbox = form.querySelector?.("[data-direct-sync-checkbox]");
+      if (syncCheckbox?.checked) {
+        try {
+          const parsed = JSON.parse(form.dataset.syncSlotsJson);
+          if (parsed && typeof parsed === "object" && Object.keys(parsed).length) {
+            payload.sync_slots = parsed;
+          }
+        } catch {
+          // Ignore invalid JSON dataset state.
+        }
+      }
     }
     return payload;
   }
@@ -3900,8 +3924,9 @@
       } else {
         form.elements.api_key.value = "";
         if (form.elements.api_key.dataset) delete form.elements.api_key.dataset.masked;
-        await loadAiKeys(form.dataset.modelSlot);
-        setMessage(message, "模型配置已保存。", "success");
+        const syncedSlots = Array.isArray(body.synced_slots) ? body.synced_slots : [];
+        await loadAiKeys(syncedSlots.length ? [form.dataset.modelSlot, ...syncedSlots] : form.dataset.modelSlot);
+        setMessage(message, body.message || "模型配置已保存。", "success");
       }
     } catch (error) {
       setMessage(message, validationMessage(error), "danger");
@@ -4959,7 +4984,23 @@
       if (form.elements.api_key.dataset?.masked === "true" || form.elements.api_key.value === MASKED_API_KEY_SENTINEL) {
         form.elements.api_key.value = "";
         if (form.elements.api_key.dataset) delete form.elements.api_key.dataset.masked;
+        syncModelFormActions(form);
       }
+    });
+    const clearKeyBtn = form.querySelector("[data-clear-api-key]");
+    clearKeyBtn?.addEventListener("mousedown", (event) => {
+      event.preventDefault();
+    });
+    clearKeyBtn?.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      form.elements.api_key.value = "";
+      if (form.elements.api_key.dataset) delete form.elements.api_key.dataset.masked;
+      if (typeof Event === "function" && typeof form.elements.api_key.dispatchEvent === "function") {
+        form.elements.api_key.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      syncModelFormActions(form);
+      form.elements.api_key.focus?.();
     });
     form.elements.api_key.addEventListener("input", () => {
       if (form.elements.api_key.dataset) delete form.elements.api_key.dataset.masked;
@@ -5185,6 +5226,8 @@
     fillErrorNo,
     loadAiKeys,
     modelConfigurationPayload,
+    syncModelFormActions,
+    syncProviderModelSuggestion,
     loadKnowledgeBases,
     // 2026-09-21 §7：第四块（知识库文档）用到的几个主文件辅助函数。
     authHeaders,

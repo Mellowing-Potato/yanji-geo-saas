@@ -313,6 +313,7 @@
     <script src="/geo-micro-actions.js?v={{ \App\Support\PublicAssetVersion::for('geo-micro-actions.js') }}" defer></script>
     <script src="/geo-entry-management.js?v={{ \App\Support\PublicAssetVersion::for('geo-entry-management.js') }}" defer></script>
     <script src="/geo-entry-magpie.js?v={{ \App\Support\PublicAssetVersion::for('geo-entry-magpie.js') }}" defer></script>
+    <script src="/geo-entry-direct-model-discovery.js?v={{ \App\Support\PublicAssetVersion::for('geo-entry-direct-model-discovery.js') }}" defer></script>
     <script src="/geo-entry-onboarding.js?v={{ \App\Support\PublicAssetVersion::for('geo-entry-onboarding.js') }}" defer></script>
     <script src="/geo-site-audit.js?v={{ \App\Support\PublicAssetVersion::for('geo-site-audit.js') }}" defer></script>
     <script src="/geo-periodic-report.js?v={{ \App\Support\PublicAssetVersion::for('geo-periodic-report.js') }}" defer></script>

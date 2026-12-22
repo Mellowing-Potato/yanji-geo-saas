@@ -8,6 +8,7 @@ const end = source.indexOf('  // Knowledge Base (RAG)', start);
 assert(start >= 0 && end > start);
 const fields = Object.fromEntries(['provider', 'base_url', 'model', 'api_key', 'label', 'json_mode'].map(name => [name, { value: '', checked: false, dataset: {}, placeholder: '' }]));
 const message = {}, status = {}, jsonMode = {}, nameHelp = { textContent: '' };
+const keyCount = { textContent: '', hidden: true }, clearKeyButton = { hidden: true };
 const submitButton = { disabled: false }, testButton = { disabled: false };
 const actionButtons = [{ dataset: { aikeyAction: 'toggle' } }, { dataset: { aikeyAction: 'delete' } }];
 const buttons = [submitButton, testButton, ...actionButtons];
@@ -20,6 +21,8 @@ const form = {
     '[data-model-status]': status,
     '[data-custom-json]': jsonMode,
     '[data-model-name-help]': nameHelp,
+    '[data-model-key-count]': keyCount,
+    '[data-clear-api-key]': clearKeyButton,
     'button[type="submit"]': submitButton,
     '[data-test-model]': testButton,
   }[selector]),
@@ -73,8 +76,20 @@ assert.equal(status.textContent, '未配置');
 assert.equal(fields.base_url.value, 'https://api.example.test/v1');
 assert.equal(submitButton.disabled, true, 'Unconfigured slot with empty API Key must disable save CTA.');
 assert.equal(testButton.disabled, true, 'Unconfigured slot with empty API Key must disable test CTA.');
+assert.equal(keyCount.hidden, true, 'Empty API Key must hide character counter.');
+assert.equal(clearKeyButton.hidden, true, 'Empty API Key must hide clear button.');
 assert(buttons.slice(2).every(button => button.hidden));
 assert.equal(calls.length, 0, 'Rendering configuration must not spend tokens.');
+
+fields.api_key.value = 'sk-test-12345678901234567890123456789012';
+handlers.syncModelFormActions(form);
+assert.equal(keyCount.hidden, false, 'Unsaved API Key must reveal character counter.');
+assert.equal(keyCount.textContent, '已输入 40 位', 'Character counter must reflect exact unsaved key length.');
+assert.equal(clearKeyButton.hidden, false, 'Unsaved API Key must reveal one-click clear button.');
+
+fields.api_key.value = fields.api_key.value.slice(0, -1);
+handlers.syncModelFormActions(form);
+assert.equal(keyCount.textContent, '已输入 39 位', 'Deleting one character must immediately decrement counter.');
 
 fields.api_key.value = 'sk-test-form-connection';
 fields.model.value = 'test-embedding';
@@ -114,6 +129,8 @@ await saving;
 assert.notEqual(fields.api_key.value, 'sk-test-form-connection', 'Saved plaintext API Key must never stay in DOM.');
 assert.equal(fields.api_key.value, '****************', 'Configured slot must show non-empty masked **** sentinel.');
 assert.equal(fields.api_key.dataset.masked, 'true');
+assert.equal(keyCount.hidden, true, 'Masked saved key sentinel must never display a character count.');
+assert.equal(clearKeyButton.hidden, true, 'Masked saved key sentinel must never display the unsaved clear button.');
 assert.equal(handlers.modelConfigurationPayload(form).api_key, '', 'Untouched masked sentinel must submit empty api_key so backend preserves existing encrypted key.');
 assert.equal(submitButton.disabled, true, 'Saved unchanged configuration must gray out save CTA.');
 assert.equal(testButton.disabled, false, 'Saved configuration must keep test CTA enabled.');
@@ -163,4 +180,10 @@ for (const [slot, expected] of [['vision', 'qwen3.7-plus'], ['image', 'qwen-imag
   assert.match(slotHelp.textContent, new RegExp(expected));
 }
 
-console.log('Model configuration: masked credentials, explicit probe, duplicate prevention, lock error, all-slot default model autofill and save passed.');
+// Verify global clear-key handler is bound and wired in Blade + geo-entry.js.
+assert.match(source, /querySelector\("\[data-clear-api-key\]"\)/, 'Clear button handler must be bound for all model slots.');
+const blade = readFileSync(new URL('../../resources/views/workbench/panels/ai-keys.blade.php', import.meta.url), 'utf8');
+assert.match(blade, /data-model-key-count/);
+assert.match(blade, /data-clear-api-key/);
+
+console.log('Model configuration: masked credentials, key counter/clear, explicit probe, duplicate prevention, lock error, all-slot default model autofill and save passed.');

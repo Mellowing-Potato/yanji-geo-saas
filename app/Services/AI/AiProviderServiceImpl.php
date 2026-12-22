@@ -71,7 +71,7 @@ class AiProviderServiceImpl implements AiProviderContract
                 ['name' => 'workspace_output', 'strict' => true, 'schema' => $options['_json_schema']]];
         }
         // These providers' JSON mode requires non-thinking decoding.
-        if (isset($payload['response_format']) && $connection->provider === 'dashscope') {
+        if (isset($payload['response_format']) && in_array($connection->provider, ['dashscope', 'dashscope_token_plan'], true)) {
             $payload['enable_thinking'] = false;
         }
         if (isset($payload['response_format']) && $connection->provider === 'volces') {

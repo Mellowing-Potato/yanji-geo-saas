@@ -137,23 +137,41 @@
                     </select>
                 </label>
                 <label for="model-name-{{ $slot }}">{{ $slot === 'visibility' ? '方舟模型 ID' : '模型名' }}
+                    <select id="model-select-{{ $slot }}" class="model-discovered-select" data-direct-model-select hidden aria-label="{{ $meta['slotLabel'] }}可用模型选择"></select>
                     <input id="model-name-{{ $slot }}" name="model" required maxlength="100" placeholder="{{ $slot === 'visibility' ? '填写方舟控制台的模型 ID 或推理接入点 ID' : ($slot === 'embedding' ? '选择供应商后自动推荐，如 text-embedding-v4' : '服务商提供的模型名称') }}" aria-describedby="model-name-help-{{ $slot }}">
                     <span id="model-name-help-{{ $slot }}" class="muted model-field-help" data-model-name-help>这里填写模型的名称或 ID；API Key 请填在专用输入框。</span>
                 </label>
                 <label class="model-field--wide" for="model-url-{{ $slot }}">Base URL
                     <input id="model-url-{{ $slot }}" name="base_url" type="url" required maxlength="2048" placeholder="服务商提供的 API 地址">
+                    <span id="model-url-help-{{ $slot }}" class="muted model-field-help" data-model-url-help hidden></span>
                 </label>
-                <label for="model-key-{{ $slot }}">API Key
-                    <input id="model-key-{{ $slot }}" name="api_key" type="password" maxlength="500" autocomplete="new-password" placeholder="在这里填写 API Key；已配置时留空保留">
+                <label for="model-key-{{ $slot }}">
+                    <span class="model-key-label-row">
+                        <span>API Key</span>
+                        <span class="muted model-key-count" data-model-key-count hidden></span>
+                    </span>
+                    <span class="model-key-input-wrap">
+                        <input id="model-key-{{ $slot }}" name="api_key" type="password" maxlength="500" autocomplete="new-password" placeholder="在这里填写 API Key；已配置时留空保留">
+                        <button type="button" class="model-key-clear" data-clear-api-key hidden aria-label="清空已输入的 API Key" title="清空 API Key">×</button>
+                    </span>
                 </label>
                 <label for="model-label-{{ $slot }}">备注（可选）
                     <input id="model-label-{{ $slot }}" name="label" maxlength="100" placeholder="{{ $meta['labelPlaceholder'] }}">
                 </label>
             </div>
+            @if ($slot === 'text')
+                <label class="model-sync-slots" data-direct-sync-wrap hidden>
+                    <input type="checkbox" data-direct-sync-checkbox checked>
+                    <span data-direct-sync-label></span>
+                </label>
+            @endif
             <label data-custom-json hidden><input type="checkbox" name="json_mode">服务支持 JSON 模式</label>
             <div class="model-config-foot">
                 <div class="model-config-actions">
                     <button class="button primary small" type="submit">保存配置</button>
+                    @if ($slot !== 'visibility')
+                        <button class="button secondary small" type="button" data-discover-models>读取可用模型</button>
+                    @endif
                     <button class="button secondary small" type="button" data-test-model>测试连接</button>
                     @if (in_array($slot, ['image', 'vision', 'embedding'], true))
                         <button class="button secondary small" type="button" data-reuse-text-key hidden>复用文本模型的供应商与 Key</button>

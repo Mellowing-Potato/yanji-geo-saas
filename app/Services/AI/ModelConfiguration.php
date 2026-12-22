@@ -52,6 +52,17 @@ final class ModelConfiguration
             'reuse_slot' => ['nullable', Rule::in(['text'])],
         ])->validate();
         $data['base_url'] = rtrim(trim($data['base_url']), '/');
+        if ($data['provider'] === 'dashscope'
+            && is_string($data['api_key'] ?? null)
+            && str_starts_with($data['api_key'], implode('-', ['sk', 'sp', '']))
+            && in_array($data['base_url'], [
+                'https://dashscope.aliyuncs.com/compatible-mode/v1',
+                'https://dashscope-intl.aliyuncs.com/compatible-mode/v1',
+                '',
+            ], true)) {
+            $data['provider'] = 'dashscope_token_plan';
+            $data['base_url'] = rtrim((string) config('ai-providers.dashscope_token_plan.base_url', 'https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1'), '/');
+        }
         $parts = parse_url($data['base_url']);
         if (! is_array($parts) || isset($parts['query']) || isset($parts['fragment']) || isset($parts['user']) || isset($parts['pass'])) {
             throw ValidationException::withMessages(['base_url' => '模型地址不能包含账号、密码、查询参数或片段。']);
@@ -184,6 +195,60 @@ final class ModelConfiguration
                     'label' => $data['label'] ?? null, 'is_active' => $data['is_active'] ?? true, 'metadata' => $metadata],
             );
         });
+    }
+
+    /**
+     * When saving the primary text key, optionally configure unconfigured vision/image slots with the same credential.
+     * Existing slot configurations are never overwritten, and embedding/visibility are never auto-created here.
+     *
+     * @param  array<string, mixed>  $syncSlots
+     * @return list<string>
+     */
+    public function syncUnconfiguredSlots(int $tenantId, TenantAiKey $textKey, array $syncSlots): array
+    {
+        $allowed = ['vision', 'image'];
+        $synced = [];
+        $baseUrl = (string) ($textKey->metadata['base_url'] ?? '');
+        $jsonMode = (bool) ($textKey->metadata['json_mode'] ?? false);
+        $secret = $textKey->getDecryptedKey();
+        if ($baseUrl === '' || $secret === '') {
+            return [];
+        }
+
+        foreach ($allowed as $slot) {
+            $model = $syncSlots[$slot] ?? null;
+            if (! is_string($model)) {
+                continue;
+            }
+            $model = trim($model);
+            if ($model === '' || strlen($model) > 100 || preg_match('/^[a-zA-Z0-9][a-zA-Z0-9._:\/\-]*$/', $model) !== 1) {
+                continue;
+            }
+            $exists = TenantAiKey::withoutGlobalScopes()
+                ->where('tenant_id', $tenantId)
+                ->where('slot', $slot)
+                ->exists();
+            if ($exists) {
+                continue;
+            }
+
+            TenantAiKey::withoutGlobalScopes()->create([
+                'tenant_id' => $tenantId,
+                'slot' => $slot,
+                'provider' => $textKey->provider,
+                'encrypted_key' => $secret,
+                'label' => $textKey->label,
+                'is_active' => $textKey->is_active,
+                'metadata' => [
+                    'base_url' => $baseUrl,
+                    'model' => $model,
+                    'json_mode' => $jsonMode,
+                ],
+            ]);
+            $synced[] = $slot;
+        }
+
+        return $synced;
     }
 
     /** Only called after a successful embedding probe with a validated 1024-vector. */
