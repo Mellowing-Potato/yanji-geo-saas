@@ -19,7 +19,9 @@
   let activeArticleId = "";
   let loadedSignature = "";
   let metaReqSeq = 0;
+  let resultMetaReqSeq = 0;
   let latestMetaPayload = null;
+  let latestResultMetaPayload = null;
   let internalMutating = false;
 
   function byId(id) {
@@ -146,7 +148,8 @@
   }
 
   async function copyArticlePublishMeta(kind = "head", prefix = "geoPubMeta") {
-    const meta = latestMetaPayload?.publish_meta;
+    const sourcePayload = prefix === "resultPageMeta" ? latestResultMetaPayload : latestMetaPayload;
+    const meta = sourcePayload?.publish_meta;
     if (!meta) {
       showMetaStatus("独立站发布元数据尚未加载完成，无法复制。", "danger", prefix);
       return false;
@@ -295,6 +298,42 @@
     return host;
   }
 
+  function ensureResultPanelHost() {
+    let host = byId("resultGeoPublishMetaSec");
+    if (host) return host;
+    const panel = byId("resultPanel");
+    if (!panel || typeof document.createElement !== "function") return null;
+
+    host = document.createElement("section");
+    host.id = "resultGeoPublishMetaSec";
+    host.className = "geo-pubmeta-sec";
+    host.hidden = true;
+    const anchor = byId("reportUseOptions");
+    if (anchor && anchor.parentNode === panel && typeof panel.insertBefore === "function") {
+      panel.insertBefore(host, anchor);
+    } else if (typeof panel.appendChild === "function") {
+      panel.appendChild(host);
+    }
+    bindPublishMetaActions(host);
+    return host;
+  }
+
+  function resetResultPublishMetaSection() {
+    resultMetaReqSeq += 1;
+    latestResultMetaPayload = null;
+    const host = byId("resultGeoPublishMetaSec");
+    if (host) {
+      host.hidden = true;
+      host.innerHTML = "";
+    }
+  }
+
+  function resolvePublishMetaHost(prefix) {
+    if (prefix === "pubPageMeta") return ensurePublishingPanelHost();
+    if (prefix === "resultPageMeta") return ensureResultPanelHost();
+    return ensureDrawerPublishMetaSection();
+  }
+
   async function loadArticlePublishMeta(articleOrId, options = {}) {
     const articleId = typeof articleOrId === "object" && articleOrId !== null
       ? Number(articleOrId.id || 0)
@@ -302,13 +341,14 @@
     if (!articleId) return null;
 
     const prefix = options.targetPrefix || "geoPubMeta";
+    const isResultTarget = prefix === "resultPageMeta";
     const versionPart = typeof articleOrId === "object" && articleOrId !== null
       ? String(articleOrId.version ?? "")
       : String(state.clDrawerArticle?.version ?? "");
     const signature = `${articleScope(articleId)}:${versionPart}`;
 
-    if (!options.force && signature === loadedSignature && latestMetaPayload?.article_id === articleId) {
-      const targetEl = prefix === "pubPageMeta" ? ensurePublishingPanelHost() : ensureDrawerPublishMetaSection();
+    if (!isResultTarget && !options.force && signature === loadedSignature && latestMetaPayload?.article_id === articleId) {
+      const targetEl = resolvePublishMetaHost(prefix);
       if (targetEl) {
         internalMutating = true;
         try {
@@ -322,11 +362,13 @@
     }
 
     const scope = articleScope(articleId);
-    const reqId = ++metaReqSeq;
-    activeArticleId = String(articleId);
-    loadedSignature = signature;
+    const reqId = isResultTarget ? ++resultMetaReqSeq : ++metaReqSeq;
+    if (!isResultTarget) {
+      activeArticleId = String(articleId);
+      loadedSignature = signature;
+    }
 
-    const hostEl = prefix === "pubPageMeta" ? ensurePublishingPanelHost() : ensureDrawerPublishMetaSection();
+    const hostEl = resolvePublishMetaHost(prefix);
     if (hostEl) {
       internalMutating = true;
       try {
@@ -339,17 +381,24 @@
 
     try {
       const body = await api(`/api/v1/articles/${encodeURIComponent(articleId)}/publish-meta`);
-      if (reqId !== metaReqSeq || scope !== articleScope(articleId)) {
-        return null;
-      }
-      if (prefix === "geoPubMeta" && String(state.clDrawerArticle?.id ?? "") !== String(articleId)) {
-        return null;
+      if (isResultTarget) {
+        const currentResultId = String(state.resultArticle?.id ?? "");
+        if (reqId !== resultMetaReqSeq || scope !== articleScope(articleId) || (currentResultId && currentResultId !== String(articleId))) {
+          return null;
+        }
+        latestResultMetaPayload = body;
+      } else {
+        if (reqId !== metaReqSeq || scope !== articleScope(articleId)) {
+          return null;
+        }
+        if (prefix === "geoPubMeta" && String(state.clDrawerArticle?.id ?? "") !== String(articleId)) {
+          return null;
+        }
+        latestMetaPayload = body;
+        loadedSignature = signature;
       }
 
-      latestMetaPayload = body;
-      loadedSignature = signature;
-
-      const mountTarget = prefix === "pubPageMeta" ? ensurePublishingPanelHost() : ensureDrawerPublishMetaSection();
+      const mountTarget = resolvePublishMetaHost(prefix);
       if (mountTarget) {
         internalMutating = true;
         try {
@@ -362,9 +411,12 @@
 
       return body;
     } catch (err) {
-      if (reqId === metaReqSeq && scope === articleScope(articleId)) {
-        loadedSignature = "";
-        const mountTarget = prefix === "pubPageMeta" ? ensurePublishingPanelHost() : ensureDrawerPublishMetaSection();
+      const isCurrent = isResultTarget
+        ? (reqId === resultMetaReqSeq && scope === articleScope(articleId))
+        : (reqId === metaReqSeq && scope === articleScope(articleId));
+      if (isCurrent) {
+        if (!isResultTarget) loadedSignature = "";
+        const mountTarget = resolvePublishMetaHost(prefix);
         if (mountTarget) {
           internalMutating = true;
           try {
@@ -408,6 +460,19 @@
     GEO.clOpenDrawer = async function wrappedPublishMetaOpenDrawer(article) {
       const res = await baseClOpenDrawer.apply(this, arguments);
       syncDrawerPublishMetaSection();
+      return res;
+    };
+  }
+
+  const baseRenderResultPageLoaded = GEO.renderResultPageLoaded;
+  if (typeof baseRenderResultPageLoaded === "function") {
+    GEO.renderResultPageLoaded = function wrappedPublishMetaResultPageLoaded(article) {
+      const res = baseRenderResultPageLoaded.apply(this, arguments);
+      if (article?.id && typeof GEO.clIsArticle === "function" && GEO.clIsArticle(article)) {
+        void loadArticlePublishMeta(article, { force: true, targetPrefix: "resultPageMeta" });
+      } else {
+        resetResultPublishMetaSection();
+      }
       return res;
     };
   }
@@ -470,6 +535,7 @@
 
   Object.assign(GEO, {
     loadArticlePublishMeta,
+    resetResultPublishMetaSection,
     copyArticlePublishMeta,
     copyTextHonestly,
     syncDrawerPublishMetaSection,

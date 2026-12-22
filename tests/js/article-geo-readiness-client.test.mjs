@@ -282,6 +282,10 @@ function createHarness(options = {}) {
     clCloseDrawer: () => {
       state.clDrawerArticle = null;
     },
+    clIsArticle: (article) => article?.content_type !== 'geo_analysis',
+    renderResultPageLoaded: (article) => {
+      state.resultArticle = article;
+    },
   };
 
   const observerStats = { deliveries: 0, maxDeliveries: options.maxObserverDeliveries ?? 20 };
@@ -849,4 +853,52 @@ test('projects view loader preserves GEO-04 content_readiness box for same proje
     undefined,
     'switching to a different project must remove stale #siteAuditContentReadinessBox',
   );
+});
+
+test('#result article view mounts M1 readiness card, discards stale responses, and hides on non-article reports', async () => {
+  const first = deferred();
+  const second = deferred();
+  const h = createHarness({
+    apiHandler: (url) => {
+      if (url.includes('/articles/301/geo-readiness')) return first.promise;
+      if (url.includes('/articles/302/geo-readiness')) return second.promise;
+      return sampleReadinessResponse();
+    },
+  });
+
+  const resultPanel = h.makeEl('resultPanel', 'SECTION');
+  const reportUseOptions = h.makeEl('reportUseOptions', 'DETAILS');
+  resultPanel.appendChild(reportUseOptions);
+
+  // Trigger article #301 then immediately switch to article #302
+  h.GEO.renderResultPageLoaded({ id: 301, project_id: 11, version: 1, content_type: 'explainer', title: '旧文章' });
+  h.GEO.renderResultPageLoaded({ id: 302, project_id: 11, version: 2, content_type: 'comparison', title: '新文章' });
+
+  second.resolve(sampleReadinessResponse({
+    article_id: 302,
+    version: 2,
+    readiness: { ...sampleReadinessResponse().readiness, overall_score: 88, grade: 'B' },
+  }));
+  await new Promise((r) => setTimeout(r, 15));
+
+  const sec = h.map.get('resultGeoReadinessSec');
+  assert.ok(sec, '#resultGeoReadinessSec must be mounted inside #resultPanel');
+  assert.equal(sec.hidden, false);
+  assert.match(sec.innerHTML, /88 \/ 100/);
+  assert.match(sec.innerHTML, /resultGeoReadinessCopyStatus/);
+
+  // Late response from #301 must be ignored
+  first.resolve(sampleReadinessResponse({
+    article_id: 301,
+    version: 1,
+    readiness: { ...sampleReadinessResponse().readiness, overall_score: 39, grade: 'D' },
+  }));
+  await new Promise((r) => setTimeout(r, 15));
+  assert.match(sec.innerHTML, /88 \/ 100/);
+  assert.doesNotMatch(sec.innerHTML, /39 \/ 100/);
+
+  // Switching to a non-article report (geo_analysis) hides and clears #resultGeoReadinessSec
+  h.GEO.renderResultPageLoaded({ id: 99, project_id: 11, content_type: 'geo_analysis', title: '综合诊断' });
+  assert.equal(sec.hidden, true);
+  assert.equal(sec.innerHTML, '');
 });

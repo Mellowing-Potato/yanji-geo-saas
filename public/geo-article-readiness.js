@@ -40,6 +40,8 @@
   let latestPayload = null;
   let internalDomMutating = false;
   let siteAuditReadinessProjectId = "";
+  let resultReadinessReqSeq = 0;
+  let latestResultReadinessPayload = null;
 
   function byId(id) {
     return document.getElementById(id);
@@ -178,9 +180,9 @@
     }
   }
 
-  async function copyReadinessSummarySafely(payloadOverride = null) {
+  async function copyReadinessSummarySafely(payloadOverride = null, statusId = "clGeoReadinessCopyStatus") {
     const targetPayload = payloadOverride || latestPayload;
-    const statusEl = byId("clGeoReadinessCopyStatus");
+    const statusEl = byId(statusId);
     const summaryText = buildPlainDiagnosticSummary(targetPayload);
 
     const clipboard = globalThis.navigator?.clipboard;
@@ -319,6 +321,7 @@
       )).join("")}</ul>`;
 
     const isPreview = Boolean(options.isPreview);
+    const statusId = options.statusId || "clGeoReadinessCopyStatus";
     const headingText = isPreview ? "当前编辑稿 GEO 就绪度预览" : "GEO 就绪度确定性体检";
     const copyButtonHtml = isPreview
       ? ""
@@ -331,7 +334,7 @@
       + `<span class="md-badge md-badge--neutral">0 模型调用</span>`
       + copyButtonHtml
       + `</div></div>`
-      + (isPreview ? "" : `<div class="geo-readiness-status" id="clGeoReadinessCopyStatus" hidden></div>`)
+      + (isPreview ? "" : `<div class="geo-readiness-status" id="${escapeHtml(statusId)}" hidden></div>`)
       + deltaHtml
       + `<div class="geo-readiness-kpis">`
       + `<div class="geo-readiness-kpi"><span class="geo-readiness-kpi-label">综合就绪分</span><span class="geo-readiness-kpi-val">${escapeHtml(String(score))} / 100</span><span class="geo-readiness-kpi-sub">${capApplied ? `受段落直答率硬封顶 ${escapeHtml(String(cap))} 分` : `封顶上限 ${escapeHtml(String(cap))} 分`}</span></div>`
@@ -725,6 +728,106 @@
     };
   }
 
+  function resetResultReadinessSection() {
+    resultReadinessReqSeq += 1;
+    latestResultReadinessPayload = null;
+    const sec = byId("resultGeoReadinessSec");
+    if (sec) {
+      sec.hidden = true;
+      sec.innerHTML = "";
+    }
+  }
+
+  function ensureResultReadinessSection() {
+    let sec = byId("resultGeoReadinessSec");
+    if (sec) return sec;
+    const panel = byId("resultPanel");
+    if (!panel || typeof document.createElement !== "function") return null;
+
+    sec = document.createElement("section");
+    sec.id = "resultGeoReadinessSec";
+    sec.className = "cl2-sec geo-readiness-sec";
+    sec.hidden = true;
+    const anchor = byId("reportUseOptions");
+    if (anchor && anchor.parentNode === panel && typeof panel.insertBefore === "function") {
+      panel.insertBefore(sec, anchor);
+    } else if (typeof panel.appendChild === "function") {
+      panel.appendChild(sec);
+    }
+    sec.addEventListener?.("click", (event) => {
+      const btn = event?.target?.closest?.('[data-geo-action="copy-readiness-summary"]');
+      if (btn) {
+        void copyReadinessSummarySafely(latestResultReadinessPayload, "resultGeoReadinessCopyStatus");
+      }
+    });
+    return sec;
+  }
+
+  async function loadResultArticleGeoReadiness(article) {
+    const targetArticleId = String(article?.id ?? "");
+    const targetProjectId = String(article?.project_id ?? state.selectedProject?.id ?? "");
+    if (!targetArticleId) {
+      resetResultReadinessSection();
+      return null;
+    }
+
+    const seq = ++resultReadinessReqSeq;
+    latestResultReadinessPayload = null;
+    const sec = ensureResultReadinessSection();
+    if (sec) {
+      sec.hidden = false;
+      sec.innerHTML = `<div class="geo-readiness-head"><h4>GEO 就绪度确定性体检</h4>`
+        + `<span class="md-badge md-badge--neutral">0 模型调用</span></div>`
+        + `<p class="cl2-hint">正在执行确定性 GEO 就绪度与品牌事实卡核查…</p>`;
+    }
+
+    try {
+      const res = await api(`/api/v1/articles/${encodeURIComponent(targetArticleId)}/geo-readiness`);
+      const currentResultId = String(state.resultArticle?.id ?? "");
+      const currentProjectId = String(state.resultArticle?.project_id ?? state.selectedProject?.id ?? "");
+      if (
+        seq !== resultReadinessReqSeq
+        || (currentResultId && currentResultId !== targetArticleId)
+        || (targetProjectId && currentProjectId && currentProjectId !== targetProjectId)
+      ) {
+        return null;
+      }
+
+      latestResultReadinessPayload = res;
+      const mountSec = ensureResultReadinessSection() || sec;
+      if (mountSec) {
+        mountSec.hidden = false;
+        mountSec.innerHTML = renderReadinessMarkup(res, { statusId: "resultGeoReadinessCopyStatus" });
+      }
+      return res;
+    } catch (error) {
+      const currentResultId = String(state.resultArticle?.id ?? "");
+      if (seq !== resultReadinessReqSeq || (currentResultId && currentResultId !== targetArticleId)) {
+        return null;
+      }
+      const mountSec = ensureResultReadinessSection() || sec;
+      if (mountSec) {
+        mountSec.hidden = false;
+        mountSec.innerHTML = `<div class="geo-readiness-head"><h4>GEO 就绪度确定性体检</h4></div>`
+          + `<p class="cl2-hint">体检加载失败：${escapeHtml(error?.message || "请稍后重试")}</p>`;
+      }
+      return null;
+    }
+  }
+
+  const baseRenderResultPageLoaded = GEO.renderResultPageLoaded;
+  if (typeof baseRenderResultPageLoaded === "function") {
+    GEO.renderResultPageLoaded = function wrappedGeoReadinessResultPageLoaded(article) {
+      const res = baseRenderResultPageLoaded.apply(this, arguments);
+      if (article?.id && typeof GEO.clIsArticle === "function" && GEO.clIsArticle(article)) {
+        void loadResultArticleGeoReadiness(article);
+      } else {
+        resetResultReadinessSection();
+      }
+      return res;
+    };
+  }
+
   const baseCloseDrawer = GEO.clCloseDrawer;
   if (typeof baseCloseDrawer === "function") {
     GEO.clCloseDrawer = function wrappedGeoReadinessCloseDrawer() {
@@ -797,6 +900,8 @@
 
   Object.assign(GEO, {
     loadArticleGeoReadiness,
+    loadResultArticleGeoReadiness,
+    resetResultReadinessSection,
     previewArticleGeoReadiness,
     renderSiteAuditContentReadiness,
     copyArticleReadinessSummary: copyReadinessSummarySafely,

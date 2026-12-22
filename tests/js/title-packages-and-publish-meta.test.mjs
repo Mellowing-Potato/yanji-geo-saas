@@ -472,6 +472,12 @@ function createHarness(options = {}) {
     clCloseDrawer() {
       clDrawerMask.hidden = true;
     },
+    clIsArticle(article) {
+      return article?.content_type !== 'geo_analysis';
+    },
+    renderResultPageLoaded(article) {
+      state.resultArticle = article;
+    },
   };
 
   const navObj = options.navigator !== undefined ? options.navigator : {};
@@ -1092,4 +1098,63 @@ test('unchecked cannibalization shows 待选项目查重 instead of 无站内撞
   await harness.GEO.syncDrawerPublishMetaSection();
   const callsAfterRetry = harness.apiCalls.filter((c) => c.path.includes('/articles/502/publish-meta')).length;
   assert.equal(callsAfterRetry, 2, 'Failed publish-meta request must clear loadedSignature so subsequent sync retries');
+});
+
+test('#result article view mounts M4 publish-meta card, keeps honest clipboard fallback, and hides on non-article reports', async () => {
+  const harness = createHarness({
+    navigator: {}, // clipboard intentionally unavailable
+    apiImpl: async (path) => {
+      if (path.includes('/articles/601/publish-meta')) {
+        return {
+          object: 'article_publish_meta',
+          article_id: 601,
+          project_id: 77,
+          version: 1,
+          model_calls: 0,
+          publish_meta: {
+            lang: 'zh-CN',
+            seo_title: '龙帮薄脆风干牛肉选购指南',
+            h1: '龙帮薄脆风干牛肉选购指南',
+            meta_description: '详解配料表与工艺差异。',
+            meta_description_info: { present: true, chars: 11, zh_equiv_len: 11, is_truncated: false },
+            canonical_url: 'https://example.com/beef-guide',
+            schema_types: ['Organization', 'Article', 'FAQPage'],
+            json_ld_json: '{"@context":"https://schema.org","@graph":[{"@type":"Article"}]}',
+            head_html_snippet: '<title>龙帮薄脆风干牛肉选购指南</title>',
+            completeness_warnings: [],
+          },
+        };
+      }
+      return { object: 'ok' };
+    },
+  });
+
+  const resultPanel = new MockElement('resultPanel', 'SECTION', harness.elementsMap);
+  const reportUseOptions = new MockElement('reportUseOptions', 'DETAILS', harness.elementsMap);
+  harness.elementsMap.set('resultPanel', resultPanel);
+  harness.elementsMap.set('reportUseOptions', reportUseOptions);
+  resultPanel.appendChild(reportUseOptions);
+
+  harness.GEO.renderResultPageLoaded({ id: 601, project_id: 77, version: 1, content_type: 'explainer', title: '龙帮指南' });
+  await new Promise((r) => setTimeout(r, 20));
+
+  const host = harness.elementsMap.get('resultGeoPublishMetaSec');
+  assert.ok(host, '#resultGeoPublishMetaSec must be mounted inside #resultPanel');
+  assert.equal(host.hidden, false);
+  assert.match(host.innerHTML, /龙帮薄脆风干牛肉选购指南/);
+  assert.match(host.innerHTML, /FAQPage/);
+  assert.match(host.innerHTML, /resultPageMetaCopyJsonLdBtn/);
+
+  // Honest clipboard failure when navigator.clipboard is missing
+  const copied = await harness.GEO.copyArticlePublishMeta('jsonld', 'resultPageMeta');
+  assert.equal(copied, false);
+  const statusEl = harness.elementsMap.get('resultPageMetaStatusMsg');
+  const manualBox = harness.elementsMap.get('resultPageMetaManualCopyBox');
+  if (statusEl) assert.match(statusEl.className, /is-danger/);
+  if (manualBox) assert.match(manualBox.value, /"@graph"/);
+
+  // Switching to non-article report hides & clears #resultGeoPublishMetaSec
+  harness.GEO.renderResultPageLoaded({ id: 100, project_id: 77, content_type: 'geo_analysis', title: '综合诊断' });
+  assert.equal(host.hidden, true);
+  assert.equal(host.innerHTML, '');
 });
