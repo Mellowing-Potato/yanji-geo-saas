@@ -4,6 +4,7 @@ import vm from 'node:vm';
 import test from 'node:test';
 
 const source = readFileSync(new URL('../../public/geo-branding.js', import.meta.url), 'utf8');
+const topbarTemplate = readFileSync(new URL('../../resources/views/partials/workspace-topbar.blade.php', import.meta.url), 'utf8');
 const internalCodePattern = /settings:update|platform:operations|\/api\/v1\//;
 
 function makeNode(extra = {}) {
@@ -80,7 +81,6 @@ function setup({
     resetBrandSettings: makeNode({ disabled: true }),
     brandSettingsMessage: makeNode(),
     brandSettingsForm: makeNode(),
-    topbarBrandEditButton: makeNode({ hidden: true }),
   };
 
   const documentObj = {
@@ -178,14 +178,17 @@ function defaultPayload(overrides = {}) {
   };
 }
 
-test('initial load reveals topbar shortcut for admins, hides it for read-only users, and opens settings on click', async () => {
+test('topbar omits standalone change-logo button while settings controls and shortcut stay working', async () => {
+  assert.doesNotMatch(topbarTemplate, /topbarBrandEditButton|换 Logo/);
+
   const adminPage = setup({ brandingHandler: async () => defaultPayload() });
   await adminPage.load();
-  assert.equal(adminPage.nodes.topbarBrandEditButton.hidden, false);
   assert.equal(adminPage.nodes.brandScopeField.hidden, false);
   assert.equal(adminPage.nodes.brandScopeSelect.value, 'instance');
+  assert.equal(adminPage.nodes.brandLogoInput.disabled, false);
+  assert.equal(adminPage.nodes.saveBrandSettings.disabled, false);
 
-  adminPage.nodes.topbarBrandEditButton.listeners.click();
+  adminPage.GEO.openBrandSettingsShortcut();
   assert.equal(adminPage.navigated.length, 1);
   assert.equal(adminPage.navigated[0].view, 'personal-settings');
   assert.equal(adminPage.nodes.brandSettingsCard.scrolled, true);
@@ -195,8 +198,8 @@ test('initial load reveals topbar shortcut for admins, hides it for read-only us
     brandingHandler: async () => defaultPayload({ permissions: { can_manage_workspace: false, can_manage_instance: false } }),
   });
   await memberPage.load();
-  assert.equal(memberPage.nodes.topbarBrandEditButton.hidden, true);
   assert.equal(memberPage.nodes.saveBrandSettings.disabled, true);
+  assert.equal(memberPage.nodes.brandLogoInput.disabled, true);
   assert.doesNotMatch(memberPage.nodes.brandSettingsHelp.textContent, internalCodePattern);
 });
 

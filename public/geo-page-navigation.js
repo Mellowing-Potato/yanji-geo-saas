@@ -476,17 +476,6 @@
       if (current) current.href = '/' + suffix + '#projects';
       var publisher = ['admin', 'platform_admin', 'editor'].includes(user.role);
       sidebar.querySelectorAll('[data-role="publisher"]').forEach(function (link) { link.hidden = !publisher; });
-      var brandEditBtn = document.getElementById('topbarBrandEditButton');
-      if (brandEditBtn) {
-        var canBrand = ['admin', 'platform_admin'].includes(user.role);
-        brandEditBtn.hidden = !canBrand;
-        if (!brandEditBtn.dataset.brandBound) {
-          brandEditBtn.dataset.brandBound = '1';
-          brandEditBtn.addEventListener('click', function () {
-            window.location.assign('/' + suffix + '#personal-settings');
-          });
-        }
-      }
       var token = payload.token || payload.access_token || '';
       if (token && typeof fetch === 'function') {
         fetch('/api/v1/branding', {
