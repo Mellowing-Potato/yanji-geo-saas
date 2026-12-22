@@ -803,3 +803,50 @@ test('multi-version drawer MutationObserver reaches fixed point without infinite
     `toggling version compare must settle without looping (delta=${h.observerStats.deliveries - deliveriesBeforeToggle})`,
   );
 });
+
+test('projects view loader preserves GEO-04 content_readiness box for same project and clears it on project switch', () => {
+  const h = createHarness({
+    state: { selectedProject: { id: 11, name: '示例项目' } },
+  });
+
+  h.GEO.renderSiteAuditContentReadiness({
+    id: 901,
+    project_id: 11,
+    json_ld_diagnosis: {
+      status: 'consistent',
+      content_readiness: {
+        status: 'evaluated',
+        overall_score: 55,
+        grade: 'D',
+        readiness_cap: 55,
+        dimensions: {
+          topic_alignment: { score: 75 },
+          understandability: { score: 85 },
+          citability_extractability: { score: 45 },
+          technical_compliance: { score: 80 },
+        },
+        paragraphs: { direct_ready_rate_pct: 0 },
+        evidence_blocks: { completed_count: 3, total_count: 8 },
+        top_issues: [{ severity: 'high', message: '首屏缺乏直答结论' }],
+      },
+    },
+  });
+
+  assert.ok(h.map.get('siteAuditContentReadinessBox'), 'content_readiness box must exist after audit render');
+
+  // Re-entering #projects for the SAME project must NOT drop the box
+  for (const loader of h.viewLoaders.projects || []) loader();
+  assert.ok(
+    h.map.get('siteAuditContentReadinessBox'),
+    'returning to #projects for the same project must preserve #siteAuditContentReadinessBox',
+  );
+
+  // Switching to a DIFFERENT project must clear the stale box
+  h.state.selectedProject = { id: 22, name: '另一个项目' };
+  for (const loader of h.viewLoaders.projects || []) loader();
+  assert.equal(
+    h.map.get('siteAuditContentReadinessBox'),
+    undefined,
+    'switching to a different project must remove stale #siteAuditContentReadinessBox',
+  );
+});

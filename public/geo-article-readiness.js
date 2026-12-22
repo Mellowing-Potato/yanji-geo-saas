@@ -39,6 +39,7 @@
   let loadedSignature = "";
   let latestPayload = null;
   let internalDomMutating = false;
+  let siteAuditReadinessProjectId = "";
 
   function byId(id) {
     return document.getElementById(id);
@@ -86,6 +87,7 @@
   }
 
   function resetSiteAuditReadinessState() {
+    siteAuditReadinessProjectId = "";
     const box = byId("siteAuditContentReadinessBox");
     if (box && typeof box.remove === "function") {
       box.remove();
@@ -595,8 +597,11 @@
 
     const cr = audit?.json_ld_diagnosis?.content_readiness;
     if (!cr || typeof cr !== "object" || cr.status !== "evaluated") {
+      siteAuditReadinessProjectId = "";
       return;
     }
+
+    siteAuditReadinessProjectId = String(audit?.project_id ?? state.selectedProject?.id ?? "");
 
     const score = Number(cr.overall_score ?? 0);
     const grade = String(cr.grade || "D");
@@ -734,7 +739,10 @@
       return Promise.resolve();
     });
     GEO.registerViewLoader("projects", () => {
-      resetSiteAuditReadinessState();
+      const currentPid = String(state.selectedProject?.id || "");
+      if (!currentPid || currentPid !== siteAuditReadinessProjectId) {
+        resetSiteAuditReadinessState();
+      }
       return Promise.resolve();
     });
   }
