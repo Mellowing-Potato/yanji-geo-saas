@@ -865,11 +865,30 @@
     });
   }
 
+  function isIgnoredDrawerMutationTarget(node) {
+    let cur = node;
+    while (cur) {
+      if (
+        cur.id === "clGeoPolishSec"
+        || cur.id === "clGeoReadinessSec"
+        || cur.id === "clGeoPublishMetaSec"
+        || cur.id === "clEditorGeoPreviewSec"
+      ) {
+        return true;
+      }
+      cur = cur.parentNode || null;
+    }
+    return false;
+  }
+
   const drawerBody = drawerBodyEl();
   if (drawerBody && typeof drawerBody.addEventListener === "function") {
     drawerBody.addEventListener("click", handleDrawerPolishClick);
     if (typeof MutationObserver === "function") {
-      const obs = new MutationObserver(() => {
+      const obs = new MutationObserver((records) => {
+        if (Array.isArray(records) && records.length > 0 && records.every((r) => isIgnoredDrawerMutationTarget(r?.target))) {
+          return;
+        }
         syncDrawerPolishSection();
       });
       obs.observe(drawerBody, { childList: true, subtree: true });
