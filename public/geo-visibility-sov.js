@@ -500,6 +500,70 @@
     return fmtInt(count || 0) + ' / ' + fmtInt(qualified) + '（<strong>' + pct + '</strong>）';
   }
 
+  function formatRankRateCell(count, qualified, rate, configured) {
+    if (!configured) return '<span class="muted">未配置实体词</span>';
+    if (!qualified || qualified <= 0 || rate == null || !Number.isFinite(Number(rate))) {
+      return '<span class="muted">—</span>';
+    }
+    var pct = fmtPct(rate);
+    return fmtInt(count || 0) + ' / ' + fmtInt(qualified) + '（<strong>' + pct + '</strong>）';
+  }
+
+  function formatAvgRankCell(avgRank, configured) {
+    if (!configured) return '<span class="muted">—</span>';
+    if (avgRank == null || !Number.isFinite(Number(avgRank))) {
+      return '<span class="muted">—</span>';
+    }
+    return '第 <strong>' + Number(avgRank).toFixed(1) + '</strong> 位';
+  }
+
+  function normalizeEntityLookup(name) {
+    return String(name || '').trim().replace(/\s+/g, '').toLowerCase();
+  }
+
+  function isCandidateInDraft(name) {
+    var key = normalizeEntityLookup(name);
+    if (!key) return false;
+    var brandInput = $('#entityBrandName');
+    if (brandInput && normalizeEntityLookup(brandInput.value) === key) return true;
+    return state.draftCompetitors.some(function (comp) {
+      return normalizeEntityLookup(comp.name) === key;
+    });
+  }
+
+  function prefillCompetitorCandidate(rawName) {
+    var name = String(rawName || '').trim();
+    if (!name) return;
+    var msg = $('#entityConfigMsg');
+    if (isCandidateInDraft(name)) {
+      setEntityExpanded(true);
+      if (msg) {
+        msg.textContent = '「' + name + '」已在当前品牌或对比竞品草稿中，无需重复添加；核对后请勾选人工确认并保存生效。';
+        msg.className = 'form-msg warn';
+      }
+      renderSovPanel();
+      return;
+    }
+    if (state.draftCompetitors.length >= MAX_COMPETITORS) {
+      setEntityExpanded(true);
+      if (msg) {
+        msg.textContent = '对比竞品最多支持 ' + MAX_COMPETITORS + ' 个，请先移除部分竞品后再预填「' + name + '」。';
+        msg.className = 'form-msg warn';
+      }
+      return;
+    }
+    state.draftCompetitors.push(defaultCompetitorDraft({ name: name }));
+    var confirmEl = $('#entityConfigConfirmed');
+    if (confirmEl) confirmEl.checked = false;
+    setEntityExpanded(true);
+    renderCompetitorRows();
+    if (msg) {
+      msg.textContent = '已将「' + name + '」预填至对比竞品草稿（尚未保存生效，不改变当前监测口径版本），请核对后勾选人工确认并保存。';
+      msg.className = 'form-msg ok';
+    }
+    renderSovPanel();
+  }
+
   function formatEntityCitationCell(entityRow, verifiableCount) {
     var hasDomains = Array.isArray(entityRow.domains) && entityRow.domains.length > 0;
     if (!hasDomains) return '<span class="muted">未确认官方域名</span>';
@@ -569,6 +633,10 @@
       }
       if (r.needs_review) {
         statusBadge += ' <span class="est-tag">短词命中·待人工核查</span>';
+      }
+      if (r.rank_position != null && Number.isFinite(Number(r.rank_position))) {
+        var basisLabel = r.ranking_basis === 'first_mention_order' ? '首现顺序' : '列表排位';
+        statusBadge += ' <span class="pill neutral">排第 ' + fmtInt(r.rank_position) + ' 位 · ' + basisLabel + '</span>';
       }
       var matchedTermsLine = Array.isArray(r.matched_terms) && r.matched_terms.length
         ? '<div class="muted">命中实体词：' + esc(r.matched_terms.join('、')) + '</div>'
@@ -643,6 +711,15 @@
     var unverifiable = Number(citations.unverifiable_runs_count) || 0;
     var unvBreak = citations.unverifiable_breakdown || {};
 
+    var brandMentionText = !brandEntity.configured
+      ? '未配置品牌词'
+      : (qualified > 0 && fmtPct(brandEntity.mention_rate) !== null ? fmtPct(brandEntity.mention_rate) : '无样本');
+    var brandTop1Text = !brandEntity.configured
+      ? '未配置品牌词'
+      : (qualified > 0 && fmtPct(brandEntity.top1_rate) !== null ? fmtPct(brandEntity.top1_rate) : '—');
+    var brandTop3Text = !brandEntity.configured
+      ? '未配置品牌词'
+      : (qualified > 0 && fmtPct(brandEntity.top3_rate) !== null ? fmtPct(brandEntity.top3_rate) : '—');
     var brandSovText = !brandEntity.configured
       ? '未配置品牌词'
       : (fmtPct(brandEntity.sov) !== null ? fmtPct(brandEntity.sov) : '无样本');
@@ -663,7 +740,9 @@
 
     var kpiHtml = '<div class="kpi-row">' +
       '<div class="kpi"><div class="k-num">' + fmtInt(qualified) + ' / ' + fmtInt(planned) + '</div><div class="k-label">' + esc(stratumLabel) + ' 合格联网分母</div></div>' +
-      '<div class="kpi"><div class="k-num">' + fmtInt(sov.total_entity_mentions || 0) + '</div><div class="k-label">品牌+竞品提及命中总数</div></div>' +
+      '<div class="kpi"><div class="k-num">' + esc(brandMentionText) + '</div><div class="k-label">本品牌提及率</div></div>' +
+      '<div class="kpi"><div class="k-num">' + esc(brandTop1Text) + '</div><div class="k-label">本品牌首推率（Top-1）</div></div>' +
+      '<div class="kpi"><div class="k-num">' + esc(brandTop3Text) + '</div><div class="k-label">本品牌前三率（Top-3）</div></div>' +
       '<div class="kpi"><div class="k-num">' + esc(brandSovText) + '</div><div class="k-label">本品牌样本回答声量（SOV）</div></div>' +
       '<div class="kpi"><div class="k-num">' + esc(citationKpiValue) + '</div><div class="k-label">' + esc(citationKpiLabel) + '</div></div>' +
     '</div>';
@@ -697,10 +776,11 @@
         ' 条 · 未执行搜索 ' + fmtInt(denom.no_search_count || 0) +
         ' 条 · 空回答 ' + fmtInt(denom.empty_answer_count || 0) +
         ' 条（以上异常样本全部单列，绝不混入提及率与 SOV 分母）。</div>' +
-        '<div><strong>反误导声明：</strong>SOV 为当前样本回答声量占比，非真实市场份额；正文引用不可判定样本共 ' + fmtInt(unverifiable) +
+        '<div><strong>反误导声明：</strong>SOV 为当前样本回答声量占比（品牌+竞品提及命中总数 ' + fmtInt(sov.total_entity_mentions || 0) + ' 次），非真实市场份额；正文引用不可判定样本共 ' + fmtInt(unverifiable) +
         ' 条（其中孤立 [n] 编号 ' + fmtInt(unvBreak.orphan_markers_count || 0) +
         ' 条、仅返回检索列表无内联锚点 ' + fmtInt(unvBreak.sources_without_inline_anchors_count || 0) +
         ' 条），均不臆造编号映射。</div>' +
+        (sov.weighted_score_formula ? ('<div><strong>位次加权说明：</strong>' + esc(sov.weighted_score_formula) + '。</div>') : '') +
       '</div>' +
     '</details>';
 
@@ -725,6 +805,9 @@
         '<td><strong>' + esc(ent.name) + '</strong> ' + typeBadge + ambBadge + '</td>' +
         '<td class="muted"><div>' + aliasText + '</div><div>' + domainText + '</div></td>' +
         '<td class="tnum">' + formatMentionCell(ent.mentioned_runs_count, qualified, ent.mention_rate, ent.configured) + '</td>' +
+        '<td class="tnum">' + formatRankRateCell(ent.top1_runs_count, qualified, ent.top1_rate, ent.configured) + '</td>' +
+        '<td class="tnum">' + formatRankRateCell(ent.top3_runs_count, qualified, ent.top3_rate, ent.configured) + '</td>' +
+        '<td class="tnum">' + formatAvgRankCell(ent.avg_rank_position, ent.configured) + '</td>' +
         '<td class="tnum">' + formatSovCell(ent.sov, ent.configured) + '</td>' +
         '<td class="tnum">' + formatEntityCitationCell(ent, verifiable) + '</td>' +
         '<td class="tnum">' + retCountText + '</td>' +
@@ -736,14 +819,52 @@
 
     var sovTableHtml = '<div class="gv-subcard">' +
       '<div class="gv-subhead-bar">' +
-        '<h3>' + esc(stratumLabel) + ' · 品牌与竞品提及率及样本回答声量（SOV）对比表</h3>' +
+        '<h3>' + esc(stratumLabel) + ' · 品牌与竞品提及率、推荐位次及样本回答声量（SOV）对比表</h3>' +
         '<span class="muted">同一回答内出现多次仍只计 1 次命中；总命中为 0 时显示「无样本」</span>' +
       '</div>' +
       '<div class="tbl-wrap"><table class="tbl"><thead><tr>' +
         '<th>实体</th><th>已确认别名 / 官方域名</th><th>提及回答数 / 合格分母</th>' +
+        '<th>首推率（Top-1）</th><th>Top-3 率</th><th>平均位次</th>' +
         '<th>样本回答声量（SOV）</th><th>官方域名正文引用率</th><th>检索参考命中数</th><th>原回答证据</th>' +
       '</tr></thead><tbody>' + entityRowsHtml + '</tbody></table></div>' +
     '</div>';
+
+    // PR-1A：未配置高频推荐候选实体折叠卡（不自动计入 SOV 分母，仅支持一键预填草稿待人工确认）。
+    var unconfiguredCandidates = Array.isArray(stratum.unconfigured_candidates) ? stratum.unconfigured_candidates : [];
+    var candidatesDisclaimer = String(stratum.unconfigured_candidates_disclaimer || '待人工确认的回答中高频实体，不自动计入 SOV 分母；点击预填后需在实体配置中人工确认保存才会生效。');
+    var unconfiguredCandidatesHtml = '';
+    if (unconfiguredCandidates.length) {
+      var candRowsHtml = unconfiguredCandidates.map(function (cand) {
+        var inDraft = isCandidateInDraft(cand.name);
+        var qList = Array.isArray(cand.sample_questions) && cand.sample_questions.length
+          ? cand.sample_questions.join('；')
+          : '—';
+        var avgText = cand.avg_rank_position != null && Number.isFinite(Number(cand.avg_rank_position))
+          ? ('第 ' + Number(cand.avg_rank_position).toFixed(1) + ' 位')
+          : '—';
+        return '<tr>' +
+          '<td><strong>' + esc(cand.name) + '</strong></td>' +
+          '<td class="tnum">' + fmtInt(cand.mentioned_runs_count || 0) + '</td>' +
+          '<td class="tnum">' + fmtInt(cand.top3_runs_count || 0) + '</td>' +
+          '<td class="tnum">' + esc(avgText) + '</td>' +
+          '<td class="muted">' + esc(qList) + '</td>' +
+          '<td>' + (inDraft
+            ? '<button type="button" class="btn ghost" disabled>已在配置草稿中</button>'
+            : '<button type="button" class="btn ghost" data-prefill-competitor-name="' + esc(cand.name) + '">预填到竞品配置</button>') + '</td>' +
+        '</tr>';
+      }).join('');
+      unconfiguredCandidatesHtml = '<details class="gv-subcard gv-audit-details" id="sovUnconfiguredCandidatesBox">' +
+        '<summary class="gv-audit-summary">' +
+          '<span><strong>回答中高频出现但未加入竞品表的品牌（' + fmtInt(unconfiguredCandidates.length) + ' 个）</strong> · ' + esc(candidatesDisclaimer) + '</span>' +
+          '<span class="gv-audit-toggle">展开候选清单</span>' +
+        '</summary>' +
+        '<div class="gv-audit-body">' +
+          '<div class="tbl-wrap"><table class="tbl"><thead><tr>' +
+            '<th>候选品牌</th><th>出现回答数</th><th>Top-3 次数</th><th>平均位次</th><th>示例问题</th><th>操作</th>' +
+          '</tr></thead><tbody>' + candRowsHtml + '</tbody></table></div>' +
+        '</div>' +
+      '</details>';
+    }
 
     // 多平台第三方信源分布图（官网 vs 官号社区 vs 垂媒 vs 百科权威 vs 新闻门户，零模型调用，支持点击筛选下方明细）。
     var dist = sources.platform_distribution || null;
@@ -979,6 +1100,7 @@
       kpiHtml +
       bannerHtml +
       sovTableHtml +
+      unconfiguredCandidatesHtml +
       renderEvidenceBox() +
       distHtml +
       sourceBoardHtml +
@@ -1261,6 +1383,12 @@
     if (host) host.addEventListener('click', function (event) {
       var target = event.target;
       if (!target || typeof target.closest !== 'function') return;
+
+      var prefillCompBtn = target.closest('[data-prefill-competitor-name]');
+      if (prefillCompBtn) {
+        prefillCompetitorCandidate(prefillCompBtn.getAttribute('data-prefill-competitor-name') || '');
+        return;
+      }
 
       var catBtn = target.closest('[data-source-category]');
       if (catBtn) {

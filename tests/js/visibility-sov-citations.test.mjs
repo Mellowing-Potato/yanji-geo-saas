@@ -185,6 +185,7 @@ function buildP11SovPayload(filteredBatchId = null) {
         },
         sov: {
           scope_disclaimer: '样本回答声量（SOV），非市场份额',
+          weighted_score_formula: '加权可见度 = (Top-1×1.0 + Top-2..3×0.65 + Top-4..5×0.35 + Top-6+/未入榜提及×0.20) ÷ 合格回答数',
           entity_config_version: p11EntityConfig.entity_config_version,
           qualified_runs_count: 4,
           total_entity_mentions: 5,
@@ -198,6 +199,13 @@ function buildP11SovPayload(filteredBatchId = null) {
               configured: true,
               mentioned_runs_count: 2,
               mention_rate: 0.5,
+              top1_runs_count: 1,
+              top1_rate: 0.25,
+              top3_runs_count: 2,
+              top3_rate: 0.5,
+              ranked_runs_count: 2,
+              avg_rank_position: 2.0,
+              weighted_visibility_score: 0.4125,
               sov: 0.4,
               ambiguous_mentions_count: 1,
               has_ambiguity_warning: true,
@@ -211,6 +219,8 @@ function buildP11SovPayload(filteredBatchId = null) {
                 intent_tier: 'purchase',
                 matched_terms: ['QS'],
                 needs_review: true,
+                rank_position: 1,
+                ranking_basis: 'ordered_list',
                 answer_excerpt: '不少工厂对比过 QS 与云杉ERP 的工序防呆模块。',
               }],
             },
@@ -223,6 +233,13 @@ function buildP11SovPayload(filteredBatchId = null) {
               configured: true,
               mentioned_runs_count: 3,
               mention_rate: 0.75,
+              top1_runs_count: 2,
+              top1_rate: 0.5,
+              top3_runs_count: 3,
+              top3_rate: 0.75,
+              ranked_runs_count: 3,
+              avg_rank_position: 1.7,
+              weighted_visibility_score: 0.6625,
               sov: 0.6,
               ambiguous_mentions_count: 0,
               has_ambiguity_warning: false,
@@ -233,6 +250,25 @@ function buildP11SovPayload(filteredBatchId = null) {
             },
           ],
         },
+        unconfigured_candidates_disclaimer: '待人工确认的回答中高频实体，不自动计入 SOV 分母；点击预填后需在实体配置中人工确认保存才会生效。',
+        unconfigured_candidates: [
+          {
+            name: '星河智造',
+            mentioned_runs_count: 3,
+            top3_runs_count: 2,
+            avg_rank_position: 2.3,
+            sample_questions: ['离散制造 MES 系统有哪些主流厂商？'],
+            evidence_runs: [{ run_id: 701, question: '离散制造 MES 系统有哪些主流厂商？', rank_position: 2, excerpt: '星河智造：轻量化车间看板。' }],
+          },
+          {
+            name: '北极星MES',
+            mentioned_runs_count: 2,
+            top3_runs_count: 1,
+            avg_rank_position: 3.5,
+            sample_questions: ['车间执行系统与 ERP 生产模块怎么选？'],
+            evidence_runs: [{ run_id: 702, question: '车间执行系统与 ERP 生产模块怎么选？', rank_position: 3, excerpt: '北极星MES：集团化部署。' }],
+          },
+        ],
         citations: {
           qualified_runs_count: 4,
           verifiable_runs_count: 3,
@@ -788,6 +824,75 @@ check('零实体命中口径（SOV=null）严格显示「无样本」与「无�
   && zeroSampleHtml.includes('无可判定样本')
   && !zeroSampleHtml.includes('<td><strong>0.0%</strong></td>')
   && !zeroSampleHtml.includes('（unverifiable）'));
+
+// PR-1A：验证排位 KPI、新表头列、历史/空值兜底、未配置竞品候选卡与一键预填不静默提交。
+check('PR-1A KPI 栏并排展示提及率、首推率（Top-1）、前三率（Top-3）与样本 SOV',
+  unbrandedHtml.includes('提及率')
+  && unbrandedHtml.includes('首推率（Top-1）')
+  && unbrandedHtml.includes('前三率（Top-3）')
+  && unbrandedHtml.includes('样本回答声量（SOV）')
+  && unbrandedHtml.includes('25.0%')
+  && unbrandedHtml.includes('50.0%'));
+
+check('PR-1A 实体对比表新增「首推率（Top-1）」「Top-3 率」「平均位次」列并格式化位次与空值兜底',
+  unbrandedHtml.includes('<th>首推率（Top-1）</th>')
+  && unbrandedHtml.includes('<th>Top-3 率</th>')
+  && unbrandedHtml.includes('<th>平均位次</th>')
+  && unbrandedHtml.includes('第 <strong>2.0</strong> 位')
+  && unbrandedHtml.includes('第 <strong>1.7</strong> 位')
+  && zeroSampleHtml.includes('—'));
+
+check('PR-1A 渲染「未配置竞品发现」折叠卡且含免责声明与零内联 style',
+  unbrandedHtml.includes('id="sovUnconfiguredCandidatesBox"')
+  && unbrandedHtml.includes('回答中高频出现但未加入竞品表的品牌（2 个）')
+  && unbrandedHtml.includes('不自动计入 SOV 分母')
+  && unbrandedHtml.includes('data-prefill-competitor-name="星河智造"')
+  && unbrandedHtml.includes('data-prefill-competitor-name="北极星MES"')
+  && !/\sstyle=/i.test(unbrandedHtml));
+
+// 切回 mainCohort 验证点击「预填到竞品配置」只改草稿并展开表单，绝不静默发 PUT 请求。
+nodes.get('#sovScopeSelect').value = 'cohort:1110:cfg_model_a';
+nodes.get('#sovScopeSelect').trigger('change');
+const putCountBeforePrefill = requests.filter((r) => r.method === 'PUT' && r.path === '/api/v1/visibility/entity-config').length;
+nodes.get('#entityConfigBody').hidden = true;
+nodes.get('#entityConfigConfirmed').checked = true;
+nodes.get('#entityConfigConfirmed').trigger('change');
+nodes.get('#sovCitationHost').trigger('click', {
+  target: {
+    closest(sel) {
+      if (sel === '[data-prefill-competitor-name]') {
+        return { getAttribute: (a) => (a === 'data-prefill-competitor-name' ? '星河智造' : null) };
+      }
+      return null;
+    },
+  },
+});
+// 再次点击同一候选验证去重不重复追加。
+nodes.get('#sovCitationHost').trigger('click', {
+  target: {
+    closest(sel) {
+      if (sel === '[data-prefill-competitor-name]') {
+        return { getAttribute: (a) => (a === 'data-prefill-competitor-name' ? '星河智造' : null) };
+      }
+      return null;
+    },
+  },
+});
+const putCountAfterPrefill = requests.filter((r) => r.method === 'PUT' && r.path === '/api/v1/visibility/entity-config').length;
+const draftRowsHtml = nodes.get('#competitorRowsHost').innerHTML;
+check('PR-1A 点击预填竞品仅展开并写入去重草稿、重置人工确认且 0 静默 PUT 请求',
+  nodes.get('#entityConfigBody').hidden === false
+  && draftRowsHtml.includes('星河智造')
+  && (draftRowsHtml.match(/data-comp-index=/g) || []).length > 0
+  && (draftRowsHtml.match(/value="星河智造"/g) || []).length === 1
+  && nodes.get('#entityConfigConfirmed').checked === false
+  && nodes.get('#saveEntityConfigBtn').disabled === true
+  && putCountAfterPrefill === putCountBeforePrefill
+  && nodes.get('#sovCitationHost').innerHTML.includes('已在配置草稿中'));
+
+// 切回零样本 cohort，继续后续既有测试。
+nodes.get('#sovScopeSelect').value = 'cohort:1120:cfg_model_a';
+nodes.get('#sovScopeSelect').trigger('change');
 
 // 当上游仅返回检索参考（verifiable=0）但已有官方域名检索命中率时，KPI 优先呈现检索参考命中率并同时明示正文引用无可判定样本
 const noAnchorHtml = (() => {
