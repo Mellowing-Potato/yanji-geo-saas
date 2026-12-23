@@ -653,4 +653,101 @@ class PublicationDriftCheckTest extends TestCase
             ->withServerVariables(['HTTP_HOST' => $tenant->subdomain.'.geo.example.test'])
             ->withHeader('X-Tenant', $tenant->subdomain);
     }
+
+    public function test_publication_check_records_brand_fact_presence_in_immutable_snapshot(): void
+    {
+        [$tenant, $admin] = $this->createTenantAdmin('pubcheck-presence');
+        $project = $this->createProjectFor($tenant, $admin, '青松智造', 'https://qingsong.example.com');
+        [$article, $channel] = $this->createArticleAndChannel($tenant, $project, $admin, '青松智造ISO认证与产能说明');
+
+        TenantContext::set($tenant);
+        $pub = ArticlePublication::forceCreate([
+            'tenant_id' => $tenant->id,
+            'article_id' => $article->id,
+            'publishing_channel_id' => $channel->id,
+            'requested_by' => $admin->id,
+            'status' => ArticlePublication::STATUS_PUBLISHED,
+            'remote_url' => 'https://blog.qingsong.example.com/posts/iso-note',
+            'published_at' => $this->anchorTime->subHour(),
+            'created_at' => $this->anchorTime->subHour(),
+            'updated_at' => $this->anchorTime->subHour(),
+        ]);
+        $matchedCard = ProjectBrandFactCard::query()->create([
+            'tenant_id' => $tenant->id,
+            'project_id' => $project->id,
+            'created_by' => $admin->id,
+            'fact_type' => 'qualification',
+            'subject' => '青松智造',
+            'predicate' => '质量认证',
+            'fact_value' => 'ISO 9001 质量管理体系认证',
+            'evidence_tier' => ProjectBrandFactCard::EVIDENCE_TIER_THIRD_PARTY,
+            'evidence_url' => 'https://certs.example.com/iso9001',
+            'review_status' => ProjectBrandFactCard::REVIEW_APPROVED,
+            'version_number' => 1,
+        ]);
+        $missingCard = ProjectBrandFactCard::query()->create([
+            'tenant_id' => $tenant->id,
+            'project_id' => $project->id,
+            'created_by' => $admin->id,
+            'fact_type' => 'metric_claim',
+            'subject' => '青松智造',
+            'predicate' => '交付响应时间',
+            'fact_value' => '4 小时内',
+            'numeric_value' => 4,
+            'unit' => '小时',
+            'evidence_tier' => ProjectBrandFactCard::EVIDENCE_TIER_SELF_REPORTED,
+            'evidence_url' => 'https://qingsong.example.com/sla',
+            'review_status' => ProjectBrandFactCard::REVIEW_APPROVED,
+            'version_number' => 1,
+        ]);
+        TenantContext::forget();
+
+        $html = <<<'HTML'
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>青松智造ISO认证与产能说明</title>
+  <link rel="canonical" href="https://blog.qingsong.example.com/posts/iso-note">
+</head>
+<body>
+  <article>
+    <h1>青松智造ISO认证与产能说明</h1>
+    <p>青松智造已通过 ISO9001 质量管理体系认证，面向制造业客户持续提供生产排程与质量追溯软件解决方案，支持私有化部署、多工厂数据隔离与全链路版本审计，帮助企业提升信息透明度与交付稳定性。</p>
+  </article>
+</body>
+</html>
+HTML;
+
+        $this->bindFakeOutbound(
+            dnsMap: ['blog.qingsong.example.com' => ['93.184.216.34']],
+            routes: [
+                'https://blog.qingsong.example.com/posts/iso-note' => [
+                    'status' => 200,
+                    'headers' => ['Content-Type' => 'text/html; charset=UTF-8'],
+                    'body' => $html,
+                ],
+            ],
+        );
+
+        Sanctum::actingAs($admin, ['*']);
+
+        $res = $this->forTenant($tenant)->postJson("/api/v1/projects/{$project->id}/publication-checks", [
+            'source_type' => ProjectPublicationCheck::SOURCE_ARTICLE_PUBLICATION,
+            'source_id' => $pub->id,
+        ])->assertCreated();
+
+        $res->assertJsonPath('data.check_status', ProjectPublicationCheck::STATUS_OK)
+            ->assertJsonPath('data.brand_fact_presence.matched_cards_count', 1)
+            ->assertJsonPath('data.brand_fact_presence.missing_cards_count', 1)
+            ->assertJsonPath('data.brand_fact_presence.matched_cards.0.fact_card_id', $matchedCard->id)
+            ->assertJsonPath('data.brand_fact_presence.matched_cards.0.surface', 'page_text')
+            ->assertJsonPath('data.brand_fact_presence.missing_cards.0.fact_card_id', $missingCard->id);
+
+        $this->assertEquals(0.5, (float) $res->json('data.brand_fact_presence.coverage_rate'));
+
+        $stored = ProjectPublicationCheck::withoutGlobalScopes()->findOrFail((int) $res->json('data.id'));
+        $this->assertSame(1, $stored->diff_summary['brand_fact_presence']['matched_cards_count'] ?? null);
+        $this->assertSame(1, $stored->diff_summary['brand_fact_presence']['missing_cards_count'] ?? null);
+    }
 }

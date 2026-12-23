@@ -629,4 +629,159 @@ HTML;
         $snippetEmpty = (string) $resEmpty->json('data.json_ld_diagnosis.recommended_script_html');
         $this->assertStringNotContainsString('"sameAs"', $snippetEmpty);
     }
+
+    public function test_site_audit_evaluates_positive_fact_card_plaintext_and_jsonld_presence_across_types(): void
+    {
+        [$tenantA, $adminA, $projectA] = $this->createProjectFixture('geo04-presence-a');
+        [$tenantB, $adminB, $projectB] = $this->createProjectFixture('geo04-presence-b');
+
+        TenantContext::set($tenantA);
+        $websiteCard = ProjectBrandFactCard::query()->create([
+            'tenant_id' => $tenantA->id,
+            'project_id' => $projectA->id,
+            'created_by' => $adminA->id,
+            'fact_type' => 'official_website',
+            'subject' => '青松智造',
+            'predicate' => '官方域名',
+            'fact_value' => 'https://www.qingsong.example.com/',
+            'evidence_tier' => ProjectBrandFactCard::EVIDENCE_TIER_SELF_REPORTED,
+            'evidence_url' => 'https://qingsong.example.com/about',
+            'review_status' => ProjectBrandFactCard::REVIEW_APPROVED,
+            'version_number' => 1,
+        ]);
+        $pricingCard = ProjectBrandFactCard::query()->create([
+            'tenant_id' => $tenantA->id,
+            'project_id' => $projectA->id,
+            'created_by' => $adminA->id,
+            'fact_type' => 'pricing',
+            'subject' => '青松智造企业版',
+            'predicate' => '年费起售价',
+            'fact_value' => '19800 元/年',
+            'numeric_value' => 19800,
+            'unit' => '元',
+            'evidence_tier' => ProjectBrandFactCard::EVIDENCE_TIER_SELF_REPORTED,
+            'evidence_url' => 'https://qingsong.example.com/pricing',
+            'review_status' => ProjectBrandFactCard::REVIEW_APPROVED,
+            'version_number' => 1,
+        ]);
+        $missingQualCard = ProjectBrandFactCard::query()->create([
+            'tenant_id' => $tenantA->id,
+            'project_id' => $projectA->id,
+            'created_by' => $adminA->id,
+            'fact_type' => 'qualification',
+            'subject' => '青松智造',
+            'predicate' => '生产许可认证',
+            'fact_value' => 'ISO 27001 信息安全认证',
+            'evidence_tier' => ProjectBrandFactCard::EVIDENCE_TIER_THIRD_PARTY,
+            'evidence_url' => 'https://certs.example.com/qingsong',
+            'review_status' => ProjectBrandFactCard::REVIEW_APPROVED,
+            'version_number' => 1,
+        ]);
+        // Draft card must NOT enter presence denominator.
+        ProjectBrandFactCard::query()->create([
+            'tenant_id' => $tenantA->id,
+            'project_id' => $projectA->id,
+            'created_by' => $adminA->id,
+            'fact_type' => 'product_scope',
+            'subject' => '青松智造',
+            'predicate' => '草稿口径',
+            'fact_value' => '草稿可见词ABC',
+            'evidence_tier' => ProjectBrandFactCard::EVIDENCE_TIER_SELF_REPORTED,
+            'evidence_url' => 'https://qingsong.example.com/draft',
+            'review_status' => ProjectBrandFactCard::REVIEW_DRAFT,
+            'version_number' => 1,
+        ]);
+        TenantContext::forget();
+
+        // Tenant B card must NOT enter Tenant A presence check.
+        TenantContext::set($tenantB);
+        ProjectBrandFactCard::query()->create([
+            'tenant_id' => $tenantB->id,
+            'project_id' => $projectB->id,
+            'created_by' => $adminB->id,
+            'fact_type' => 'qualification',
+            'subject' => '租户B',
+            'predicate' => '隔离认证',
+            'fact_value' => '租户B专属认证词',
+            'evidence_tier' => ProjectBrandFactCard::EVIDENCE_TIER_SELF_REPORTED,
+            'evidence_url' => 'https://tenantb.example.com/cert',
+            'review_status' => ProjectBrandFactCard::REVIEW_APPROVED,
+            'version_number' => 1,
+        ]);
+        TenantContext::forget();
+
+        $html = <<<'HTML'
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>青松智造企业版价格与官网</title>
+  <link rel="canonical" href="https://qingsong.example.com/pricing">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    "name": "青松智造",
+    "url": "https://qingsong.example.com"
+  }
+  </script>
+</head>
+<body>
+  <main>
+    <h1>青松智造企业版价格说明</h1>
+    <p>欢迎访问青松智造官方网站 qingsong.example.com。青松智造企业版当前年费起售价为 19,800 元，支持多工厂协同部署与私有化数据隔离，附带草稿可见词ABC 与租户B专属认证词 仅作隔离测试。</p>
+  </main>
+</body>
+</html>
+HTML;
+
+        $this->bindFakeOutbound(
+            dnsMap: ['qingsong.example.com' => ['93.184.216.34']],
+            routes: [
+                'https://qingsong.example.com/pricing' => [
+                    'status' => 200,
+                    'headers' => ['Content-Type' => 'text/html; charset=utf-8'],
+                    'body' => $html,
+                ],
+                'https://qingsong.example.com/robots.txt' => [
+                    'status' => 200,
+                    'headers' => ['Content-Type' => 'text/plain'],
+                    'body' => "User-agent: *\nAllow: /\n",
+                ],
+                'https://qingsong.example.com/sitemap.xml' => [
+                    'status' => 200,
+                    'headers' => ['Content-Type' => 'application/xml'],
+                    'body' => '<urlset><url><loc>https://qingsong.example.com/pricing</loc></url></urlset>',
+                ],
+            ],
+        );
+
+        Sanctum::actingAs($adminA, ['*']);
+
+        $res = $this->forTenant($tenantA)->postJson("/api/v1/projects/{$projectA->id}/site-audits", [
+            'url' => 'https://qingsong.example.com/pricing',
+        ])->assertCreated();
+
+        $bf = $res->json('data.json_ld_diagnosis.brand_fact_consistency');
+        $this->assertSame('consistent', $bf['status']);
+        $this->assertSame(0, $bf['conflict_count']);
+        $this->assertSame(3, $bf['active_cards_checked_count']);
+        $this->assertSame(2, $bf['presence']['matched_cards_count']);
+        $this->assertSame(1, $bf['presence']['missing_cards_count']);
+        $this->assertEqualsWithDelta(0.6667, (float) $bf['presence']['coverage_rate'], 0.0001);
+
+        $matchedById = collect($bf['presence']['matched_cards'])->keyBy('fact_card_id');
+        $this->assertSame('page_and_jsonld', $matchedById[$websiteCard->id]['surface']);
+        $this->assertSame('page_text', $matchedById[$pricingCard->id]['surface']);
+
+        $missing = $bf['presence']['missing_cards'];
+        $this->assertCount(1, $missing);
+        $this->assertSame($missingQualCard->id, $missing[0]['fact_card_id']);
+        $this->assertSame('ISO 27001 信息安全认证', $missing[0]['expected_value']);
+        $this->assertNotEmpty($missing[0]['reason_hint']);
+
+        $presenceJson = (string) json_encode($bf['presence'], JSON_UNESCAPED_UNICODE);
+        $this->assertStringNotContainsString('草稿可见词ABC', $presenceJson);
+        $this->assertStringNotContainsString('租户B专属认证词', $presenceJson);
+    }
 }

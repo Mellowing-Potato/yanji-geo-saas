@@ -27,6 +27,26 @@ final class BrandFactPageConsistencyService
     public const STATUS_SKIPPED = 'skipped_unavailable_html';
 
     /**
+     * @return array{
+     *   matched_cards_count: int,
+     *   missing_cards_count: int,
+     *   coverage_rate: ?float,
+     *   matched_cards: list<array<string, mixed>>,
+     *   missing_cards: list<array<string, mixed>>
+     * }
+     */
+    public static function emptyPresence(): array
+    {
+        return [
+            'matched_cards_count' => 0,
+            'missing_cards_count' => 0,
+            'coverage_rate' => null,
+            'matched_cards' => [],
+            'missing_cards' => [],
+        ];
+    }
+
+    /**
      * @param  list<array<string, mixed>>  $jsonLdBlocks
      * @return array{
      *   status: string,
@@ -34,7 +54,14 @@ final class BrandFactPageConsistencyService
      *   conflict_count: int,
      *   high_severity_count: int,
      *   stale_reference_count: int,
-     *   findings: list<array<string, mixed>>
+     *   findings: list<array<string, mixed>>,
+     *   presence: array{
+     *     matched_cards_count: int,
+     *     missing_cards_count: int,
+     *     coverage_rate: ?float,
+     *     matched_cards: list<array<string, mixed>>,
+     *     missing_cards: list<array<string, mixed>>
+     *   }
      * }
      */
     public function evaluate(
@@ -75,6 +102,7 @@ final class BrandFactPageConsistencyService
                 'high_severity_count' => 0,
                 'stale_reference_count' => 0,
                 'findings' => [],
+                'presence' => self::emptyPresence(),
             ];
         }
 
@@ -96,12 +124,17 @@ final class BrandFactPageConsistencyService
                 'high_severity_count' => 0,
                 'stale_reference_count' => 0,
                 'findings' => [],
+                'presence' => self::emptyPresence(),
             ];
         }
 
+        $visibleSurface = trim(implode("\n", array_filter([$pageTitle, $visibleText], static fn (string $s): bool => trim($s) !== '')));
+        $lowerVisible = mb_strtolower($visibleSurface, 'UTF-8');
         $lowerHaystack = mb_strtolower($haystack, 'UTF-8');
         $lowerJsonLd = mb_strtolower($jsonLdText, 'UTF-8');
         $findings = [];
+        $matchedCards = [];
+        $missingCards = [];
         $activeCardsChecked = 0;
         $highSeverityCount = 0;
         $staleReferenceCount = 0;
@@ -135,6 +168,38 @@ final class BrandFactPageConsistencyService
             }
 
             $activeCardsChecked++;
+
+            // 0. 正向存在性核验：区分页面纯文本 / JSON-LD / 均未命中，避免“0 冲突”被误读为“官网已公开写出”
+            $inVisiblePresence = $this->cardMatchesSurface($card, $visibleSurface, $lowerVisible);
+            $inJsonLdPresence = $this->cardMatchesSurface($card, $jsonLdText, $lowerJsonLd);
+            if ($inVisiblePresence || $inJsonLdPresence) {
+                $matchedCards[] = [
+                    'fact_card_id' => (int) $card->id,
+                    'fact_type' => (string) $card->fact_type,
+                    'subject' => (string) $card->subject,
+                    'predicate' => (string) $card->predicate,
+                    'expected_value' => (string) $card->fact_value,
+                    'surface' => $inVisiblePresence && $inJsonLdPresence
+                        ? 'page_and_jsonld'
+                        : ($inVisiblePresence ? 'page_text' : 'jsonld'),
+                ];
+            } else {
+                $isNumericCard = in_array($card->fact_type, ['pricing', 'metric_claim'], true)
+                    && $card->numeric_value !== null
+                    && trim((string) ($card->unit ?? '')) !== '';
+                $missingCards[] = [
+                    'fact_card_id' => (int) $card->id,
+                    'fact_type' => (string) $card->fact_type,
+                    'subject' => (string) $card->subject,
+                    'predicate' => (string) $card->predicate,
+                    'expected_value' => (string) $card->fact_value,
+                    'reason_hint' => match (true) {
+                        $card->fact_type === 'official_website' => '页面纯文本与 JSON-LD 均未检出规范化官方域名',
+                        $isNumericCard => '页面纯文本与 JSON-LD 均未检出期望数值与单位',
+                        default => '页面纯文本与 JSON-LD 均未检出该事实值或别名',
+                    },
+                ];
+            }
 
             // 1. 禁用误述（forbidden_claims）匹配（覆盖页面可见正文与 JSON-LD 原文）
             foreach (($card->forbidden_claims ?? []) as $claim) {
@@ -178,13 +243,13 @@ final class BrandFactPageConsistencyService
             ) {
                 $unit = trim((string) $card->unit);
                 $expectedNum = (float) $card->numeric_value;
-                $pattern = '/([0-9]+(?:\.[0-9]+)?)\s*'.preg_quote($unit, '/').'/iu';
+                $pattern = '/([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)\s*'.preg_quote($unit, '/').'/iu';
                 if (preg_match_all($pattern, $haystack, $matches, PREG_OFFSET_CAPTURE)) {
                     $hasExpected = false;
                     $mismatchVal = null;
                     $mismatchRaw = null;
                     foreach ($matches[1] as $idx => $numMatch) {
-                        $val = (float) $numMatch[0];
+                        $val = (float) str_replace(',', '', $numMatch[0]);
                         if (abs($val - $expectedNum) < 0.0001) {
                             $hasExpected = true;
                             break;
@@ -227,6 +292,10 @@ final class BrandFactPageConsistencyService
             ? self::STATUS_CONFLICTS_DETECTED
             : ($activeCardsChecked > 0 ? self::STATUS_CONSISTENT : self::STATUS_NO_ACTIVE_CARDS);
 
+        $matchedCount = count($matchedCards);
+        $missingCount = count($missingCards);
+        $coverageRate = $activeCardsChecked > 0 ? round($matchedCount / $activeCardsChecked, 4) : null;
+
         return [
             'status' => $status,
             'active_cards_checked_count' => $activeCardsChecked,
@@ -234,7 +303,129 @@ final class BrandFactPageConsistencyService
             'high_severity_count' => $highSeverityCount,
             'stale_reference_count' => $staleReferenceCount,
             'findings' => $findings,
+            'presence' => [
+                'matched_cards_count' => $matchedCount,
+                'missing_cards_count' => $missingCount,
+                'coverage_rate' => $coverageRate,
+                'matched_cards' => $matchedCards,
+                'missing_cards' => $missingCards,
+            ],
         ];
+    }
+
+    private function cardMatchesSurface(ProjectBrandFactCard $card, string $surfaceText, string $lowerSurface): bool
+    {
+        if (trim($surfaceText) === '') {
+            return false;
+        }
+
+        if ($card->fact_type === 'official_website') {
+            $candidates = array_merge([$card->fact_value], is_array($card->aliases) ? $card->aliases : []);
+            foreach ($candidates as $raw) {
+                $token = $this->normalizeDomainToken((string) $raw);
+                if ($token === '') {
+                    continue;
+                }
+                if (str_contains($token, '.')) {
+                    if (preg_match('/(?<![a-z0-9-])'.preg_quote($token, '/').'(?![a-z0-9-])/iu', $lowerSurface) === 1) {
+                        return true;
+                    }
+                } elseif (str_contains($lowerSurface, $token)) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        $collapsedSurface = preg_replace('/\s+/u', '', $lowerSurface) ?? $lowerSurface;
+
+        if (
+            in_array($card->fact_type, ['pricing', 'metric_claim'], true)
+            && $card->numeric_value !== null
+            && trim((string) ($card->unit ?? '')) !== ''
+        ) {
+            $unit = trim((string) $card->unit);
+            $expectedNum = (float) $card->numeric_value;
+            $pattern = '/([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)\s*'.preg_quote($unit, '/').'/iu';
+            if (preg_match_all($pattern, $surfaceText, $matches)) {
+                foreach ($matches[1] as $rawNum) {
+                    $num = (float) str_replace(',', '', $rawNum);
+                    if (abs($num - $expectedNum) < 0.0001) {
+                        return true;
+                    }
+                }
+            }
+
+            $factValue = trim((string) $card->fact_value);
+            if (mb_strlen($factValue, 'UTF-8') >= 3) {
+                $collapsedValue = preg_replace('/\s+/u', '', mb_strtolower($factValue, 'UTF-8')) ?? '';
+                if ($collapsedValue !== '' && str_contains($collapsedSurface, $collapsedValue)) {
+                    return true;
+                }
+            }
+            foreach (is_array($card->aliases) ? $card->aliases : [] as $alias) {
+                $aliasText = trim((string) $alias);
+                if (mb_strlen($aliasText, 'UTF-8') >= 2 && str_contains($lowerSurface, mb_strtolower($aliasText, 'UTF-8'))) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        $phrases = [];
+        $factValue = trim((string) $card->fact_value);
+        if (mb_strlen($factValue, 'UTF-8') >= 2) {
+            $phrases[] = $factValue;
+        }
+        foreach (is_array($card->aliases) ? $card->aliases : [] as $alias) {
+            $aliasText = trim((string) $alias);
+            if (mb_strlen($aliasText, 'UTF-8') >= 2) {
+                $phrases[] = $aliasText;
+            }
+        }
+        $leadingPart = trim((string) (preg_split('/[（(]/u', $factValue, 2)[0] ?? ''));
+        if ($leadingPart !== $factValue && mb_strlen($leadingPart, 'UTF-8') >= 4) {
+            $phrases[] = $leadingPart;
+        }
+        if (preg_match_all('/(?:SC\d{6,}|ISO\s*\d{4,5}(?:[-:]\d+)?|GB(?:\/T)?\s*\d{3,6}|CMMI\s*\d|HACCP|GMP)/iu', $factValue, $codeMatches)) {
+            foreach ($codeMatches[0] as $code) {
+                $codeText = trim((string) $code);
+                if ($codeText !== '') {
+                    $phrases[] = $codeText;
+                }
+            }
+        }
+
+        foreach (array_unique($phrases) as $phrase) {
+            $lowerPhrase = mb_strtolower($phrase, 'UTF-8');
+            if (str_contains($lowerSurface, $lowerPhrase)) {
+                return true;
+            }
+            if (mb_strlen($lowerPhrase, 'UTF-8') >= 4) {
+                $collapsedPhrase = preg_replace('/\s+/u', '', $lowerPhrase) ?? '';
+                if ($collapsedPhrase !== '' && str_contains($collapsedSurface, $collapsedPhrase)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private function normalizeDomainToken(string $raw): string
+    {
+        $trimmed = trim($raw);
+        if ($trimmed === '') {
+            return '';
+        }
+        $withoutScheme = preg_replace('~^https?://~i', '', $trimmed) ?? $trimmed;
+        $authority = preg_split('~[/?#]~', $withoutScheme, 2)[0] ?? '';
+        $authority = preg_replace('/:\d+$/', '', $authority) ?? $authority;
+        $authority = preg_replace('/^www\./i', '', $authority) ?? $authority;
+
+        return strtolower(trim($authority, ". \t\n\r\0\x0B"));
     }
 
     private function extractWindowAround(string $text, int $charPos, int $matchLen): string

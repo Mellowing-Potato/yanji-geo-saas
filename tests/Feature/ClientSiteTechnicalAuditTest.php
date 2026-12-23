@@ -9,6 +9,7 @@ use App\Models\KnowledgeBase;
 use App\Models\KnowledgeChunk;
 use App\Models\KnowledgeDocument;
 use App\Models\Project;
+use App\Models\ProjectBrandFactCard;
 use App\Models\ProjectSiteAudit;
 use App\Models\Tenant;
 use App\Models\User;
@@ -18,6 +19,7 @@ use App\Services\Outbound\ResolvedOutboundTarget;
 use App\Services\Outbound\SafeOutboundHttpClient;
 use App\Services\Outbound\SecureHttpFactory;
 use App\Services\Outbound\SecurePendingRequest;
+use App\Services\SiteAudit\SiteAuditMarkdownExporter;
 use App\Support\TenantContext;
 use GuzzleHttp\Psr7\Response as PsrResponse;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -655,6 +657,180 @@ XML;
             "/api/v1/projects/{$project->id}/site-audits",
             ['url' => 'https://user:pass@example.com/'],
         )->assertStatus(422)->assertJsonPath('error_code', 'invalid_url');
+    }
+
+    public function test_audit_detects_heavy_script_and_image_blindspots_and_zero_fact_card_plaintext_coverage_without_breaking_legacy_snapshots(): void
+    {
+        [$tenant, $admin] = $this->createTenantAdmin('blindspot-audit');
+        $project = $this->createProjectFor($tenant, $admin, '青松智造', 'https://blindspot.example.com');
+
+        TenantContext::set($tenant);
+        ProjectBrandFactCard::query()->create([
+            'tenant_id' => $tenant->id,
+            'project_id' => $project->id,
+            'created_by' => $admin->id,
+            'fact_type' => 'qualification',
+            'subject' => '青松智造',
+            'predicate' => '质量体系认证',
+            'fact_value' => 'ISO 9001 质量管理体系认证',
+            'evidence_tier' => ProjectBrandFactCard::EVIDENCE_TIER_SELF_REPORTED,
+            'evidence_url' => 'https://blindspot.example.com/certs',
+            'review_status' => ProjectBrandFactCard::REVIEW_APPROVED,
+            'version_number' => 1,
+        ]);
+        ProjectBrandFactCard::query()->create([
+            'tenant_id' => $tenant->id,
+            'project_id' => $project->id,
+            'created_by' => $admin->id,
+            'fact_type' => 'metric_claim',
+            'subject' => '青松智造',
+            'predicate' => '年交付产能',
+            'fact_value' => '50000 套',
+            'numeric_value' => 50000,
+            'unit' => '套',
+            'evidence_tier' => ProjectBrandFactCard::EVIDENCE_TIER_SELF_REPORTED,
+            'evidence_url' => 'https://blindspot.example.com/capacity',
+            'review_status' => ProjectBrandFactCard::REVIEW_APPROVED,
+            'version_number' => 1,
+        ]);
+        TenantContext::forget();
+
+        $heavyScript = str_repeat('window.__STATE__ = window.__STATE__ || {};', 5600); // ~230KB inline script
+        $images = implode("\n", [
+            '<img src="/assets/cert-iso9001.jpg" alt="" class="detail-img">',
+            '<img src="/assets/spec-sheet.png" alt="">',
+            '<img src="/assets/banner-1.jpg" alt="">',
+            '<img src="/assets/banner-2.jpg" alt="">',
+            '<img src="/assets/banner-3.jpg" alt="">',
+            '<img src="/assets/banner-4.jpg" alt="">',
+            '<img src="/assets/banner-5.jpg" alt="">',
+            '<img src="/assets/banner-6.jpg" alt="">',
+            '<img src="/assets/banner-7.jpg" alt="">',
+            '<img src="/assets/logo.png" alt="青松智造 Logo">',
+        ]);
+        $html = <<<HTML
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>青松智造产品页</title>
+  <link rel="canonical" href="https://blindspot.example.com/">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"Organization","name":"青松智造","url":"https://blindspot.example.com/"}</script>
+  <script>{$heavyScript}</script>
+</head>
+<body>
+  <main>
+    <h1>青松智造</h1>
+    <p>欢迎访问青松智造官网，详情请见下方图片。</p>
+    {$images}
+  </main>
+</body>
+</html>
+HTML;
+
+        $this->bindFakeOutbound(
+            dnsMap: ['blindspot.example.com' => ['93.184.216.34']],
+            routes: [
+                'https://blindspot.example.com/' => [
+                    'status' => 200,
+                    'headers' => ['Content-Type' => 'text/html; charset=UTF-8'],
+                    'body' => $html,
+                ],
+                'https://blindspot.example.com/robots.txt' => [
+                    'status' => 200,
+                    'headers' => ['Content-Type' => 'text/plain'],
+                    'body' => "User-agent: *\nAllow: /\n",
+                ],
+                'https://blindspot.example.com/sitemap.xml' => [
+                    'status' => 200,
+                    'headers' => ['Content-Type' => 'application/xml'],
+                    'body' => '<urlset><url><loc>https://blindspot.example.com/</loc></url></urlset>',
+                ],
+            ],
+        );
+
+        Sanctum::actingAs($admin, ['*']);
+
+        $res = $this->forTenant($tenant)->postJson(
+            "/api/v1/projects/{$project->id}/site-audits",
+            ['url' => 'https://blindspot.example.com/'],
+        )->assertCreated();
+
+        $res->assertJsonPath('data.verdict', ProjectSiteAudit::VERDICT_ATTENTION)
+            ->assertJsonPath('data.crawl_facts.media_and_density.img_total_count', 10)
+            ->assertJsonPath('data.crawl_facts.media_and_density.img_empty_alt_count', 9)
+            ->assertJsonPath('data.crawl_facts.media_and_density.img_with_text_hint_count', 2)
+            ->assertJsonPath('data.crawl_facts.media_and_density.script_tag_count', 1)
+            ->assertJsonPath('data.json_ld_diagnosis.brand_fact_consistency.status', 'consistent')
+            ->assertJsonPath('data.json_ld_diagnosis.brand_fact_consistency.conflict_count', 0)
+            ->assertJsonPath('data.json_ld_diagnosis.brand_fact_consistency.active_cards_checked_count', 2)
+            ->assertJsonPath('data.json_ld_diagnosis.brand_fact_consistency.presence.matched_cards_count', 0)
+            ->assertJsonPath('data.json_ld_diagnosis.brand_fact_consistency.presence.missing_cards_count', 2);
+
+        $media = $res->json('data.crawl_facts.media_and_density');
+        $this->assertContains('heavy_html_low_text', $media['blindspot_flags']);
+        $this->assertContains('image_heavy_low_alt', $media['blindspot_flags']);
+        $this->assertLessThan(0.03, $media['text_to_html_ratio']);
+        $this->assertGreaterThan(0.90, $media['script_to_html_ratio']);
+        $this->assertSame(0.9, (float) $media['img_missing_alt_ratio']);
+
+        $presence = $res->json('data.json_ld_diagnosis.brand_fact_consistency.presence');
+        $this->assertEquals(0.0, (float) $presence['coverage_rate']);
+        $this->assertCount(2, $presence['missing_cards']);
+
+        $audit = ProjectSiteAudit::withoutGlobalScopes()->findOrFail((int) $res->json('data.id'));
+        $md = app(SiteAuditMarkdownExporter::class)->toMarkdown($audit);
+        $this->assertStringContainsString('### 1.1 AI 可读盲区（图片化与脚本占比）', $md);
+        $this->assertStringContainsString('重脚本低文本盲区', $md);
+        $this->assertStringContainsString('图片化低 alt 盲区', $md);
+        $this->assertStringContainsString('#### 生效品牌事实卡官网纯文本命中清单', $md);
+        $this->assertStringContainsString('ISO 9001 质量管理体系认证', $md);
+        $this->assertStringContainsString('50000 套', $md);
+
+        // Legacy snapshot without media_and_density / presence must still return 200 OK without error.
+        TenantContext::set($tenant);
+        $legacy = ProjectSiteAudit::query()->create([
+            'tenant_id' => $tenant->id,
+            'project_id' => $project->id,
+            'created_by' => $admin->id,
+            'requested_url' => 'https://blindspot.example.com/legacy',
+            'final_url' => 'https://blindspot.example.com/legacy',
+            'http_status' => 200,
+            'verdict' => ProjectSiteAudit::VERDICT_READY,
+            'crawl_facts' => [
+                'http_status' => 200,
+                'first_paint_char_count' => 500,
+                'readability_label' => '静态 HTML 正文可读',
+            ],
+            'robots_diagnosis' => [
+                'target_path' => '/legacy',
+                'search_status' => 'all_allowed',
+                'training_status' => 'all_allowed',
+            ],
+            'json_ld_diagnosis' => [
+                'status' => 'ok',
+                'brand_fact_consistency' => [
+                    'status' => 'consistent',
+                    'active_cards_checked_count' => 1,
+                    'conflict_count' => 0,
+                    'high_severity_count' => 0,
+                    'stale_reference_count' => 0,
+                    'findings' => [],
+                ],
+            ],
+            'llms_txt_draft' => null,
+            'audited_at' => now(),
+        ]);
+        TenantContext::forget();
+
+        $this->forTenant($tenant)
+            ->getJson("/api/v1/projects/{$project->id}/site-audits/{$legacy->id}")
+            ->assertOk()
+            ->assertJsonPath('data.id', $legacy->id);
+
+        $this->forTenant($tenant)
+            ->get("/api/v1/projects/{$project->id}/site-audits/{$legacy->id}/export/markdown")
+            ->assertOk();
     }
 
     /**

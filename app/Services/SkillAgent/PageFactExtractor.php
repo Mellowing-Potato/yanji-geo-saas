@@ -95,9 +95,104 @@ class PageFactExtractor
             ),
         ];
         $base['json_ld_blocks_detail'] = $this->jsonLdBlocksDetail($xpath);
-        $base['visible_prose_text'] = $this->visibleProseText($document, 50000);
+        $fullVisibleText = $this->visibleProseText($document, 200000);
+        $base['visible_prose_text'] = mb_substr($fullVisibleText, 0, 50000, 'UTF-8');
+        $base['media_and_density'] = $this->mediaAndDensity(
+            $html,
+            $xpath,
+            $fullVisibleText,
+            (int) ($base['prose']['first_paint_char_count'] ?? 0),
+        );
 
         return $base;
+    }
+
+    /**
+     * GEO-04 确定性 AI 可读盲区检测：HTML 正文信噪比、图片空 alt 比例与内联脚本占比。
+     *
+     * @return array{
+     *     visible_text_bytes:int,
+     *     text_to_html_ratio:float,
+     *     img_total_count:int,
+     *     img_empty_alt_count:int,
+     *     img_missing_alt_ratio:float,
+     *     img_with_text_hint_count:int,
+     *     inline_script_bytes:int,
+     *     script_tag_count:int,
+     *     script_to_html_ratio:float,
+     *     blindspot_flags:list<string>
+     * }
+     */
+    private function mediaAndDensity(string $html, DOMXPath $xpath, string $fullVisibleText, int $firstPaintCharCount): array
+    {
+        $htmlBytes = strlen($html);
+        $visibleTextBytes = strlen($fullVisibleText);
+        $textToHtmlRatio = $htmlBytes > 0 ? round($visibleTextBytes / $htmlBytes, 4) : 0.0;
+
+        $imgTotalCount = 0;
+        $imgEmptyAltCount = 0;
+        $imgWithTextHintCount = 0;
+        $imgHintPattern = '/(?:cert(?:ificate)?|licen[cs]e|qualif(?:ication)?|iso[-_]?\d*|spec(?:ification)?s?|param(?:eter)?s?|detail[-_]?img|long[-_]?img|poster|brochure|资质|证书|执照|认证|检测报告|质检|参数|规格|详情图|长图|海报|专利|许可证|营业执照|sc编号)/iu';
+
+        foreach ($xpath->query('//img') ?? [] as $node) {
+            if (! $node instanceof DOMElement || $this->isHidden($node)) {
+                continue;
+            }
+            $imgTotalCount++;
+            $alt = trim($node->getAttribute('alt'));
+            if ($alt === '') {
+                $imgEmptyAltCount++;
+            }
+            $hintHaystack = implode(' ', [
+                $node->getAttribute('src'),
+                $node->getAttribute('data-src'),
+                $alt,
+                $node->getAttribute('class'),
+                $node->getAttribute('id'),
+            ]);
+            if (preg_match($imgHintPattern, $hintHaystack) === 1) {
+                $imgWithTextHintCount++;
+            }
+        }
+        $imgMissingAltRatio = $imgTotalCount > 0 ? round($imgEmptyAltCount / $imgTotalCount, 4) : 0.0;
+
+        $scriptTagCount = 0;
+        $inlineScriptBytes = 0;
+        foreach ($xpath->query('//script') ?? [] as $node) {
+            if (! $node instanceof DOMElement) {
+                continue;
+            }
+            $type = strtolower(trim($node->getAttribute('type')));
+            if (str_contains($type, 'application/ld+json')) {
+                continue;
+            }
+            $scriptTagCount++;
+            if (trim($node->getAttribute('src')) === '') {
+                $inlineScriptBytes += strlen((string) $node->textContent);
+            }
+        }
+        $scriptToHtmlRatio = $htmlBytes > 0 ? round($inlineScriptBytes / $htmlBytes, 4) : 0.0;
+
+        $blindspotFlags = [];
+        if ($htmlBytes >= 50_000 && $textToHtmlRatio < 0.03) {
+            $blindspotFlags[] = 'heavy_html_low_text';
+        }
+        if ($imgTotalCount >= 5 && $imgMissingAltRatio >= 0.70 && $firstPaintCharCount < 800) {
+            $blindspotFlags[] = 'image_heavy_low_alt';
+        }
+
+        return [
+            'visible_text_bytes' => $visibleTextBytes,
+            'text_to_html_ratio' => $textToHtmlRatio,
+            'img_total_count' => $imgTotalCount,
+            'img_empty_alt_count' => $imgEmptyAltCount,
+            'img_missing_alt_ratio' => $imgMissingAltRatio,
+            'img_with_text_hint_count' => $imgWithTextHintCount,
+            'inline_script_bytes' => $inlineScriptBytes,
+            'script_tag_count' => $scriptTagCount,
+            'script_to_html_ratio' => $scriptToHtmlRatio,
+            'blindspot_flags' => $blindspotFlags,
+        ];
     }
 
     /**

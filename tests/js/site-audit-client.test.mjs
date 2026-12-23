@@ -770,3 +770,190 @@ test('R12: site audit export fails honestly when download helpers and URL.create
   assert.doesNotMatch(hClipboardReject.nodes.siteAuditCopyJsonLdStatus.textContent, /已复制/);
   assert.match(hClipboardReject.nodes.siteAuditCopyJsonLdStatus.textContent, /被拒绝.*手动复制/);
 });
+
+test('PR-2A: renders heavy-script/image blindspot badges and zero-coverage fact-card presence with zero inline styles', async () => {
+  const h = createHarness();
+  const auditBlindspot = sampleAudit({
+    id: 720,
+    project_id: 51,
+    crawl_facts: {
+      html_bytes: 235000,
+      first_paint_char_count: 120,
+      media_and_density: {
+        visible_text_bytes: 360,
+        text_to_html_ratio: 0.0015,
+        img_total_count: 10,
+        img_empty_alt_count: 9,
+        img_missing_alt_ratio: 0.9,
+        img_with_text_hint_count: 2,
+        inline_script_bytes: 220000,
+        script_tag_count: 3,
+        script_to_html_ratio: 0.9362,
+        blindspot_flags: ['heavy_html_low_text', 'image_heavy_low_alt'],
+      },
+    },
+    json_ld_diagnosis: {
+      brand_fact_consistency: {
+        status: 'consistent',
+        active_cards_checked_count: 2,
+        conflict_count: 0,
+        high_severity_count: 0,
+        stale_reference_count: 0,
+        findings: [],
+        presence: {
+          matched_cards_count: 0,
+          missing_cards_count: 2,
+          coverage_rate: 0.0,
+          matched_cards: [],
+          missing_cards: [
+            {
+              fact_card_id: 1,
+              fact_type: 'qualification',
+              subject: '青松智造',
+              predicate: '质量认证',
+              expected_value: 'ISO 9001 质量管理体系认证',
+              reason_hint: '页面纯文本与 JSON-LD 均未检出该事实值或别名',
+            },
+            {
+              fact_card_id: 2,
+              fact_type: 'metric_claim',
+              subject: '青松智造',
+              predicate: '年交付产能',
+              expected_value: '50000 套',
+              reason_hint: '页面纯文本与 JSON-LD 均未检出期望数值与单位',
+            },
+          ],
+        },
+      },
+    },
+  });
+
+  h.setResponder(() => Promise.resolve({ data: [auditBlindspot], latest: auditBlindspot }));
+  h.state.selectedProject = { id: 51, name: '盲区检测项目', brand_url: 'https://blindspot.example.com' };
+  await h.GEO.loadProjectSiteAudits(h.state.selectedProject);
+
+  const factsHtml = h.nodes.siteAuditCrawlFacts.innerHTML;
+  const evidenceHtml = h.nodes.siteAuditCrawlEvidence.innerHTML;
+  const findingsHtml = h.nodes.siteAuditJsonLdFindings.innerHTML;
+
+  assert.match(factsHtml, /HTML 正文信噪比与脚本占比/);
+  assert.match(factsHtml, /0\.15%/);
+  assert.match(factsHtml, /重脚本低文本盲区/);
+  assert.match(factsHtml, /图片依赖度与空 alt 比例/);
+  assert.match(factsHtml, /90\.0%/);
+  assert.match(factsHtml, /图片化低 alt 盲区/);
+  assert.match(evidenceHtml, /id="siteAuditBlindspotNote"/);
+  assert.match(evidenceHtml, /AI 联网爬虫无法读取/);
+
+  assert.match(findingsHtml, /id="siteAuditBrandFactPresenceBox"/);
+  assert.match(findingsHtml, /纯文本命中 0 \/ 2 张（0\.0%）/);
+  assert.match(findingsHtml, /md-badge--danger/);
+  assert.match(findingsHtml, /id="siteAuditMissingFactCardsDetails"/);
+  assert.match(findingsHtml, /ISO 9001 质量管理体系认证/);
+  assert.match(findingsHtml, /50000 套/);
+  assert.match(findingsHtml, /扫描图、详情长图或后台知识库/);
+
+  assert.doesNotMatch(factsHtml, /\sstyle=/i);
+  assert.doesNotMatch(evidenceHtml, /\sstyle=/i);
+  assert.doesNotMatch(findingsHtml, /\sstyle=/i);
+});
+
+test('PR-2A: renders partial fact-card presence with surface labels and handles legacy snapshots cleanly', async () => {
+  const h = createHarness();
+  const auditPartial = sampleAudit({
+    id: 721,
+    project_id: 52,
+    crawl_facts: {
+      media_and_density: {
+        visible_text_bytes: 12000,
+        text_to_html_ratio: 0.42,
+        img_total_count: 2,
+        img_empty_alt_count: 0,
+        img_missing_alt_ratio: 0.0,
+        img_with_text_hint_count: 0,
+        inline_script_bytes: 200,
+        script_tag_count: 1,
+        script_to_html_ratio: 0.007,
+        blindspot_flags: [],
+      },
+    },
+    json_ld_diagnosis: {
+      brand_fact_consistency: {
+        status: 'consistent',
+        active_cards_checked_count: 3,
+        conflict_count: 0,
+        high_severity_count: 0,
+        stale_reference_count: 0,
+        findings: [],
+        presence: {
+          matched_cards_count: 2,
+          missing_cards_count: 1,
+          coverage_rate: 0.6667,
+          matched_cards: [
+            {
+              fact_card_id: 1,
+              fact_type: 'official_website',
+              subject: '青松智造',
+              predicate: '官方域名',
+              expected_value: 'https://qingsong.example.com/',
+              surface: 'page_and_jsonld',
+            },
+            {
+              fact_card_id: 2,
+              fact_type: 'pricing',
+              subject: '青松智造',
+              predicate: '年费起售价',
+              expected_value: '19800 元/年',
+              surface: 'page_text',
+            },
+          ],
+          missing_cards: [
+            {
+              fact_card_id: 3,
+              fact_type: 'qualification',
+              subject: '青松智造',
+              predicate: '信息安全认证',
+              expected_value: 'ISO 27001',
+              reason_hint: '页面纯文本与 JSON-LD 均未检出该事实值或别名',
+            },
+          ],
+        },
+      },
+    },
+  });
+
+  h.setResponder(() => Promise.resolve({ data: [auditPartial], latest: auditPartial }));
+  h.state.selectedProject = { id: 52, name: '部分命中项目', brand_url: 'https://qingsong.example.com' };
+  await h.GEO.loadProjectSiteAudits(h.state.selectedProject);
+
+  const findingsHtml = h.nodes.siteAuditJsonLdFindings.innerHTML;
+  assert.match(findingsHtml, /纯文本命中 2 \/ 3 张（66\.7%）/);
+  assert.match(findingsHtml, /md-badge--warning/);
+  assert.match(findingsHtml, /id="siteAuditMatchedFactCardsDetails"/);
+  assert.match(findingsHtml, /正文与 JSON-LD/);
+  assert.match(findingsHtml, /页面正文/);
+  assert.match(findingsHtml, /ISO 27001/);
+  assert.doesNotMatch(h.nodes.siteAuditCrawlEvidence.innerHTML, /siteAuditBlindspotNote/);
+
+  // Legacy snapshot lacking media_and_density & presence must render with zero errors.
+  const legacyAudit = sampleAudit({
+    id: 722,
+    project_id: 53,
+    json_ld_diagnosis: {
+      brand_fact_consistency: {
+        status: 'consistent',
+        active_cards_checked_count: 1,
+        conflict_count: 0,
+        high_severity_count: 0,
+        stale_reference_count: 0,
+        findings: [],
+      },
+    },
+  });
+  h.setResponder(() => Promise.resolve({ data: [legacyAudit], latest: legacyAudit }));
+  h.state.selectedProject = { id: 53, name: '旧快照兼容项目', brand_url: 'https://legacy.example.com' };
+  await h.GEO.loadProjectSiteAudits(h.state.selectedProject);
+  assert.equal(h.nodes.siteAuditResultWrap.hidden, false);
+  assert.doesNotMatch(h.nodes.siteAuditCrawlFacts.innerHTML, /HTML 正文信噪比/);
+  assert.doesNotMatch(h.nodes.siteAuditJsonLdFindings.innerHTML, /siteAuditBrandFactPresenceBox/);
+});
