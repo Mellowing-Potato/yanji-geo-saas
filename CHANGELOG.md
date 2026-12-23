@@ -1,8 +1,24 @@
 # 版本变化
 
-## v0.6.1（2026-12-22，目标版本准备中，尚未打标发布）— `v0.6.0` 便携真机阻断修复、第三方直连模型自动发现、桌面 TUN Fake-IP 安全兼容与上游安全升级
+## v0.6.2（2026-12-23，目标版本准备中，尚未打标发布）— 客户版诊断与周期战报、多引擎推荐排位与问集健康度、官网盲区与事实穿透漏斗、出站解码加固及桌面实测阻断修复
 
-> 本节为目标版本 `v0.6.1` 的发布前准备记录；正式版本标签、四平台免 Docker 便携包与双架构 Docker 镜像尚未发布，`portable/release-pin.json` 与文档下载入口仍保留在已发布的 **`v0.6.0`**，待正式发行流全绿并通过校验后再统一切换。
+> 本节为目标版本 `v0.6.2` 的发布前准备记录，替代此前因 GitHub `macos-15` 公共池排队超时而未完成正式发行的 `v0.6.1`（发行流 `#51069508069`）；正式版本标签、四平台免 Docker 便携包与双架构 Docker 镜像尚未发布，`portable/release-pin.json` 与文档下载入口仍保留在已发布的 **`v0.6.0`**，待 `v0.6.2` 正式发行流全绿并通过校验后再统一切换。本版累计包含 `v0.6.1` 筹备内容（PR #88 · `deaa6fa` 与 `release.yml` 原生双架构 Docker 构建 `84abcaa`）。
+
+- **客户版诊断与周期战报导出及跨项目素材隔离（PR #94 · `c635d95`）**：新增 `ClientDiagnosisReportRenderer`、`ClientPeriodicReportExporter::toClientHtml()`、`client-html` 与 `?audience=client` 导出入口，统一将遗留 `GEO MVP Analysis` 展示文案归一化为「综合诊断」，向诊断报告注入已落库监测证据，并移除 `SkillExecutionController::enrichBriefFromMaterials()` 中跨项目随机兜底素材逻辑；同步补充前端导出按钮与诚实失败提示。
+- **品牌事实卡公网穿透漏斗看板（PR #93 · `fa2aaf5`，`PR-2B`）**：新增零模型费、零出站请求的 `BrandFactPenetrationFunnelService` 与只读端点 `GET /api/v1/projects/{projectId}/fact-cards/penetration-funnel`，对齐生效品牌事实卡在官网体检、按来源去重的外链复核（不可验证链接单列）与 AI 幻觉核查三面的穿透瓶颈，兼容旧版快照（缺 `presence` 返回 `null` 不伪造 0%），并在 `#projectFactCardsSection` 新增零内联样式 `#factPenetrationModule`。
+- **官网「图片化 / 重脚本盲区」与事实卡纯文本覆盖率检测（PR #92 · `f9cbb59`，`PR-2A`）**：扩展 `PageFactExtractor::extractForTechnicalAudit()` 输出 `media_and_density` 与 `heavy_html_low_text` / `image_heavy_low_alt` 盲区标记，扩展 `BrandFactPageConsistencyService::evaluate()` 输出正向 `presence` 覆盖率并修复千分位数值误报，落盘至官网体检、Markdown 导出及 GEO-08 `PublicationDriftCheckService`。
+- **GEO-07 问集健康度护栏、商业表头兼容与意图挖掘一键预填（PR #91 · `cd32663`，`PR-1B`）**：新增纯确定性问集健康度分级与软告警、`AiVisibilityQuestionSetTableCodec` 商业导出表头别名兼容与缺品牌列预判，以及只读预填接口 `GET /api/v1/projects/{projectId}/visibility/question-sets/from-intent-execution/{executionId}`（0 模型费、0 写库、默认勾选非品牌泛搜题）。
+- **确定性推荐位次与未配置竞品发现（PR #90 · `6c754e5`，`PR-1A`）**：新增 `AiVisibilityAnswerRankingExtractor`（0 模型调用）计算首推率 / Top-3 率 / 平均位次（纯段落体诚实回退 `first_mention_order`）并抽取未配置高频推荐品牌（不自动计入 SOV 分母），前端支持一键预填至竞品配置草稿。
+- **有界 gzip/deflate 出站解压、错误映射与依赖安全升级（PR #89 · `18910fc`）**：增强出站有界 gzip/deflate 解压与 Fake-IP CNAME 暴露，明确映射 `unsupported_encoding`，在 `#result/{id}` 视图补齐 M1/M4 面板挂载代码，并最小升级 `pypdf`（`7.0.1 → 7.2.0`，修复 `CVE-2026-150312`），同步 `Dockerfile`、`licenses/portable-python.json` 与 `THIRD_PARTY_NOTICES.md`。
+- **发版前桌面浏览器实测阻断修复（PR #95 · `79547ca`）**：在 `main`（`c635d95`）隔离桌面 Chrome 实测中拦下并修复两处真实缺陷：(1) `ClientPeriodicReportExporter::renderSafeLink()` 新增 `$emptyText` 参数，修复客户版周期战报已登记官网时误把「暂未登记独立官网」当作链接文本的问题；(2) 在 `window.GEO` 导出 `renderResultPageLoaded` / `showResultPageNotice` 并统一经 `GEO.*` 派发，修复 `#result/{id}` 文章视图 M1/M4 面板在真实浏览器中未挂载的宿主契约漂移，同时补充 `showResultPageNotice` 清理包装与两套红绿回归测试。
+
+**本轮已跑（PR #89–#95 与桌面实测）：** PR #89（`18910fc`）、PR #90（`6c754e5`）、PR #91（`cd32663`）、PR #92（`f9cbb59`）、PR #93（`fa2aaf5`）、PR #94（`c635d95`）与 PR #95（`79547ca`）均在合入 `main` 前通过全部 **6/6 云端检查**（双架构 `Tests` SQLite + PostgreSQL + 全量 `npm run test:js` + 依赖审计、3 项 `Portable Runtime Verification` 与 `PR Body Check`）；macOS Apple Silicon 隔离桌面 Chrome（`127.0.0.1:8098` + `file://`，`1440×900` 与 A4 `794×1123`，纯合成 `example.com` 数据，未触碰本机 `127.0.0.1:8000`）已完成 PR-2A/2B、PR #94 导出与综合诊断视图、PR-1A/1B 可见性页及 PR #95 两处修复的端到端视觉与交互复验（零控制台报错、零横向溢出、零意外写入）。
+
+**未跑 / 待验收：** `v0.6.2` 正式打标发行流（含原生双架构 Docker 镜像、四平台便携包与四项公开标准安装入口）；发版后经公开入口从 `v0.6.0` 跨版本升级至 `v0.6.2` 现场复核；真实付费 LLM 重跑新版诊断提示词、真实公网客户官网与外链抓取；以及历史延续待验收项（`PUB-02`/`PUB-03` 其余国内渠道真实账号验收、带杀软 Windows 个人机跨版本升级、OpenAI 真实付费联网调用、真实 Webhook 投递、跨天定时巡检、Linux amd64 Docker 手工流程与 Windows 本机桌面浏览器手工点击）。
+
+## v0.6.1（2026-12-22，未正式发布，已由 `v0.6.2` 替代）— `v0.6.0` 便携真机阻断修复、第三方直连模型自动发现、桌面 TUN Fake-IP 安全兼容与上游安全升级
+
+> 本节所列改动已累计并入 `v0.6.2`；此前 `v0.6.1` 标签发行流（`#51069508069`）因 GitHub `macos-15` 公共池排队超时取消而未完成正式资产发布，`portable/release-pin.json` 与文档下载入口仍保留在已发布的 **`v0.6.0`**。
 
 - **前端真机缺陷与交互修复（PR #88 · `deaa6fa`）**：修复便携桌面单人模式 `#content-library` 的 `MutationObserver` 无限循环卡死（P0），过滤文章轻改抽屉自身面板变更，同项目切回 `#projects` 时保留 GEO-04 的 M1 可抽取度体检结果，去除顶栏独立「换 Logo」按钮（保留「个人设置」中的完整品牌/Logo 配置），并完善图文草稿缺失绑定账号或账号停用时的按钮禁用与错误提示。
 - **第三方直连模型自动发现、阿里云百炼 Token Plan 适配与全局 Key 输入体验（PR #88 · `deaa6fa`）**：新增 `DirectModelDiscoveryService` 与 `POST /api/v1/ai-keys/models` 发现端点（不跨工作区读取已存 Key、响应绝不回显明文 Key）；贴入 API Key 自动识别供应商与可用端点并收敛为单一下拉框，仅同步未配置的视觉/文生图槽位而不覆盖已有配置；全部 5 个模型槽位统一增加 `已输入 N 位` 实时计数与一键清空 `×`。
