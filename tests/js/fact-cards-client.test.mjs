@@ -98,10 +98,20 @@ function createHarness(options = {}) {
     'factAuditMetricsGrid',
     'factConflictVerdictFilter',
     'factConflictsList',
+    'factPenetrationModule',
+    'factPenetrationReloadButton',
+    'factPenetrationDisclaimer',
+    'factPenetrationFunnelGrid',
+    'factPenetrationSourcesBar',
+    'factPenetrationFilter',
+    'factPenetrationMessage',
+    'factPenetrationEmptyState',
+    'factPenetrationList',
   ];
   for (const id of ids) elements.set(id, new MockElement(id));
   elements.get('factCardsStatusFilter').value = 'all';
   elements.get('factConflictVerdictFilter').value = 'actionable';
+  elements.get('factPenetrationFilter').value = 'all';
   elements.get('factCardTypeSelect').value = 'official_website';
   elements.get('factCardEvidenceTierSelect').value = 'self_reported';
   elements.get('factCardLocaleInput').value = 'zh-CN';
@@ -630,4 +640,162 @@ test('exportPublicFactCards authenticates via GEO.authHeaders (Authorization + X
   assert.equal(seenFetches[0].init.headers['X-Tenant'], 'alpha');
   assert.equal(anchors[0].download, 'yanji-geo-brand-fact-cards-project-11.json');
   assert.match(elements.get('factCardsExportMessage').textContent, /已导出公开事实卡/);
+});
+
+test('penetration funnel renders KPIs, honest legacy/unverifiable states, filters bottlenecks, blocks unsafe URLs, and escapes XSS', async () => {
+  assert.match(routesPhp, /projects\/\{projectId\}\/fact-cards\/penetration-funnel/);
+  const modulePos = projectBlade.indexOf('id="factPenetrationModule"');
+  const nextSectionPos = projectBlade.indexOf('id="projectRemediationSection"');
+  assert.ok(modulePos > 0 && nextSectionPos > modulePos, '#factPenetrationModule must sit inside #projectFactCardsSection before #projectRemediationSection');
+  assert.doesNotMatch(projectBlade.slice(modulePos, nextSectionPos), /\sstyle\s*=/i, 'Blade template for penetration funnel must have zero inline styles');
+
+  const samplePayload = {
+    funnel: {
+      active_cards_count: 2,
+      excluded_cards_count: 1,
+      site_covered_count: 1,
+      site_coverage_rate: null,
+      publication_covered_count: 1,
+      publication_coverage_rate: 0.5,
+      any_public_covered_count: 1,
+      any_public_coverage_rate: 0.5,
+      ai_consistent_cards_count: 1,
+      ai_consistent_rate: 0.5,
+      conflict_cards_count: 0,
+    },
+    sources: {
+      site_audit: { status: 'legacy_snapshot', audit_id: 10, has_blindspot: false },
+      publication_checks: {
+        status: 'evaluated',
+        readable_with_presence_count: 2,
+        legacy_readable_count: 0,
+        unverifiable_blocked_count: 1,
+        error_count: 0,
+      },
+      fact_audit: { status: 'evaluated', audit_run_id: 20, checked_runs_count: 3 },
+    },
+    disclaimers: {
+      non_causal: '同期只读观测对齐。',
+      evidence_boundary: '旧版快照单列提示补跑。',
+      unverifiable_boundary: '不可验证链接不计入缺失。',
+    },
+    cards: [
+      {
+        id: 1,
+        fact_type: 'official_website',
+        fact_type_label: '官网与域名',
+        subject: '星澜科技',
+        predicate: '官方网站',
+        fact_value: 'https://xinglan.example.com',
+        version_number: 1,
+        site: { status: 'legacy_snapshot', surface: null, conflict_count: 0 },
+        publications: {
+          status: 'matched',
+          matched_count: 1,
+          readable_total: 2,
+          drift_count: 0,
+          matched_urls: [
+            { url: 'https://media.example.com/ok', page_title: '<script>alert(1)</script>报道' },
+            { url: 'javascript:alert(2)', page_title: '恶意链接' },
+          ],
+        },
+        ai: { status: 'consistent', consistent_runs: 2, suspected_error_runs: 0, needs_verification_runs: 0, not_mentioned_runs: 1, confirmed_hallucination_runs: 0 },
+        bottleneck: 'penetrated_to_ai',
+        bottleneck_label: '已穿透至 AI',
+        next_action_hint: '持续周期复核。',
+      },
+      {
+        id: 2,
+        fact_type: 'metric_claim',
+        fact_type_label: '关键参数',
+        subject: '星澜科技',
+        predicate: '响应时长',
+        fact_value: '50 ms',
+        version_number: 1,
+        site: { status: 'legacy_snapshot', surface: null, conflict_count: 0 },
+        publications: { status: 'missing', matched_count: 0, readable_total: 2, drift_count: 0, matched_urls: [] },
+        ai: { status: 'not_mentioned', consistent_runs: 0, suspected_error_runs: 0, needs_verification_runs: 0, not_mentioned_runs: 3, confirmed_hallucination_runs: 0 },
+        bottleneck: 'missing_on_public_surfaces',
+        bottleneck_label: '公网未写出',
+        next_action_hint: '在官网与稿件补充纯文本。',
+      },
+    ],
+  };
+
+  const { elements } = createHarness({
+    selectedProject: { id: 11, name: '星澜项目', brand_name: '星澜科技' },
+    api: async (path) => {
+      if (path.endsWith('/fact-cards/penetration-funnel')) return samplePayload;
+      if (path.endsWith('/fact-cards')) return { project: { id: 11, brand_name: '星澜科技' }, summary: {}, knowledge_documents: [], data: [] };
+      return { data: [] };
+    },
+  });
+
+  await new Promise((r) => setTimeout(r, 15));
+
+  const gridHtml = elements.get('factPenetrationFunnelGrid').innerHTML;
+  assert.match(gridHtml, /旧快照待补跑/);
+  assert.match(gridHtml, />—</);
+  assert.match(gridHtml, /50%/);
+  assert.match(elements.get('factPenetrationSourcesBar').textContent, /不可验证 1 篇（不计入缺失）/);
+
+  const listHtml = elements.get('factPenetrationList').innerHTML;
+  assert.match(listHtml, /href="https:\/\/media\.example\.com\/ok"/);
+  assert.doesNotMatch(listHtml, /javascript:/i);
+  assert.match(listHtml, /\[非公开 http\(s\) 链接已拦截\]/);
+  assert.doesNotMatch(listHtml, /<script>/i);
+  assert.match(listHtml, /&lt;script&gt;/);
+
+  // 瓶颈筛选器只保留匹配卡片。
+  elements.get('factPenetrationFilter').value = 'missing_on_public_surfaces';
+  elements.get('factPenetrationFilter').dispatch('change');
+  const filteredHtml = elements.get('factPenetrationList').innerHTML;
+  assert.match(filteredHtml, /响应时长/);
+  assert.doesNotMatch(filteredHtml, /官方网站/);
+});
+
+test('penetration funnel discards late responses after switching projects (verified with guard mutation)', async () => {
+  const runScenario = async (sourceOverride) => {
+    const slowA = deferred();
+    const h = createHarness({
+      selectedProject: null,
+      sourceOverride,
+      api: (path) => {
+        if (path === '/api/v1/projects/11/fact-cards/penetration-funnel') return slowA.promise;
+        if (path === '/api/v1/projects/22/fact-cards/penetration-funnel') {
+          return Promise.resolve({
+            funnel: { active_cards_count: 1, excluded_cards_count: 0, site_covered_count: 1, site_coverage_rate: 1, publication_covered_count: 0, publication_coverage_rate: null, ai_consistent_cards_count: 0, ai_consistent_rate: null, conflict_cards_count: 0 },
+            sources: { site_audit: { status: 'evaluated', audit_id: 22 }, publication_checks: { status: 'none' }, fact_audit: { status: 'none' } },
+            disclaimers: {},
+            cards: [{ id: 2201, subject: '乙品牌', predicate: '当前项目事实', fact_value: 'B值', version_number: 1, site: { status: 'matched', surface: 'page_text', conflict_count: 0 }, publications: { status: 'not_checked', matched_count: 0, readable_total: 0, drift_count: 0, matched_urls: [] }, ai: { status: 'not_audited', consistent_runs: 0, suspected_error_runs: 0, needs_verification_runs: 0, not_mentioned_runs: 0, confirmed_hallucination_runs: 0 }, bottleneck: 'pending_evidence', bottleneck_label: '待补证据', next_action_hint: '' }],
+          });
+        }
+        if (path.endsWith('/fact-cards')) return Promise.resolve({ project: { id: 0, brand_name: '' }, summary: {}, knowledge_documents: [], data: [] });
+        return Promise.resolve({ data: [] });
+      },
+    });
+
+    h.GEO.renderProjectHome({ id: 11, name: '甲项目', brand_name: '甲品牌' });
+    h.GEO.renderProjectHome({ id: 22, name: '乙项目', brand_name: '乙品牌' });
+    await new Promise((r) => setTimeout(r, 15));
+    assert.match(h.elements.get('factPenetrationList').innerHTML, /乙品牌/);
+
+    slowA.resolve({
+      funnel: { active_cards_count: 1, excluded_cards_count: 0, site_covered_count: 1, site_coverage_rate: 1, publication_covered_count: 0, publication_coverage_rate: null, ai_consistent_cards_count: 0, ai_consistent_rate: null, conflict_cards_count: 0 },
+      sources: { site_audit: { status: 'evaluated', audit_id: 11 }, publication_checks: { status: 'none' }, fact_audit: { status: 'none' } },
+      disclaimers: {},
+      cards: [{ id: 1101, subject: '迟到的甲品牌穿透旧数据', predicate: '旧项目', fact_value: 'A值', version_number: 1, site: { status: 'matched', surface: 'page_text', conflict_count: 0 }, publications: { status: 'not_checked', matched_count: 0, readable_total: 0, drift_count: 0, matched_urls: [] }, ai: { status: 'not_audited', consistent_runs: 0, suspected_error_runs: 0, needs_verification_runs: 0, not_mentioned_runs: 0, confirmed_hallucination_runs: 0 }, bottleneck: 'pending_evidence', bottleneck_label: '待补证据', next_action_hint: '' }],
+    });
+    await new Promise((r) => setTimeout(r, 15));
+    return h.elements.get('factPenetrationList').innerHTML;
+  };
+
+  const guarded = await runScenario(scriptSource);
+  assert.match(guarded, /乙品牌/);
+  assert.doesNotMatch(guarded, /迟到的甲品牌穿透旧数据/);
+
+  const targetExpr = 'if (isStaleScope(scope, reqId, penetrationRequestId)) return null;';
+  assert.ok(scriptSource.includes(targetExpr), 'penetrationRequestId stale-scope guard must exist');
+  const unguarded = await runScenario(scriptSource.replace(targetExpr, 'if (false) return null;'));
+  assert.match(unguarded, /迟到的甲品牌穿透旧数据/, 'Without guard, late Project A penetration payload overwrites Project B');
 });
