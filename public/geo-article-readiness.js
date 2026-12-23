@@ -828,6 +828,14 @@
     };
   }
 
+  const baseShowResultPageNotice = GEO.showResultPageNotice;
+  if (typeof baseShowResultPageNotice === "function") {
+    GEO.showResultPageNotice = function wrappedGeoReadinessShowResultPageNotice() {
+      resetResultReadinessSection();
+      return baseShowResultPageNotice.apply(this, arguments);
+    };
+  }
+
   const baseCloseDrawer = GEO.clCloseDrawer;
   if (typeof baseCloseDrawer === "function") {
     GEO.clCloseDrawer = function wrappedGeoReadinessCloseDrawer() {

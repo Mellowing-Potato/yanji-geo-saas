@@ -1897,6 +1897,46 @@ class ClientPeriodicReportTest extends TestCase
             ->assertNotFound();
     }
 
+    public function test_client_periodic_report_renders_brand_url_or_empty_label_correctly(): void
+    {
+        [$tenant, $admin] = $this->createTenantAdmin('periodic-brand-url');
+        $withUrlProject = $this->createProjectFor($tenant, $admin, '有官网品牌测试', 'https://qinglan.example.com');
+        $noUrlProject = $this->createProjectFor($tenant, $admin, '无官网品牌测试', '');
+
+        $periodStart = $this->anchorTime->subDays(7)->format('Y-m-d');
+        $periodEnd = $this->anchorTime->format('Y-m-d');
+
+        Sanctum::actingAs($admin, ['*']);
+
+        $withUrlReportId = (int) $this->forTenant($tenant)->postJson(
+            "/api/v1/projects/{$withUrlProject->id}/periodic-reports",
+            ['period_start' => $periodStart, 'period_end' => $periodEnd],
+        )->assertCreated()->json('data.id');
+
+        $withUrlHtml = (string) $this->forTenant($tenant)
+            ->get("/api/v1/projects/{$withUrlProject->id}/periodic-reports/{$withUrlReportId}/export/html?audience=client")
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString(
+            '<a href="https://qinglan.example.com" target="_blank" rel="noopener noreferrer">https://qinglan.example.com</a>',
+            $withUrlHtml,
+        );
+        $this->assertStringNotContainsString('>暂未登记独立官网</a>', $withUrlHtml);
+
+        $noUrlReportId = (int) $this->forTenant($tenant)->postJson(
+            "/api/v1/projects/{$noUrlProject->id}/periodic-reports",
+            ['period_start' => $periodStart, 'period_end' => $periodEnd],
+        )->assertCreated()->json('data.id');
+
+        $noUrlHtml = (string) $this->forTenant($tenant)
+            ->get("/api/v1/projects/{$noUrlProject->id}/periodic-reports/{$noUrlReportId}/export/html?audience=client")
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString('<span class="muted">暂未登记独立官网</span>', $noUrlHtml);
+    }
+
     private function forTenant(Tenant $tenant): self
     {
         return $this
