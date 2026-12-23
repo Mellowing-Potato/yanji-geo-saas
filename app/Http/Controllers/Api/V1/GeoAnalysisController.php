@@ -4,8 +4,12 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Jobs\RunGeoAnalysisJob;
+use App\Models\AiVisibilityRun;
 use App\Models\ModelCallLog;
 use App\Models\Project;
+use App\Models\ProjectBrandFactCard;
+use App\Models\ProjectFactAuditRun;
+use App\Models\ProjectSiteAudit;
 use App\Models\SkillExecution;
 use App\Models\Tenant;
 use App\Models\TenantAiKey;
@@ -20,6 +24,8 @@ use App\Services\DTOs\SkillBrief;
 use App\Services\DTOs\SkillExecutionResult;
 use App\Services\Enums\ExecutionStatus;
 use App\Services\Geo\GeoAnalysisSummaryExtractor;
+use App\Services\Reports\ClientDiagnosisReportRenderer;
+use App\Services\Reports\ClientPeriodicReportExporter;
 use App\Services\Reports\ExportFilename;
 use App\Services\Reports\ReportAssetService;
 use App\Services\Reports\ReportStorage;
@@ -32,6 +38,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class GeoAnalysisController extends Controller
@@ -47,6 +54,7 @@ class GeoAnalysisController extends Controller
         private readonly GeoAnalysisSummaryExtractor $summaryExtractor,
         private readonly ModelUsageRecorder $usageRecorder,
         private readonly ReportAssetService $reportAssets,
+        private readonly ClientDiagnosisReportRenderer $clientDiagnosisRenderer,
     ) {}
 
     public function index(Request $request, Project $project): JsonResponse
@@ -107,7 +115,7 @@ class GeoAnalysisController extends Controller
                 'project_id' => $project->id,
                 'user_id' => $request->user()->id,
                 'skill_id' => Project::GEO_ANALYSIS_SKILL_ID,
-                'skill_name' => 'GEO MVP Analysis',
+                'skill_name' => '综合诊断',
                 'category' => 'geo-strategy',
                 'stage_index' => 1,
                 'status' => $async ? 'pending' : 'running',
@@ -236,13 +244,31 @@ class GeoAnalysisController extends Controller
         ]);
     }
 
-    public function download(Project $project, SkillExecution $analysis, string $format = 'markdown'): Response|StreamedResponse
+    public function download(Request $request, Project $project, SkillExecution $analysis, string $format = 'markdown'): Response|StreamedResponse
     {
         $this->ensureCurrentTenantProject($project);
         $this->ensureProjectAnalysis($project, $analysis);
 
         if ($analysis->status !== ExecutionStatus::Completed->value) {
             abort(409, 'Analysis is not ready for download.');
+        }
+
+        if ($format === 'client-html' || ($format === 'html' && $request->query('audience') === 'client')) {
+            $html = $this->clientDiagnosisRenderer->toHtml(
+                $project,
+                $analysis,
+                $this->reportPayload($analysis),
+            );
+            $filename = ExportFilename::prefixed(sprintf('client-diagnosis-%d-%d', $project->id, $analysis->id), 'html');
+
+            return response($html, 200, [
+                'Content-Type' => 'text/html; charset=UTF-8',
+                'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+                'Content-Security-Policy' => ClientPeriodicReportExporter::HTML_CSP,
+                'Cache-Control' => 'no-store, private',
+                'X-Content-Type-Options' => 'nosniff',
+                'X-Robots-Tag' => 'noindex, nofollow',
+            ]);
         }
 
         if (! in_array($format, self::DOWNLOAD_FORMATS, true)) {
@@ -718,7 +744,7 @@ class GeoAnalysisController extends Controller
         $settings = $project->settings ?? [];
         $extraFields = $validated['fields'] ?? [];
 
-        return array_merge([
+        $base = array_merge([
             'project_id' => $project->id,
             'project_name' => $project->name,
             'brand_name' => $project->brand_name,
@@ -730,6 +756,127 @@ class GeoAnalysisController extends Controller
             'goals' => $settings['goals'] ?? null,
             'notes' => $validated['notes'] ?? null,
         ], is_array($extraFields) ? $extraFields : []);
+
+        return array_merge($base, $this->projectGroundedEvidence($project));
+    }
+
+    /**
+     * 汇总项目已有的真实监测、品牌事实卡与官网体检证据（0 额外模型调用，严格限定租户与项目）。
+     *
+     * @return array<string, mixed>
+     */
+    private function projectGroundedEvidence(Project $project): array
+    {
+        $brandTerms = array_values(array_unique(array_filter([
+            trim((string) ($project->brand_name ?? '')),
+            trim((string) ($project->name ?? '')),
+        ], fn (string $v): bool => $v !== '')));
+
+        $visibilityEvidence = [];
+        if (Schema::hasTable('ai_visibility_runs')) {
+            $query = AiVisibilityRun::query()
+                ->where('tenant_id', $project->tenant_id)
+                ->where('project_id', $project->id)
+                ->where('status', AiVisibilityRun::STATUS_COMPLETED)
+                ->whereNull('archived_at')
+                ->whereNotNull('answer_text')
+                ->where('answer_text', '!=', '')
+                ->orderByDesc('completed_at')
+                ->orderByDesc('id')
+                ->limit(8);
+
+            if (Schema::hasTable('ai_visibility_sources')) {
+                $query->with(['sources' => fn ($q) => $q->orderBy('rank')->limit(3)]);
+            }
+
+            foreach ($query->get() as $run) {
+                $answer = (string) $run->answer_text;
+                $mentioned = false;
+                foreach ($brandTerms as $term) {
+                    if ($term !== '' && mb_stripos($answer, $term) !== false) {
+                        $mentioned = true;
+                        break;
+                    }
+                }
+                $sources = $run->relationLoaded('sources')
+                    ? $run->sources->map(fn ($s): string => trim((string) ($s->site_name ?: $s->domain ?: '')))
+                        ->filter(fn (string $v): bool => $v !== '')
+                        ->unique()
+                        ->values()
+                        ->all()
+                    : [];
+                $excerpt = trim(preg_replace('/\s+/u', ' ', preg_replace('/[#*`>_~]+/u', ' ', $answer) ?? $answer) ?? $answer);
+                $visibilityEvidence[] = [
+                    'question' => (string) $run->question,
+                    'is_branded' => (bool) $run->is_branded,
+                    'engine' => (string) ($run->engine_label ?: $run->provider ?: ''),
+                    'brand_mentioned' => $mentioned,
+                    'top_sources' => $sources,
+                    'answer_excerpt' => mb_substr($excerpt, 0, 200),
+                ];
+            }
+        }
+
+        $factSummary = [
+            'active_count' => 0,
+            'approved_facts' => [],
+        ];
+        if (Schema::hasTable('project_brand_fact_cards')) {
+            $activeCards = ProjectBrandFactCard::query()
+                ->where('tenant_id', $project->tenant_id)
+                ->where('project_id', $project->id)
+                ->where('review_status', ProjectBrandFactCard::REVIEW_APPROVED)
+                ->get()
+                ->filter(fn (ProjectBrandFactCard $card): bool => $card->isActiveGroundTruth())
+                ->values();
+
+            $factSummary['active_count'] = $activeCards->count();
+            $factSummary['approved_facts'] = $activeCards->take(8)->map(fn (ProjectBrandFactCard $card): array => [
+                'subject' => (string) $card->subject,
+                'predicate' => (string) $card->predicate,
+                'value' => mb_substr((string) $card->fact_value, 0, 120),
+            ])->all();
+        }
+        if (Schema::hasTable('project_fact_audit_runs')) {
+            $latestAudit = ProjectFactAuditRun::query()
+                ->where('tenant_id', $project->tenant_id)
+                ->where('project_id', $project->id)
+                ->orderByDesc('audited_at')
+                ->orderByDesc('id')
+                ->first();
+            if ($latestAudit) {
+                $factSummary['latest_check'] = [
+                    'checked_runs' => (int) $latestAudit->checked_runs_count,
+                    'suspected_errors' => (int) $latestAudit->suspected_conflict_count,
+                    'uncovered' => (int) $latestAudit->not_mentioned_count,
+                ];
+            }
+        }
+
+        $siteAuditSummary = [
+            'configured' => is_string($project->brand_url) && trim($project->brand_url) !== '',
+        ];
+        if (! $siteAuditSummary['configured']) {
+            $siteAuditSummary['note'] = '暂未配置独立官网，应重点布局权威第三方平台资料与官方账号。';
+        } elseif (Schema::hasTable('project_site_audits')) {
+            $latestSiteAudit = ProjectSiteAudit::query()
+                ->where('tenant_id', $project->tenant_id)
+                ->where('project_id', $project->id)
+                ->orderByDesc('audited_at')
+                ->orderByDesc('id')
+                ->first();
+            if ($latestSiteAudit) {
+                $siteAuditSummary['verdict'] = (string) $latestSiteAudit->verdict;
+                $siteAuditSummary['url'] = (string) ($latestSiteAudit->final_url ?: $latestSiteAudit->requested_url);
+                $siteAuditSummary['checked_at'] = optional($latestSiteAudit->audited_at)->toDateString();
+            }
+        }
+
+        return [
+            'live_visibility_evidence' => $visibilityEvidence,
+            'brand_fact_cards_summary' => $factSummary,
+            'site_audit_summary' => $siteAuditSummary,
+        ];
     }
 
     private function buildBriefFields(Project $project, array $input): array
@@ -770,20 +917,21 @@ class GeoAnalysisController extends Controller
 
     private function analysisPrompt(array $input): string
     {
-        $projectJson = json_encode($input, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+        $projectJson = json_encode($input, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 
         return <<<PROMPT
-Create a practical GEO SaaS MVP analysis for this project.
+请为这家企业撰写一份面向业务老板与决策者的「AI 搜索现状与优化诊断报告」。
 
-Project profile:
+企业资料与已采集实测证据：
 {$projectJson}
 
-Requirements:
-- Focus on AI-search visibility, citation readiness, content gaps, and next execution steps.
-- Return concise Chinese-language business guidance.
-- The JSON must contain: summary, key_findings, recommendations, next_actions.
-- Include overall_score as a 0-100 integer if you can infer a practical readiness score.
-- Each list should contain 3 to 6 useful items.
+写作要求（务必严格遵守）：
+- 全程使用通俗、直接、老板能一眼看懂的中文业务语言；绝对不要出现任何研发代号、内部试点字样、英文指标缩写或底层技术术语（如涉及技术优化动作，请用“完善网站结构化名片信息”“补充方便 AI 引用的问答页面”“建立常态化复测机制”“统计推荐露出占比”等业务表达）。
+- 严格基于上方提供的企业资料、live_visibility_evidence（真实 AI 提问回答）、brand_fact_cards_summary（品牌标准口径）和 site_audit_summary（官网情况）进行分析。
+- 如果 live_visibility_evidence 中有真实回答，请在 key_findings 中结合具体事实（例如是否被提到、AI 引用了哪些网站、竞品露出情况、是否把公司业务介绍偏了）说明问题。
+- 严禁编造企业未提供的独立官网、客户案例、效果数字、价格、资质或联系方式；缺失信息请明确提示“建议企业补充”。
+- 输出严格 JSON，必须包含：summary、key_findings、recommendations、next_actions、overall_score（0-100 整数）。
+- 每个列表提供 3 到 6 条具体、可执行的中文条目。
 PROMPT;
     }
 

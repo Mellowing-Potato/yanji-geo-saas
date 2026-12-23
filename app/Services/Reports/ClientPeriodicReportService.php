@@ -440,6 +440,16 @@ final class ClientPeriodicReportService
      * 区分真实内容/诊断交付技能与内部系统辅助调用（联网监测、向量化、检索、辅助推荐等）。
      * 内部辅助调用严禁计入客户战报「已完成 GEO 交付技能」总数，避免被质疑注水。
      */
+    public static function normalizeSkillDisplayName(string $skillId, string $skillName): string
+    {
+        $trimmed = trim($skillName);
+        if (strcasecmp($trimmed, 'GEO MVP Analysis') === 0 || $skillId === 'yao-geo-panorama-audit') {
+            return '综合诊断';
+        }
+
+        return $trimmed !== '' ? $trimmed : $skillId;
+    }
+
     public static function isInternalAuxiliarySkill(?string $skillId, ?string $executionMode = null): bool
     {
         if ($executionMode !== null && strtolower(trim($executionMode)) === 'assist') {
@@ -1391,7 +1401,7 @@ final class ClientPeriodicReportService
 
         foreach ($completedExecutions as $exec) {
             $skillKey = (string) ($exec->skill_id ?: 'unknown');
-            $skillName = (string) ($exec->skill_name ?: $skillKey);
+            $skillName = self::normalizeSkillDisplayName($skillKey, (string) ($exec->skill_name ?: $skillKey));
 
             if (self::isInternalAuxiliarySkill($exec->skill_id, $exec->execution_mode)) {
                 $auxiliaryExecutions->push($exec);
@@ -1674,7 +1684,7 @@ final class ClientPeriodicReportService
                 'items' => $deliveryExecutions->take(self::MAX_WORK_ITEMS_PER_SECTION)->map(static fn (SkillExecution $e): array => [
                     'id' => $e->id,
                     'skill_id' => (string) $e->skill_id,
-                    'skill_name' => (string) ($e->skill_name ?: $e->skill_id),
+                    'skill_name' => self::normalizeSkillDisplayName((string) $e->skill_id, (string) ($e->skill_name ?: $e->skill_id)),
                     'category' => $e->category,
                     'stage_index' => $e->stage_index,
                     'created_at' => optional($e->created_at)->toIso8601String(),

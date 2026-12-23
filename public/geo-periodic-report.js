@@ -147,6 +147,7 @@
 
     const submitBtn = byId("periodicReportSubmitButton");
     const reloadBtn = byId("periodicReportReloadButton");
+    const exportClientHtmlBtn = byId("periodicReportExportClientHtmlButton");
     const exportHtmlBtn = byId("periodicReportExportHtmlButton");
     const exportCsvBtn = byId("periodicReportExportCsvButton");
     const exportJsonBtn = byId("periodicReportExportJsonButton");
@@ -156,6 +157,7 @@
       submitBtn.textContent = submitBusy ? "正在冻结快照…" : "冻结快照并生成战报";
     }
     if (reloadBtn) reloadBtn.disabled = !hasProject || submitBusy || archiveBusy;
+    if (exportClientHtmlBtn) exportClientHtmlBtn.disabled = !hasSelected || exportBusy;
     if (exportHtmlBtn) exportHtmlBtn.disabled = !hasSelected || exportBusy;
     if (exportCsvBtn) exportCsvBtn.disabled = !hasSelected || exportBusy;
     if (exportJsonBtn) exportJsonBtn.disabled = !hasSelected || exportBusy;
@@ -956,9 +958,10 @@
     }
   }
 
-  async function downloadPeriodicReportExport(format) {
+  async function downloadPeriodicReportExport(format, options = {}) {
     if (exportBusy) return false;
     if (!["html", "csv", "json"].includes(format)) return false;
+    const isClientHtml = format === "html" && options?.audience === "client";
 
     const projectId = Number(state.selectedProject?.id || 0);
     const reportId = Number(selectedReport?.id || 0);
@@ -988,12 +991,15 @@
     const scope = currentScope();
     const reqId = ++exportRequestId;
     const ext = format;
-    const fallbackName = `yanji-geo-periodic-report-${reportId}.${ext}`;
-    const url = `/api/v1/projects/${encodeURIComponent(projectId)}/periodic-reports/${encodeURIComponent(reportId)}/export/${encodeURIComponent(format)}`;
+    const fallbackName = isClientHtml
+      ? `yanji-geo-client-periodic-report-${reportId}.${ext}`
+      : `yanji-geo-periodic-report-${reportId}.${ext}`;
+    const querySuffix = isClientHtml ? "?audience=client" : "";
+    const url = `/api/v1/projects/${encodeURIComponent(projectId)}/periodic-reports/${encodeURIComponent(reportId)}/export/${encodeURIComponent(format)}${querySuffix}`;
 
     exportBusy = true;
     syncPeriodicReportControls();
-    showStatus(statusNode, `正在导出冻结战报（${format.toUpperCase()}）…`);
+    showStatus(statusNode, `正在导出${isClientHtml ? "客户版战报" : "冻结战报"}（${format.toUpperCase()}）…`);
 
     try {
       const headers = typeof GEO.authHeaders === "function" ? GEO.authHeaders() : {};
@@ -1085,6 +1091,9 @@
       }
     });
 
+    byId("periodicReportExportClientHtmlButton")?.addEventListener("click", () => {
+      void downloadPeriodicReportExport("html", { audience: "client" });
+    });
     byId("periodicReportExportHtmlButton")?.addEventListener("click", () => {
       void downloadPeriodicReportExport("html");
     });

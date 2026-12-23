@@ -1783,6 +1783,120 @@ class ClientPeriodicReportTest extends TestCase
         $this->assertNotFalse(json_encode(['url' => $trailingParen]));
     }
 
+    public function test_client_html_export_uses_plain_language_normalizes_legacy_diagnosis_name_and_isolates_tenants(): void
+    {
+        [$tenantA, $adminA] = $this->createTenantAdmin('periodic-client-a');
+        [$tenantB, $adminB] = $this->createTenantAdmin('periodic-client-b');
+        $projectA = $this->createProjectFor($tenantA, $adminA, '星禾传媒测试', 'https://xinghe.example.com');
+        $projectB = $this->createProjectFor($tenantA, $adminA, '星云科研测试', 'https://xingyun.example.com');
+        [$set, $ver] = $this->createQuestionSetVersion($tenantA, $projectA, $adminA, '客户汇报问集', 1, [
+            ['key' => 'q1', 'question' => '短视频内容代运营哪家靠谱？', 'is_branded' => false, 'intent_tier' => 'comparison'],
+            ['key' => 'q2', 'question' => '星禾传媒测试主营什么业务？', 'is_branded' => true, 'intent_tier' => 'research'],
+        ]);
+
+        $inPeriodAt = $this->anchorTime->subHours(2);
+        $this->seedRun($tenantA, $projectA, $adminA, [
+            'batch_id' => 'batch_client_01',
+            'question_index' => 0,
+            'question' => '短视频内容代运营哪家靠谱？',
+            'question_set_id' => $set->id,
+            'question_set_version_id' => $ver->id,
+            'question_item_key' => 'q1',
+            'intent_tier' => 'comparison',
+            'is_branded' => false,
+            'config_version' => 'geo06_v1',
+            'answer_text' => '可以参考星禾传媒测试与同行示例。<script>alert(1)</script>',
+            'created_at' => $inPeriodAt,
+            'completed_at' => $inPeriodAt->addMinute(),
+        ], [
+            ['url' => 'https://example.com/guide', 'title' => '行业参考指南'],
+        ]);
+
+        // 注入一条遗留 skill_name = 'GEO MVP Analysis' 的已完成执行记录，验证归一化。
+        TenantContext::set($tenantA);
+        SkillExecution::query()->create([
+            'tenant_id' => $tenantA->id,
+            'project_id' => $projectA->id,
+            'user_id' => $adminA->id,
+            'skill_id' => Project::GEO_ANALYSIS_SKILL_ID,
+            'skill_name' => 'GEO MVP Analysis',
+            'category' => 'geo-strategy',
+            'status' => 'completed',
+            'created_at' => $inPeriodAt,
+            'completed_at' => $inPeriodAt->addMinutes(2),
+        ]);
+        TenantContext::forget();
+
+        Sanctum::actingAs($adminA, ['*']);
+        $createRes = $this->forTenant($tenantA)->postJson("/api/v1/projects/{$projectA->id}/periodic-reports", [
+            'title' => '星禾传媒测试 12 月战报',
+            'notes_summary' => '本期总结 <script>alert(2)</script>',
+            'period_start' => $inPeriodAt->format('Y-m-d'),
+            'period_end' => $inPeriodAt->format('Y-m-d'),
+            'question_set_version_id' => $ver->id,
+            'config_version' => 'geo06_v1',
+        ])->assertCreated();
+
+        $reportId = (int) $createRes->json('data.id');
+
+        // 客户版 HTML 导出
+        $clientRes = $this->forTenant($tenantA)
+            ->get("/api/v1/projects/{$projectA->id}/periodic-reports/{$reportId}/export/html?audience=client")
+            ->assertOk();
+        $this->assertSame('text/html; charset=UTF-8', $clientRes->headers->get('Content-Type'));
+        $this->assertSame(\App\Services\Reports\ClientPeriodicReportExporter::HTML_CSP, $clientRes->headers->get('Content-Security-Policy'));
+        $this->assertStringContainsString('client-periodic-report-', (string) $clientRes->headers->get('Content-Disposition'));
+
+        $clientHtml = (string) $clientRes->getContent();
+        $this->assertStringContainsString('按需求找服务商时被提到', $clientHtml);
+        $this->assertStringContainsString('推荐露出占比（测试样本）', $clientHtml);
+        $this->assertStringContainsString('AI 查资料最常参考的网站', $clientHtml);
+        $this->assertStringContainsString('附录 · 统计口径与诚信说明', $clientHtml);
+        $this->assertStringContainsString('综合诊断', $clientHtml);
+        $this->assertStringContainsString('&lt;script&gt;alert(1)&lt;/script&gt;', $clientHtml);
+        $this->assertStringContainsString('&lt;script&gt;alert(2)&lt;/script&gt;', $clientHtml);
+
+        foreach (['<script>', 'geo06_v1', 'ecfg_', 'Unbranded', 'Branded', 'Retrieval Sources', 'Answer Citations', '已确认幻觉', 'GEO MVP Analysis'] as $forbidden) {
+            $this->assertStringNotContainsString($forbidden, $clientHtml, "客户版周期战报不应出现内部术语: {$forbidden}");
+        }
+
+        // 即使历史冻结快照里保留了旧字符串 'GEO MVP Analysis'，导出审计版和客户版也必须归一化为 '综合诊断'。
+        TenantContext::set($tenantA);
+        $reportModel = ProjectPeriodicReport::query()->findOrFail($reportId);
+        $legacyPayload = $reportModel->snapshot_payload;
+        $legacyPayload['completed_work']['skill_executions']['by_skill'] = [
+            ['skill_id' => Project::GEO_ANALYSIS_SKILL_ID, 'skill_name' => 'GEO MVP Analysis', 'count' => 1],
+        ];
+        \Illuminate\Support\Facades\DB::table('project_periodic_reports')
+            ->where('id', $reportId)
+            ->update(['snapshot_payload' => json_encode($legacyPayload, JSON_UNESCAPED_UNICODE)]);
+        TenantContext::forget();
+
+        $auditHtml = (string) $this->forTenant($tenantA)
+            ->get("/api/v1/projects/{$projectA->id}/periodic-reports/{$reportId}/export/html")
+            ->assertOk()
+            ->getContent();
+        $this->assertStringContainsString('综合诊断', $auditHtml);
+        $this->assertStringNotContainsString('GEO MVP Analysis', $auditHtml);
+
+        $clientLegacyHtml = (string) $this->forTenant($tenantA)
+            ->get("/api/v1/projects/{$projectA->id}/periodic-reports/{$reportId}/export/html?audience=client")
+            ->assertOk()
+            ->getContent();
+        $this->assertStringContainsString('综合诊断', $clientLegacyHtml);
+        $this->assertStringNotContainsString('GEO MVP Analysis', $clientLegacyHtml);
+
+        // 跨项目与跨租户隔离
+        $this->forTenant($tenantA)
+            ->get("/api/v1/projects/{$projectB->id}/periodic-reports/{$reportId}/export/html?audience=client")
+            ->assertNotFound();
+
+        Sanctum::actingAs($adminB, ['*']);
+        $this->forTenant($tenantB)
+            ->get("/api/v1/projects/{$projectA->id}/periodic-reports/{$reportId}/export/html?audience=client")
+            ->assertNotFound();
+    }
+
     private function forTenant(Tenant $tenant): self
     {
         return $this

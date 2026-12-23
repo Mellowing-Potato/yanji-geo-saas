@@ -10,6 +10,7 @@
                                  包括报告打不开的时候 —— 那正是最需要退出去的时候。 --}}
                             <div id="resultPageActions" hidden>
                                 <button class="button secondary small" type="button" data-result-action="edit">编辑报告</button>
+                                <button class="button secondary small" id="resultClientHtmlBtn" type="button" data-result-action="client-html" hidden>导出客户版报告（HTML）</button>
                                 <button class="button small" type="button" data-result-action="download">下载正文</button>
                                 <button class="button secondary small" id="readerFocus" type="button" aria-pressed="false">专注阅读</button>
                                 <button class="button secondary small" id="readerOutlineToggle" type="button" hidden aria-expanded="true" aria-controls="readerOutline">收起目录</button>
