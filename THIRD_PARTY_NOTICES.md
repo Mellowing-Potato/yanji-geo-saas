@@ -304,7 +304,7 @@ Alpine 的包源、版本、origin 与 aports 提交在运行时清单中，可�
 | pip | 26.2 | MIT |
 | pycparser | 3.12 | BSD-3-Clause |
 | pydyf | 0.13.0 | BSD License |
-| pypdf | 7.0.1 | BSD-3-Clause |
+| pypdf | 7.2.0 | BSD-3-Clause |
 | pyphen | 0.18.1 | GNU General Public License v2 or later (GPLv2+) / GNU Lesser General Public License v2 or later (LGPLv2+) / Mozilla Public License 1.1 (MPL 1.1) |
 | python-docx | 1.2.0 | MIT |
 | reportlab | 5.0.0 | BSD license (see license.txt for details), Copyright (c) 2000-2025, ReportLab Inc. |

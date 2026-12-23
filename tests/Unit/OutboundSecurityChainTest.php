@@ -693,4 +693,61 @@ class OutboundSecurityChainTest extends TestCase
             }
         });
     }
+
+    public function test_final_policy_safely_decompresses_bounded_gzip_and_deflate_and_blocks_zip_bombs_or_unsupported_encodings(): void
+    {
+        $policy = new \App\Services\Outbound\FinalOutboundSecurityPolicy(static fn (bool $needsPin): bool => true);
+        $target = new ResolvedOutboundTarget('https://example.com/', 'https', 'example.com', 443, ['93.184.216.34'], '93.184.216.34');
+
+        $invoke = static function (
+            string $encoding,
+            string $rawWireBody,
+            int $maxBytes,
+            bool $streaming = false,
+            array $extraHeaders = [],
+        ) use ($policy, $target): \Psr\Http\Message\ResponseInterface {
+            $headers = array_merge($encoding !== '' ? ['Content-Encoding' => $encoding] : [], $extraHeaders);
+            $psrRequest = new \GuzzleHttp\Psr7\Request('GET', $target->url);
+            $handler = static function (\Psr\Http\Message\RequestInterface $req, array $options) use ($headers, $rawWireBody): \Psr\Http\Message\ResponseInterface {
+                $psrResp = new PsrResponse(200, $headers, $rawWireBody);
+                if (isset($options['on_headers']) && is_callable($options['on_headers'])) {
+                    ($options['on_headers'])($psrResp);
+                }
+
+                return $psrResp;
+            };
+            $middleware = $policy->fixedTargetMiddleware(['timeout' => 5, 'connect_timeout' => 3], $target, 'GET', false, $maxBytes, $streaming);
+
+            return $middleware($handler)($psrRequest, ['geo_response_max_bytes' => $maxBytes, 'stream' => $streaming]);
+        };
+
+        // 1. Valid gzip within limit: decompressed & Content-Encoding / stale Content-Length stripped.
+        $html = '<html><head><title>测试站点</title></head><body>'.str_repeat('内容', 50).'</body></html>';
+        $gz = gzencode($html, 6);
+        $resp = $invoke('gzip', $gz, 4096, false, ['Content-Length' => (string) strlen($gz)]);
+        $this->assertSame($html, (string) $resp->getBody());
+        $this->assertSame('', $resp->getHeaderLine('Content-Encoding'));
+        $this->assertSame('', $resp->getHeaderLine('Content-Length'));
+
+        // 2. Valid zlib-wrapped deflate & RFC 1951 raw deflate within limit.
+        $deflateZlib = gzcompress($html, 6);
+        $this->assertSame($html, (string) $invoke('deflate', $deflateZlib, 4096)->getBody());
+        $deflateRaw = gzdeflate($html, 6);
+        $this->assertSame($html, (string) $invoke('deflate', $deflateRaw, 4096)->getBody());
+
+        // 3. Zip bomb: compressed wire < maxBytes, decompressed > maxBytes => MUST block with response_too_large.
+        $bombPlain = str_repeat('A', 20000);
+        $bombWire = gzencode($bombPlain, 9);
+        $this->assertLessThan(2048, strlen($bombWire));
+        $this->assertBlockedWithReason(
+            'response_too_large',
+            fn () => $invoke('gzip', $bombWire, 2048),
+        );
+
+        // 4. Corrupted gzip, unsupported br, multi-layer encoding, and streaming gzip => MUST stay encoded_response_forbidden.
+        $this->assertBlockedWithReason('encoded_response_forbidden', fn () => $invoke('gzip', 'not-a-valid-gzip-stream', 4096));
+        $this->assertBlockedWithReason('encoded_response_forbidden', fn () => $invoke('br', 'compressed-br', 4096));
+        $this->assertBlockedWithReason('encoded_response_forbidden', fn () => $invoke('gzip, deflate', $gz, 4096));
+        $this->assertBlockedWithReason('encoded_response_forbidden', fn () => $invoke('gzip', $gz, 4096, true));
+    }
 }

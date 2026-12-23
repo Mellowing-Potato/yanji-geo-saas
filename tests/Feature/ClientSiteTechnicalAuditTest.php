@@ -618,6 +618,45 @@ XML;
         $this->assertSame(1, ProjectSiteAudit::withoutGlobalScopes()->where('project_id', $project->id)->count());
     }
 
+    public function test_encoding_and_generic_outbound_blocks_do_not_report_misleading_invalid_url(): void
+    {
+        [$tenant, $admin] = $this->createTenantAdmin('encoding-audit');
+        $project = $this->createProjectFor($tenant, $admin, '青岚测试', 'https://encoded-site.example.com/');
+
+        $this->bindFakeOutbound(
+            dnsMap: [
+                'encoded-site.example.com' => ['93.184.216.34'],
+                'blocked-site.example.com' => ['93.184.216.34'],
+            ],
+            routes: [
+                'https://encoded-site.example.com/' => ['throw_blocked' => 'encoded_response_forbidden'],
+                'https://blocked-site.example.com/' => ['throw_blocked' => 'unexpected_policy_gate'],
+            ],
+        );
+        Sanctum::actingAs($admin, ['*']);
+
+        $encRes = $this->forTenant($tenant)->postJson(
+            "/api/v1/projects/{$project->id}/site-audits",
+            ['url' => 'https://encoded-site.example.com/'],
+        )->assertStatus(422);
+        $encRes->assertJsonPath('error_code', 'unsupported_encoding');
+        $this->assertStringContainsString('压缩响应', (string) $encRes->json('message'));
+        $this->assertStringNotContainsString('http:// 或 https://', (string) $encRes->json('message'));
+
+        $genRes = $this->forTenant($tenant)->postJson(
+            "/api/v1/projects/{$project->id}/site-audits",
+            ['url' => 'https://blocked-site.example.com/'],
+        )->assertStatus(422);
+        $genRes->assertJsonPath('error_code', 'blocked');
+        $this->assertStringNotContainsString('http:// 或 https://', (string) $genRes->json('message'));
+
+        // Explicit URL syntax errors still map to invalid_url.
+        $this->forTenant($tenant)->postJson(
+            "/api/v1/projects/{$project->id}/site-audits",
+            ['url' => 'https://user:pass@example.com/'],
+        )->assertStatus(422)->assertJsonPath('error_code', 'invalid_url');
+    }
+
     /**
      * @param  array<string, list<string>>  $dnsMap
      * @param  array<string, array<string, mixed>|string>  $routes
@@ -666,6 +705,9 @@ XML;
                 $spec = $this->routes[$target->url] ?? ['status' => 404, 'body' => ''];
                 if (is_array($spec) && ! empty($spec['throw_failed'])) {
                     throw new OutboundRequestFailedException('Simulated transport timeout');
+                }
+                if (is_array($spec) && ! empty($spec['throw_blocked'])) {
+                    throw new OutboundRequestBlockedException((string) $spec['throw_blocked']);
                 }
                 if (is_string($spec)) {
                     $spec = [
