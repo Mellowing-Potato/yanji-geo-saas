@@ -114,6 +114,7 @@ const WIRED = [
   { fragment: "POST /api/v1/articles/{article}/quick-polish/apply", routeNeedle: "Route::post('articles/{article}/quick-polish/apply'", needle: "/api/v1/articles/${encodeURIComponent(articleId)}/quick-polish/apply", file: "public/geo-article-polish.js" },
   { fragment: "GET /api/v1/materials/titles?project_id=...", routeNeedle: "indexTitles", needle: "/api/v1/materials/titles${query}", file: "public/geo-title-packages.js" },
   { fragment: "GET /api/v1/articles/{article}/publish-meta", routeNeedle: "Route::get('articles/{article}/publish-meta'", needle: "/api/v1/articles/${encodeURIComponent(articleId)}/publish-meta", file: "public/geo-article-publish-meta.js" },
+  { fragment: "GET /api/v1/projects/{projectId}/visibility/question-sets/from-intent-execution/{executionId}", routeNeedle: "Route::get('projects/{projectId}/visibility/question-sets/from-intent-execution/{executionId}'", needle: "/visibility/question-sets/from-intent-execution/", file: "public/geo-visibility.js" },
 ];
 
 console.log("\n[1] 机器/冻结接口台账：登记有效且前端确实没有引用");

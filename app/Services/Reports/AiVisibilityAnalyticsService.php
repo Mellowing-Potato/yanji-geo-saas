@@ -9,6 +9,7 @@ use App\Models\AiVisibilityRun;
 use App\Models\AiVisibilitySource;
 use App\Models\Project;
 use App\Services\Geo\AiVisibility\AiVisibilityConfigurationResolver;
+use App\Services\Geo\AiVisibility\AiVisibilityQuestionSetService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
@@ -24,6 +25,7 @@ final class AiVisibilityAnalyticsService
 {
     public function __construct(
         private readonly AiVisibilityConfigurationResolver $config,
+        private readonly ?AiVisibilityQuestionSetService $questionSets = null,
     ) {}
 
     /**
@@ -215,6 +217,11 @@ final class AiVisibilityAnalyticsService
                 ];
             }
 
+            $latestPlannedSamples = (int) ($batches[0]['planned_samples'] ?? 1);
+            $health = $version
+                ? ($this->questionSets ?? new AiVisibilityQuestionSetService($this->config))->evaluateVersionHealth($version, $latestPlannedSamples)
+                : null;
+
             $cohorts[] = [
                 'cohort_key' => $latestRun->question_set_version_id.':'.$latestRun->config_version,
                 'question_set_id' => $latestRun->question_set_id,
@@ -233,6 +240,7 @@ final class AiVisibilityAnalyticsService
                 'model' => $latestRun->model,
                 'latest_run_at' => optional($latestRun->created_at)->toIso8601String(),
                 'batch_count' => count($batches),
+                'health' => $health,
                 'denominator' => $this->denominatorMetrics($cohortRuns, $brandTerms, includeBrandRate: false),
                 'by_brand_hint' => $this->stratifyByBrandHint($cohortRuns, $brandTerms),
                 'by_intent_tier' => $this->stratifyByIntentTier($cohortRuns, $brandTerms),

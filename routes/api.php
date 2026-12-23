@@ -589,6 +589,10 @@ Route::prefix('v1')
         Route::get('visibility/question-sets/{questionSetId}/export', [AiVisibilityQuestionSetController::class, 'export'])
             ->whereNumber('questionSetId')
             ->middleware('can:project:view', 'scope:projects:read');
+        Route::get('projects/{projectId}/visibility/question-sets/from-intent-execution/{executionId}', [AiVisibilityQuestionSetController::class, 'fromIntentExecution'])
+            ->whereNumber('projectId')
+            ->whereNumber('executionId')
+            ->middleware('can:project:view', 'scope:projects:read');
         Route::match(['put', 'patch'], 'visibility/question-sets/{questionSetId}', [AiVisibilityQuestionSetController::class, 'update'])
             ->whereNumber('questionSetId')
             ->middleware('can:project:create', 'scope:projects:write');

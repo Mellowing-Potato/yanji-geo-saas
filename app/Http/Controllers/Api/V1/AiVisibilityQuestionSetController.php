@@ -7,6 +7,7 @@ use App\Models\AiVisibilityQuestionSet;
 use App\Models\AiVisibilityQuestionSetItem;
 use App\Models\AiVisibilityQuestionSetVersion;
 use App\Models\Project;
+use App\Models\SkillExecution;
 use App\Services\Geo\AiVisibility\AiVisibilityConfigurationResolver;
 use App\Services\Geo\AiVisibility\AiVisibilityQuestionSetService;
 use App\Services\Geo\AiVisibility\AiVisibilityQuestionSetTableCodec;
@@ -50,8 +51,25 @@ class AiVisibilityQuestionSetController extends Controller
             ->orderByDesc('id')
             ->get();
 
+        $intentExecutions = SkillExecution::query()
+            ->where('project_id', $project->id)
+            ->where('skill_id', 'yao-geo-intent-miner')
+            ->where('status', 'completed')
+            ->orderByDesc('id')
+            ->limit(10)
+            ->get(['id', 'skill_name', 'output_data', 'created_at'])
+            ->map(fn (SkillExecution $exec): array => [
+                'id' => $exec->id,
+                'skill_name' => $exec->skill_name ?: 'AI 搜索意图挖掘',
+                'created_at' => optional($exec->created_at)->toIso8601String(),
+                'question_count_hint' => $this->service->countIntentQuestionsHint($exec),
+            ])
+            ->values()
+            ->all();
+
         return response()->json([
             'data' => $sets->map(fn (AiVisibilityQuestionSet $set): array => $this->serializeSet($set, includeVersionItems: false))->values()->all(),
+            'intent_executions' => $intentExecutions,
             'limits' => [
                 'max_questions' => $this->config->maxCohortQuestions(),
                 'default_sample_count' => AiVisibilityQuestionSet::DEFAULT_SAMPLE_COUNT,
@@ -202,9 +220,21 @@ class AiVisibilityQuestionSetController extends Controller
         $this->assertEnabled();
 
         $validated = $request->validate([
+            'project_id' => ['nullable', 'integer', 'min:1'],
             'file' => ['nullable', 'file', 'max:5120', 'required_without:csv_text'],
             'csv_text' => ['nullable', 'string', 'max:500000', 'required_without:file'],
         ]);
+
+        $brandTerms = [];
+        if (! empty($validated['project_id'])) {
+            $project = Project::query()->whereKey((int) $validated['project_id'])->first();
+            if (! $project) {
+                throw ValidationException::withMessages([
+                    'project_id' => 'The selected project_id is invalid.',
+                ]);
+            }
+            $brandTerms = $this->service->brandTerms($project);
+        }
 
         $maxQuestions = $this->config->maxCohortQuestions();
 
@@ -214,20 +244,52 @@ class AiVisibilityQuestionSetController extends Controller
                 $uploaded->getRealPath(),
                 (string) $uploaded->getClientOriginalName(),
                 $maxQuestions,
+                $brandTerms,
             );
         } else {
-            $parsed = $this->tableCodec->parseCsvText((string) ($validated['csv_text'] ?? ''), $maxQuestions);
+            $parsed = $this->tableCodec->parseCsvText((string) ($validated['csv_text'] ?? ''), $maxQuestions, $brandTerms);
         }
 
         return response()->json([
             'message' => '已解析 '.count($parsed['items']).' 条候选监测问题，请人工核对品牌词标记与意图分层后再保存问集。',
             'data' => [
                 'items' => $parsed['items'],
+                'brand_auto_detected' => (bool) ($parsed['brand_auto_detected'] ?? false),
+                'health' => $this->service->evaluateHealth($parsed['items'], AiVisibilityQuestionSet::DEFAULT_SAMPLE_COUNT),
                 'warnings' => $parsed['warnings'],
                 'skipped_count' => $parsed['skipped_count'],
                 'total_rows' => $parsed['total_rows'],
                 'max_questions' => $maxQuestions,
             ],
+        ]);
+    }
+
+    /**
+     * GET /api/v1/projects/{projectId}/visibility/question-sets/from-intent-execution/{executionId}
+     * 只读抽取指定意图挖掘报告题库草稿（0 模型调用、0 写库）。
+     */
+    public function fromIntentExecution(int $projectId, int $executionId): JsonResponse
+    {
+        $this->assertEnabled();
+
+        $project = Project::query()->whereKey($projectId)->firstOrFail();
+
+        $execution = SkillExecution::query()
+            ->where('project_id', $project->id)
+            ->where('skill_id', 'yao-geo-intent-miner')
+            ->whereKey($executionId)
+            ->firstOrFail();
+
+        if ($execution->status !== 'completed') {
+            throw ValidationException::withMessages([
+                'execution_id' => '所选意图挖掘报告尚未完成，暂无法抽取题库草稿。',
+            ]);
+        }
+
+        return response()->json([
+            'incurs_charge' => false,
+            'requires_user_confirmation' => true,
+            'data' => $this->service->extractDraftFromIntentExecution($project, $execution),
         ]);
     }
 
@@ -314,6 +376,7 @@ class AiVisibilityQuestionSetController extends Controller
             'unbranded_count' => $version->unbranded_count,
             'content_hash' => $version->content_hash,
             'change_summary' => $version->change_summary,
+            'health' => $this->service->evaluateVersionHealth($version, AiVisibilityQuestionSet::DEFAULT_SAMPLE_COUNT),
             'created_at' => optional($version->created_at)->toIso8601String(),
         ];
 
