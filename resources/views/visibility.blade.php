@@ -348,6 +348,8 @@
                     </select>
                     <button type="button" class="btn ghost" id="newQuestionSetBtn">新建问集</button>
                     <button type="button" class="btn ghost" id="importSuggestionsToSetBtn">导入项目候选问题（草稿）</button>
+                    <select id="intentExecutionSelect" aria-label="选择意图挖掘报告" hidden></select>
+                    <button type="button" class="btn ghost" id="prefillFromIntentBtn" disabled>从意图挖掘报告预填</button>
                     <button type="button" class="btn ghost" id="importQuestionSetFileBtn">导入 CSV / Excel</button>
                     <input type="file" id="questionSetImportFile" accept=".csv,.xlsx" hidden>
                     <button type="button" class="btn ghost" id="downloadQuestionSetTemplateBtn">下载导入模板</button>
@@ -356,6 +358,7 @@
                 </div>
                 <p class="fld-help" id="editorVersionInfo">正在新建固定问集：人工确认保存后将生成不可变版本 v1。</p>
                 <p class="form-msg" id="questionSetMsg" role="status" aria-live="polite"></p>
+                <div class="gv-subcard" id="intentPrefillDrawer" hidden></div>
                 <form id="questionSetForm" class="run-form">
                     <div class="gv-form-grid">
                         <label class="fld" for="questionSetName">
@@ -372,6 +375,7 @@
                     </div>
                     <div class="gv-items-list" id="questionSetItemsHost"></div>
                     <span class="fld-help cost-help" id="questionSetCountHelp">已配置 0 / {{ max(1, min(\App\Models\AiVisibilityQuestionSet::MAX_QUESTIONS, (int) config('geo.visibility.max_cohort_questions', \App\Models\AiVisibilityQuestionSet::MAX_QUESTIONS))) }} 题。</span>
+                    <div class="gv-budget-box" id="questionSetHealthBox" aria-live="polite" hidden></div>
                     <label class="gv-check-row" for="questionSetConfirmed">
                         <input type="checkbox" id="questionSetConfirmed">
                         <span>我已人工核对以上题目文本、是否含品牌提示（branded / unbranded）与意图分层（研究 / 对比 / 购买），确认保存不可变版本</span>

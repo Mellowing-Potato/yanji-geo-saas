@@ -63,9 +63,10 @@ const elementIds = [
   'cohortRunPanel', 'cohortRunForm', 'cohortProjectId', 'cohortSetSelect', 'cohortVersionSelect',
   'cohortSampleCount', 'cohortBudgetPreview', 'cohortBudgetConfirmed', 'cohortBudgetConfirmLabel', 'cohortSubmitBtn',
   'questionSetPanel', 'editorSetSelect', 'newQuestionSetBtn', 'importSuggestionsToSetBtn',
+  'intentExecutionSelect', 'prefillFromIntentBtn', 'intentPrefillDrawer',
   'importQuestionSetFileBtn', 'questionSetImportFile', 'downloadQuestionSetTemplateBtn', 'exportQuestionSetCsvBtn', 'addQuestionSetItemBtn',
   'editorVersionInfo', 'questionSetMsg', 'questionSetForm', 'questionSetName', 'questionSetLocale',
-  'questionSetItemsHost', 'questionSetCountHelp', 'questionSetConfirmed', 'saveQuestionSetBtn',
+  'questionSetItemsHost', 'questionSetCountHelp', 'questionSetHealthBox', 'questionSetConfirmed', 'saveQuestionSetBtn',
 ];
 
 const nodes = new Map(elementIds.map((id) => ['#' + id, makeElement(id)]));
@@ -85,9 +86,11 @@ const sessionStorage = {
 const requests = [];
 const deferredQuestionSets = new Map();
 const deferredSummaries = new Map();
+const deferredIntentPrefills = [];
 const deferredCohortSaves = [];
 const deferredRunPosts = [];
 const downloads = [];
+let deferIntentPrefill = false;
 
 let project11Sets = [];
 let project22Sets = [{
@@ -161,6 +164,9 @@ function fakeFetch(path, options = {}) {
     }
     return Promise.resolve(response({
       data: pid === 11 ? project11Sets : project22Sets,
+      intent_executions: pid === 11 ? [
+        { id: 88, skill_name: 'AI 搜索意图挖掘', created_at: '2026-12-20T10:00:00+08:00', question_count_hint: 3 },
+      ] : [],
       limits: { max_questions: 20, default_sample_count: 1, max_sample_count: 3 },
       current_config_preview: {
         configured: true,
@@ -178,14 +184,51 @@ function fakeFetch(path, options = {}) {
     return Promise.resolve(found ? response({ data: found }) : response({ message: 'Not Found' }, 404));
   }
 
+  if (method === 'GET' && /^\/api\/v1\/projects\/\d+\/visibility\/question-sets\/from-intent-execution\/\d+/.test(path)) {
+    const buildIntentPayload = () => ({
+      incurs_charge: false,
+      requires_user_confirmation: true,
+      data: {
+        execution_id: 88,
+        project_id: 11,
+        extraction_source: 'structured_question_bank',
+        total_extracted: 3,
+        unbranded_count: 2,
+        branded_count: 1,
+        default_selected_count: 2,
+        health: {
+          level: 'lightweight_baseline',
+          level_label: '轻量摸底',
+          total_count: 2,
+          unbranded_count: 2,
+          branded_count: 0,
+          unbranded_ratio: 1.0,
+          min_swing_pct: 50.0,
+          planned_samples: 1,
+          warnings: [{ code: 'lightweight_sample_size', severity: 'info', message: '轻量摸底样本（单题即影响 50%），正式基线建议 ≥ 20 道非品牌泛词' }],
+        },
+        items: [
+          { source_question_id: 'Q001', question: '意图挖掘非品牌问题 A', source_cluster: '选型购买', priority: 'P0', is_branded: false, brand_type: 'unbranded', intent_tier: 'purchase', default_selected: true },
+          { source_question_id: 'Q002', question: '青松智造核心优势是什么？', source_cluster: '品牌认知', priority: 'P0', is_branded: true, brand_type: 'branded', intent_tier: 'research', default_selected: false },
+          { source_question_id: 'Q003', question: '意图挖掘非品牌问题 B', source_cluster: '方案对比', priority: 'P1', is_branded: false, brand_type: 'unbranded', intent_tier: 'comparison', default_selected: true },
+        ],
+      },
+    });
+    if (deferIntentPrefill) {
+      return new Promise((res) => deferredIntentPrefills.push((payload) => res(response(payload))));
+    }
+    return Promise.resolve(response(buildIntentPayload()));
+  }
+
   if (method === 'POST' && path === '/api/v1/visibility/question-sets/import-preview') {
     return Promise.resolve(response({
       data: {
         items: [
-          { question: '表格导入非品牌问题一', brand_type: 'unbranded', intent_tier: 'research', priority: 'P0', source_cluster: '选型' },
-          { question: '表格导入品牌对比问题二', brand_type: 'branded', intent_tier: 'comparison', priority: 'P1', source_cluster: '对比' },
+          { question: '表格导入非品牌问题一', brand_type: 'unbranded', intent_tier: 'research', priority: 'P0', source_cluster: '选型', brand_auto_detected: true },
+          { question: '表格导入品牌对比问题二', brand_type: 'branded', intent_tier: 'comparison', priority: 'P1', source_cluster: '对比', brand_auto_detected: true },
         ],
-        warnings: ['第 4 行与前文重复，已自动去重。'],
+        brand_auto_detected: true,
+        warnings: ['表格缺少「是否含品牌词」列，已按项目品牌词预判；自动识别，保存前请人工复核。', '第 4 行与前文重复，已自动去重。'],
         skipped_count: 1,
         total_rows: 3,
         max_questions: 100,
@@ -462,6 +505,12 @@ check('导入后保留品牌词与意图分层标注并统计各层数量',
   nodes.get('#questionSetCountHelp').textContent.includes('已配置 3 / 20 题')
   && nodes.get('#questionSetCountHelp').textContent.includes('含品牌词 1 · 非品牌词 2')
   && nodes.get('#questionSetCountHelp').textContent.includes('研究 1 / 对比 1 / 购买 1'));
+check('PR-1B 问集健康度盒实时展示软告警且不硬阻断人工确认保存',
+  nodes.get('#questionSetHealthBox').hidden === false
+  && nodes.get('#questionSetHealthBox').innerHTML.includes('需注意口径')
+  && nodes.get('#questionSetHealthBox').innerHTML.includes('含品牌词占比偏高')
+  && nodes.get('#questionSetHealthBox').innerHTML.includes('轻量摸底样本')
+  && !/\sstyle=/i.test(nodes.get('#questionSetHealthBox').innerHTML));
 check('未勾选人工确认时保存按钮保持禁用',
   nodes.get('#questionSetConfirmed').checked === false && nodes.get('#saveQuestionSetBtn').disabled === true);
 
@@ -495,7 +544,9 @@ check('保存成功后自动加载 v1 固定问集并展示默认采样预算（
   nodes.get('#cohortSetSelect').value === '1101'
   && nodes.get('#cohortVersionSelect').value === '1110'
   && nodes.get('#cohortBudgetPreview').innerHTML.includes('3 题 × 1 次采样 = 3 次独立联网监测')
-  && nodes.get('#cohortBudgetPreview').innerHTML.includes('cfg_1122334455667788'));
+  && nodes.get('#cohortBudgetPreview').innerHTML.includes('cfg_1122334455667788')
+  && nodes.get('#cohortBudgetPreview').innerHTML.includes('单次采样受大模型随机波动影响较大')
+  && !/\sstyle=/i.test(nodes.get('#cohortBudgetPreview').innerHTML));
 
 // 2. 编辑既有问集题目文本后保存为 v2，保留原 item_key。
 nodes.get('#editorSetSelect').value = '1101';
@@ -536,7 +587,8 @@ check('修改重复采样次数立即取消预算确认并重算 3 × 3 = 9 次�
   nodes.get('#cohortBudgetConfirmed').checked === false
   && nodes.get('#cohortSubmitBtn').disabled === true
   && nodes.get('#cohortBudgetPreview').innerHTML.includes('3 题 × 3 次采样 = 9 次独立联网监测')
-  && nodes.get('#cohortBudgetPreview').innerHTML.includes('含品牌词 3 次 · 非品牌词 6 次'));
+  && nodes.get('#cohortBudgetPreview').innerHTML.includes('含品牌词 3 次 · 非品牌词 6 次')
+  && !nodes.get('#cohortBudgetPreview').innerHTML.includes('单次采样受大模型随机波动影响较大'));
 
 // 4. 重复提交与自由提问跨表单互斥 + 5xx 未决幂等键保护。
 runPostErrorStatus = 503;
@@ -663,11 +715,78 @@ nodes.get('#questionSetConfirmed').checked = true;
 nodes.get('#questionSetImportFile').files = [{ name: '100-questions.xlsx' }];
 nodes.get('#questionSetImportFile').trigger('change');
 await flush();
+const importPreviewReq = requests.find((r) => r.method === 'POST' && r.path === '/api/v1/visibility/question-sets/import-preview');
+const importFormEntries = importPreviewReq && importPreviewReq.body && importPreviewReq.body.entries ? importPreviewReq.body.entries : [];
 check('表格导入预览仅填充草稿题目并取消人工确认勾选，不自动落库或跑监测',
-  requests.some((r) => r.method === 'POST' && r.path === '/api/v1/visibility/question-sets/import-preview')
+  Boolean(importPreviewReq)
+  && importFormEntries.some(([k, v]) => k === 'project_id' && String(v) === '22')
   && nodes.get('#questionSetItemsHost').innerHTML.includes('表格导入非品牌问题一')
   && nodes.get('#questionSetConfirmed').checked === false
-  && nodes.get('#questionSetMsg').textContent.includes('已从表格导入 2 条候选问题到草稿'));
+  && nodes.get('#questionSetMsg').textContent.includes('已从表格导入 2 条候选问题到草稿')
+  && nodes.get('#questionSetMsg').textContent.includes('自动识别'));
+
+// 5c. PR-1B：从意图挖掘报告只读预填草稿 + 切项目丢弃迟到响应。
+deferProject11 = false;
+nodes.get('#projectId').value = '11';
+nodes.get('#projectId').trigger('change');
+await flush();
+check('PR-1B 检测到已完成意图挖掘报告时启用预填按钮并填充报告选择器',
+  nodes.get('#prefillFromIntentBtn').disabled === false
+  && nodes.get('#intentExecutionSelect').value === '88'
+  && nodes.get('#intentExecutionSelect').hidden === false);
+
+const postCountBeforeIntent = requests.filter((r) => r.method === 'POST' && r.path === '/api/v1/visibility/question-sets').length;
+nodes.get('#prefillFromIntentBtn').trigger('click');
+await flush();
+const drawerHtml = nodes.get('#intentPrefillDrawer').innerHTML;
+check('PR-1B 点击预填调用只读抽取端点，默认仅勾选非品牌题且零内联 style',
+  requests.some((r) => r.method === 'GET' && r.path === '/api/v1/projects/11/visibility/question-sets/from-intent-execution/88')
+  && nodes.get('#intentPrefillDrawer').hidden === false
+  && drawerHtml.includes('意图挖掘非品牌问题 A')
+  && drawerHtml.includes('青松智造核心优势是什么？')
+  && drawerHtml.includes('id="applyIntentPrefillBtn"')
+  && !/\sstyle=/i.test(drawerHtml));
+
+nodes.get('#intentPrefillDrawer').trigger('click', {
+  target: {
+    closest(sel) {
+      if (sel === '#applyIntentPrefillBtn') return { id: 'applyIntentPrefillBtn' };
+      return null;
+    },
+  },
+});
+const postCountAfterIntent = requests.filter((r) => r.method === 'POST' && r.path === '/api/v1/visibility/question-sets').length;
+check('PR-1B 应用已勾选意图题仅写入草稿、重置确认勾选且不自动 POST 保存',
+  nodes.get('#intentPrefillDrawer').hidden === true
+  && nodes.get('#questionSetItemsHost').innerHTML.includes('意图挖掘非品牌问题 A')
+  && nodes.get('#questionSetItemsHost').innerHTML.includes('意图挖掘非品牌问题 B')
+  && !nodes.get('#questionSetItemsHost').innerHTML.includes('青松智造核心优势是什么？')
+  && nodes.get('#questionSetConfirmed').checked === false
+  && postCountAfterIntent === postCountBeforeIntent);
+
+// 意图预填请求在途切项目：迟到响应必须被丢弃
+deferIntentPrefill = true;
+nodes.get('#prefillFromIntentBtn').trigger('click');
+nodes.get('#projectId').value = '22';
+nodes.get('#projectId').trigger('change');
+await flush();
+deferredIntentPrefills.shift()({
+  data: {
+    execution_id: 88,
+    project_id: 11,
+    extraction_source: 'structured_question_bank',
+    total_extracted: 1,
+    unbranded_count: 1,
+    branded_count: 0,
+    default_selected_count: 1,
+    items: [{ source_question_id: 'Q999', question: '迟到意图题不应泄漏', source_cluster: '泄漏', priority: 'P0', is_branded: false, brand_type: 'unbranded', intent_tier: 'research', default_selected: true }],
+  },
+});
+await flush();
+check('PR-1B 切换项目后丢弃迟到的意图挖掘预填响应',
+  nodes.get('#intentPrefillDrawer').hidden === true
+  && !nodes.get('#intentPrefillDrawer').innerHTML.includes('迟到意图题不应泄漏'));
+deferIntentPrefill = false;
 
 // 6. 内存反向对照：移除迟到响应守卫时，旧项目响应确实会污染当前项目概览（证明上述断言非空转）。
 const unguardedSource = instrumented.replace(

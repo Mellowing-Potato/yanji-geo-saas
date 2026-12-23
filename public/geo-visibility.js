@@ -1253,6 +1253,9 @@
   var cohortState = {
     projectId: null,
     sets: [],
+    intentExecutions: [],
+    intentPrefillCandidates: [],
+    intentPrefillRequestSeq: 0,
     versionCache: {},
     configPreview: null,
     editingSetId: null,
@@ -1317,12 +1320,17 @@
     cohortState.setsRequestSeq += 1;
     cohortState.detailRequestSeq += 1;
     cohortState.summaryRequestSeq += 1;
+    cohortState.intentPrefillRequestSeq += 1;
     cohortState.projectId = projectId ? Number(projectId) : null;
     cohortState.sets = [];
+    cohortState.intentExecutions = [];
+    cohortState.intentPrefillCandidates = [];
     cohortState.versionCache = {};
     cohortState.editingSetId = null;
     cohortState.draftItems = [defaultDraftItem()];
     cohortState.summaryData = null;
+    renderIntentExecutionChoices();
+    closeIntentPrefillDrawer();
 
     syncMirroredProjectSelects(cohortState.projectId);
 
@@ -1386,6 +1394,7 @@
     return apiGet('/api/v1/visibility/question-sets?project_id=' + encodeURIComponent(projectId)).then(function (payload) {
       if (reqSeq !== cohortState.setsRequestSeq || Number(currentProjectId()) !== Number(projectId)) return;
       cohortState.sets = Array.isArray(payload && payload.data) ? payload.data : [];
+      cohortState.intentExecutions = Array.isArray(payload && payload.intent_executions) ? payload.intent_executions : [];
       cohortState.configPreview = (payload && payload.current_config_preview) || null;
       cohortState.sets.forEach(function (setItem) {
         if (setItem && setItem.current_version && setItem.current_version.id) {
@@ -1394,6 +1403,7 @@
       });
       renderCohortSelectors(preferredSetId);
       renderEditorSetChoices(cohortState.editingSetId);
+      renderIntentExecutionChoices();
     }).catch(function (err) {
       if (err && err.identityChanged) return;
       if (reqSeq !== cohortState.setsRequestSeq || Number(currentProjectId()) !== Number(projectId)) return;
@@ -1510,6 +1520,210 @@
     };
   }
 
+  /* ── PR-1B：问集健康度评估（纯确定性软警告）与意图挖掘报告预填 ── */
+  function evaluateQuestionSetHealth(brandedCount, unbrandedCount, plannedSamples) {
+    var bCount = Math.max(0, Number(brandedCount) || 0);
+    var uCount = Math.max(0, Number(unbrandedCount) || 0);
+    var samples = Math.max(1, Number(plannedSamples) || 1);
+    var total = bCount + uCount;
+    var ratio = total > 0 ? Math.round((uCount / total) * 10000) / 10000 : null;
+    var swing = uCount > 0 ? Math.round((100 / uCount) * 10) / 10 : null;
+    var warnings = [];
+
+    if (uCount === 0) {
+      warnings.push({ code: 'no_unbranded_questions', severity: 'high', message: '缺少非品牌词，无法评估自然品类可见性' });
+    } else if (ratio !== null && ratio < 0.70) {
+      warnings.push({ code: 'high_branded_ratio', severity: 'warn', message: '含品牌词占比偏高（>30%），对外评估请严格仅看非品牌分层' });
+    }
+    if (uCount > 0 && uCount < 15) {
+      var swingText = swing % 1 === 0 ? String(Math.round(swing)) : swing.toFixed(1);
+      warnings.push({ code: 'lightweight_sample_size', severity: 'info', message: '轻量摸底样本（单题即影响 ' + swingText + '%），正式基线建议 ≥ 20 道非品牌泛词' });
+    }
+    if (samples < 2) {
+      warnings.push({ code: 'single_sample_variance', severity: 'info', message: '单次采样受大模型随机波动影响较大，正式复测建议 2–3 次采样' });
+    }
+
+    var level = 'healthy';
+    var levelLabel = '标准基线';
+    if (uCount === 0 || (ratio !== null && ratio < 0.70)) {
+      level = 'caution';
+      levelLabel = '需注意口径';
+    } else if (uCount < 15 || samples < 2) {
+      level = 'lightweight_baseline';
+      levelLabel = '轻量摸底';
+    }
+
+    return {
+      level: level,
+      level_label: levelLabel,
+      total_count: total,
+      unbranded_count: uCount,
+      branded_count: bCount,
+      unbranded_ratio: ratio,
+      min_swing_pct: swing,
+      planned_samples: samples,
+      warnings: warnings
+    };
+  }
+
+  function healthPillClass(level) {
+    if (level === 'healthy') return 'pill ok';
+    if (level === 'caution') return 'pill warn';
+    return 'pill neutral';
+  }
+
+  function renderHealthSummaryHtml(health) {
+    if (!health || !health.total_count) return '';
+    var ratioText = health.unbranded_ratio != null ? fmtPct(health.unbranded_ratio) : '—';
+    var head = '<div><span class="' + healthPillClass(health.level) + '">' + esc(health.level_label || '轻量摸底') + '</span> ' +
+      '<span class="muted">非品牌词占比 ' + esc(ratioText) + '（非品牌 ' + fmtInt(health.unbranded_count || 0) + ' / 品牌 ' + fmtInt(health.branded_count || 0) + '）· 采样 ' + fmtInt(health.planned_samples || 1) + ' 轮</span></div>';
+    var warns = Array.isArray(health.warnings) ? health.warnings : [];
+    if (!warns.length) {
+      return head + '<div class="muted">问集结构与采样轮次达到正式基线建议，可直接保存或发起监测。</div>';
+    }
+    var listHtml = warns.map(function (w) {
+      var cls = w.severity === 'high' ? 'form-msg err' : (w.severity === 'warn' ? 'form-msg warn' : 'fld-help');
+      return '<div class="' + cls + '">· ' + esc(w.message) + '</div>';
+    }).join('');
+    return head + listHtml;
+  }
+
+  function renderIntentExecutionChoices() {
+    var sel = $('#intentExecutionSelect'), btn = $('#prefillFromIntentBtn');
+    var list = Array.isArray(cohortState.intentExecutions) ? cohortState.intentExecutions : [];
+    if (!sel && !btn) return;
+    if (!list.length) {
+      if (sel) { sel.innerHTML = ''; sel.hidden = true; sel.disabled = true; }
+      if (btn) btn.disabled = true;
+      return;
+    }
+    if (sel) {
+      sel.innerHTML = list.map(function (ex) {
+        var cnt = ex.question_count_hint ? (' · 约 ' + ex.question_count_hint + ' 题') : '';
+        return '<option value="' + esc(ex.id) + '">意图报告 #' + esc(ex.id) + cnt + '</option>';
+      }).join('');
+      sel.value = String(list[0].id);
+      sel.hidden = false;
+      sel.disabled = cohortState.saveInFlight;
+    }
+    if (btn) btn.disabled = cohortState.saveInFlight || !currentProjectId();
+  }
+
+  function closeIntentPrefillDrawer() {
+    cohortState.intentPrefillCandidates = [];
+    var drawer = $('#intentPrefillDrawer');
+    if (drawer) {
+      drawer.hidden = true;
+      drawer.innerHTML = '';
+    }
+  }
+
+  function renderIntentPrefillDrawer(data) {
+    var drawer = $('#intentPrefillDrawer');
+    if (!drawer) return;
+    var items = data && Array.isArray(data.items) ? data.items : [];
+    cohortState.intentPrefillCandidates = items.map(function (it) {
+      return Object.assign({}, it, { _selected: Boolean(it.default_selected) });
+    });
+    if (!items.length) {
+      drawer.hidden = false;
+      drawer.innerHTML = '<div class="gv-cohort-head"><strong>未在所选意图挖掘报告中识别到题库条目</strong><button type="button" class="btn ghost" id="closeIntentPrefillBtn">收起</button></div>';
+      return;
+    }
+    var rowsHtml = cohortState.intentPrefillCandidates.map(function (it, idx) {
+      var qid = it.source_question_id ? ('<span class="gv-mono">' + esc(it.source_question_id) + '</span> · ') : '';
+      var badge = it.is_branded ? '<span class="pill warn">含品牌词</span>' : '<span class="pill ok">非品牌泛搜</span>';
+      var clusterText = it.source_cluster ? (' · ' + esc(it.source_cluster)) : '';
+      return '<label class="gv-check-row">' +
+        '<input type="checkbox" data-intent-pick="' + idx + '"' + (it._selected ? ' checked' : '') + '>' +
+        '<span>' + qid + badge + ' ' + esc(it.question) + '<span class="muted">' + clusterText + ' · ' + esc(it.priority || 'P1') + '</span></span>' +
+      '</label>';
+    }).join('');
+    var sourceNote = data.extraction_source === 'markdown_q_pattern' ? '正文 Q 编号解析' : '结构化题库';
+    drawer.hidden = false;
+    drawer.innerHTML = '<div class="gv-subhead-bar">' +
+      '<strong>意图挖掘报告预填清单（' + esc(sourceNote) + ' · 共 ' + fmtInt(items.length) + ' 题，默认优先勾选非品牌泛搜题）</strong>' +
+      '<div class="gv-batch-actions">' +
+        '<button type="button" class="btn primary" id="applyIntentPrefillBtn">导入已勾选题目到草稿</button>' +
+        '<button type="button" class="btn ghost" id="closeIntentPrefillBtn">取消</button>' +
+      '</div>' +
+    '</div>' +
+    '<div class="gv-items-list">' + rowsHtml + '</div>' +
+    '<div class="fld-help">导入仅填充当前编辑器草稿（不调用模型、不自动保存）；请逐条复核品牌词标记并勾选确认后再保存版本。</div>';
+  }
+
+  function loadIntentExecutionDraft() {
+    var pid = currentProjectId();
+    var sel = $('#intentExecutionSelect');
+    var execId = sel ? Number(sel.value) : 0;
+    var qsMsg = $('#questionSetMsg');
+    if (!pid || !execId || cohortState.saveInFlight) return;
+    var reqSeq = ++cohortState.intentPrefillRequestSeq;
+    var ownerSnap = visibilityOwner();
+    if (qsMsg) { qsMsg.textContent = '正在只读抽取意图挖掘报告题库…'; qsMsg.className = 'form-msg'; }
+    return apiGet('/api/v1/projects/' + encodeURIComponent(pid) + '/visibility/question-sets/from-intent-execution/' + encodeURIComponent(execId))
+      .then(function (resp) {
+        var nowOwner = visibilityOwner();
+        if (reqSeq !== cohortState.intentPrefillRequestSeq || Number(currentProjectId()) !== Number(pid)
+          || (ownerSnap && (!nowOwner || ownerSnap.userId !== nowOwner.userId || ownerSnap.tenantId !== nowOwner.tenantId))) {
+          return;
+        }
+        renderIntentPrefillDrawer(resp && resp.data || null);
+        if (qsMsg) {
+          qsMsg.textContent = '已读取报告题库草稿，请勾选需要加入固定问集的题目并确认导入。';
+          qsMsg.className = 'form-msg ok';
+        }
+      })
+      .catch(function (err) {
+        if (err && err.identityChanged) return;
+        if (reqSeq !== cohortState.intentPrefillRequestSeq || Number(currentProjectId()) !== Number(pid)) return;
+        if (qsMsg) {
+          qsMsg.textContent = '读取意图挖掘报告失败：' + (err && err.message || '请稍后重试');
+          qsMsg.className = 'form-msg err';
+        }
+      });
+  }
+
+  function applySelectedIntentCandidates() {
+    var candidates = cohortState.intentPrefillCandidates || [];
+    var picked = candidates.filter(function (it) { return Boolean(it._selected); });
+    var qsMsg = $('#questionSetMsg'), checkEl = $('#questionSetConfirmed');
+    if (!picked.length) {
+      if (qsMsg) { qsMsg.textContent = '请至少勾选 1 道要导入的题目。'; qsMsg.className = 'form-msg warn'; }
+      return;
+    }
+    var existing = cohortState.draftItems.filter(function (it) { return String(it.question || '').trim() !== ''; });
+    var seen = {};
+    existing.forEach(function (it) { seen[String(it.question).trim().toLowerCase()] = true; });
+    var added = 0;
+    picked.forEach(function (row) {
+      if (existing.length >= MAX_COHORT_QUESTIONS) return;
+      var q = String(row.question || '').trim();
+      if (!q || seen[q.toLowerCase()]) return;
+      seen[q.toLowerCase()] = true;
+      existing.push(defaultDraftItem({
+        question: q,
+        brand_type: row.brand_type === 'branded' || row.is_branded ? 'branded' : 'unbranded',
+        intent_tier: row.intent_tier || 'research',
+        priority: row.priority || 'P1',
+        source_cluster: row.source_cluster || null
+      }));
+      added += 1;
+    });
+    cohortState.draftItems = existing.length ? existing : [defaultDraftItem()];
+    var nameEl = $('#questionSetName');
+    if (nameEl && !nameEl.value.trim()) {
+      nameEl.value = (projectName(currentProjectId()) || '当前项目') + ' 意图挖掘问集';
+    }
+    if (checkEl) checkEl.checked = false;
+    closeIntentPrefillDrawer();
+    renderQuestionSetEditor();
+    if (qsMsg) {
+      qsMsg.textContent = '已从意图挖掘报告导入 ' + added + ' 道题目到草稿（尚未保存生效），请核对分层与健康度提醒后勾选确认保存。';
+      qsMsg.className = 'form-msg ok';
+    }
+  }
+
   function updateCohortBudgetPreview() {
     var preview = $('#cohortBudgetPreview'), label = $('#cohortBudgetConfirmLabel'), budgetCheck = $('#cohortBudgetConfirmed');
     var budget = selectedCohortBudget();
@@ -1544,18 +1758,23 @@
           : (budget.overDailyCap
             ? '<div class="form-msg err">本轮计划调用数（' + esc(budget.plannedTotalRuns) + ' 次）超过今日剩余硬上限（' + esc(engCtx.remainingToday) + ' 次），已禁用提交。</div>'
             : '');
+        var budgetHealth = evaluateQuestionSetHealth(budget.brandedCount, budget.unbrandedCount, budget.sampleCount);
+        var healthHtml = renderHealthSummaryHtml(budgetHealth);
         preview.innerHTML =
           '<div><strong>本轮计划总样本数：问题数 ' + esc(budget.questionCount) + ' × 引擎数 ' + esc(budget.engineCount) + ' × 重复采样次数 ' + esc(budget.sampleCount) + ' = 总计划调用数 ' + esc(budget.plannedTotalRuns) + '</strong></div>' +
           '<div>今日调用硬上限：剩余 <strong>' + esc(engCtx.remainingToday) + '</strong> / ' + esc(engCtx.dailyMaxCalls) + ' 次（今日已用 ' + esc(engCtx.usedToday) + ' 次，含待核对未知 ' + esc(engCtx.unknownToday) + ' 次）</div>' +
           '<div>分组计划：含品牌词 ' + esc(budget.plannedBrandedRuns) + ' 次 · 非品牌词 ' + esc(budget.plannedUnbrandedRuns) + ' 次 · 问集版本 v' + esc(budget.versionNumber) + '（' + esc(budget.locale) + '）</div>' +
           '<div>各引擎独立切片配置（严禁跨引擎混算）：' + cfgLine + '</div>' +
+          healthHtml +
           blockReason +
           '<div class="muted">每次「问题 × 引擎 × 采样序号」独立入队、独立保存连接快照与回执；一个引擎超时待核对不影响同组其他引擎完成，且绝不自动重发扣费。</div>';
       } else {
+        var singleHealth = evaluateQuestionSetHealth(budget.brandedCount, budget.unbrandedCount, budget.sampleCount);
         preview.innerHTML =
           '<div><strong>本轮计划总样本数：' + esc(budget.questionCount) + ' 题 × ' + esc(budget.sampleCount) + ' 次采样 = ' + esc(budget.plannedTotalRuns) + ' 次独立联网监测</strong></div>' +
           '<div>分组计划：含品牌词 ' + esc(budget.plannedBrandedRuns) + ' 次 · 非品牌词 ' + esc(budget.plannedUnbrandedRuns) + ' 次 · 问集版本 v' + esc(budget.versionNumber) + '（' + esc(budget.locale) + '）</div>' +
           '<div>冻结配置：' + cfgLine + '</div>' +
+          renderHealthSummaryHtml(singleHealth) +
           '<div class="muted">每次采样独立入队、独立保存回执与连接快照；若网络异常导致上游结果未知，将记为「待核对」，绝不自动重发扣费。</div>';
       }
     }
@@ -1741,6 +1960,17 @@
         help.className = 'fld-help cost-help';
       }
     }
+    var healthBox = $('#questionSetHealthBox');
+    if (healthBox) {
+      var hasAnyFilled = (cohortState.draftItems || []).some(function (it) { return String(it.question || '').trim() !== ''; });
+      if (hasAnyFilled && v.total > 0) {
+        healthBox.hidden = false;
+        healthBox.innerHTML = renderHealthSummaryHtml(evaluateQuestionSetHealth(v.branded, v.unbranded, 1));
+      } else {
+        healthBox.hidden = true;
+        healthBox.innerHTML = '';
+      }
+    }
     if (saveBtn) {
       saveBtn.disabled = cohortState.saveInFlight || !v.valid || !(checkEl && checkEl.checked);
     }
@@ -1865,9 +2095,12 @@
           '</tr>';
       }).join('');
 
+      var healthPill = c.health && c.health.level_label
+        ? (' <span class="' + healthPillClass(c.health.level) + '">' + esc(c.health.level_label) + '</span>')
+        : '';
       return '<div class="gv-cohort-card" data-cohort-key="' + esc(c.cohort_key) + '">' +
         '<div class="gv-cohort-head">' +
-          '<div class="gv-cohort-title">' + esc(c.question_set_name) + ' · 问集版本 ' + esc(verLabel) + '</div>' +
+          '<div class="gv-cohort-title">' + esc(c.question_set_name) + ' · 问集版本 ' + esc(verLabel) + healthPill + '</div>' +
           '<div class="gv-cohort-meta">模型 ' + esc(c.model || '—') + ' · 配置版本 ' + esc(c.config_version) + ' · 语言 ' + esc(c.locale || 'zh-CN') + ' · 共 ' + esc(c.batch_count) + ' 轮同口径批次</div>' +
         '</div>' +
         '<div class="kpi-row">' +
@@ -1989,6 +2222,32 @@
     });
     var importBtn = $('#importSuggestionsToSetBtn');
     if (importBtn) importBtn.addEventListener('click', importSuggestionsIntoQuestionSet);
+    var prefillIntentBtn = $('#prefillFromIntentBtn');
+    if (prefillIntentBtn) prefillIntentBtn.addEventListener('click', loadIntentExecutionDraft);
+    var intentDrawer = $('#intentPrefillDrawer');
+    if (intentDrawer) {
+      intentDrawer.addEventListener('change', function (event) {
+        var t = event.target;
+        var idxAttr = t && t.getAttribute ? t.getAttribute('data-intent-pick') : null;
+        if (idxAttr == null) return;
+        var idx = Number(idxAttr);
+        if (cohortState.intentPrefillCandidates[idx]) {
+          cohortState.intentPrefillCandidates[idx]._selected = Boolean(t.checked);
+        }
+      });
+      intentDrawer.addEventListener('click', function (event) {
+        var target = event.target;
+        if (target && typeof target.closest === 'function') {
+          if (target.closest('#applyIntentPrefillBtn')) {
+            applySelectedIntentCandidates();
+            return;
+          }
+          if (target.closest('#closeIntentPrefillBtn')) {
+            closeIntentPrefillDrawer();
+          }
+        }
+      });
+    }
     var importFileBtn = $('#importQuestionSetFileBtn');
     var importFileInput = $('#questionSetImportFile');
     if (importFileBtn && importFileInput) {
@@ -2005,6 +2264,7 @@
         if (qsMsg) { qsMsg.textContent = '正在解析「' + (file.name || '文件') + '」中的监测问题…'; qsMsg.className = 'form-msg'; }
         var formData = new FormData();
         formData.append('file', file);
+        if (pid) formData.append('project_id', String(pid));
         apiReq('/api/v1/visibility/question-sets/import-preview', { method: 'POST', body: formData, isFormData: true })
           .then(function (resp) {
             if (currentProjectId() !== pid) return;
@@ -2035,8 +2295,10 @@
             if (checkEl) checkEl.checked = false;
             renderQuestionSetEditor();
             var warnList = resp && resp.data && Array.isArray(resp.data.warnings) ? resp.data.warnings : [];
+            var autoDetected = Boolean(resp && resp.data && resp.data.brand_auto_detected);
             if (qsMsg) {
-              qsMsg.textContent = '已从表格导入 ' + added + ' 条候选问题到草稿（请人工核对品牌词标记与意图分层后再勾选确认保存）'
+              var autoNote = autoDetected ? '（含自动识别的品牌词标记，请人工复核）' : '';
+              qsMsg.textContent = '已从表格导入 ' + added + ' 条候选问题到草稿' + autoNote + '（请人工核对品牌词标记与意图分层后再勾选确认保存）'
                 + (warnList.length ? '；提示：' + warnList.slice(0, 2).join(' ') : '。');
               qsMsg.className = added > 0 ? 'form-msg ok' : 'form-msg warn';
             }

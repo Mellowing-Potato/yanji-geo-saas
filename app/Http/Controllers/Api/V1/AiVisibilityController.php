@@ -506,6 +506,7 @@ class AiVisibilityController extends Controller
                 'planned_total_runs' => $plannedTotalRuns,
                 'config_version' => $created['config_version'],
                 'config_versions' => $created['config_versions'],
+                'health' => $this->questionSets->evaluateVersionHealth($version, $sampleCount),
             ],
             'runs' => array_map(
                 fn (AiVisibilityRun $run): array => $this->runSummary($run),

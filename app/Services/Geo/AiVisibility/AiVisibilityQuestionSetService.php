@@ -6,6 +6,7 @@ use App\Models\AiVisibilityQuestionSet;
 use App\Models\AiVisibilityQuestionSetItem;
 use App\Models\AiVisibilityQuestionSetVersion;
 use App\Models\Project;
+use App\Models\SkillExecution;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -180,6 +181,275 @@ final class AiVisibilityQuestionSetService
                 'version_created' => true,
             ];
         });
+    }
+
+    /**
+     * PR-1B：零模型费确定性评估固定问集健康度（全部为软警告，绝不硬阻断用户保存或发起监测）。
+     *
+     * 支持两种入参形态：
+     *  - 题目数组 list<array|AiVisibilityQuestionSetItem>
+     *  - 计数摘要 ['branded_count' => int, 'unbranded_count' => int]
+     *
+     * @param  array<mixed>  $items
+     * @return array{
+     *   level: 'healthy'|'caution'|'lightweight_baseline',
+     *   level_label: string,
+     *   total_count: int,
+     *   unbranded_count: int,
+     *   branded_count: int,
+     *   unbranded_ratio: ?float,
+     *   min_swing_pct: ?float,
+     *   planned_samples: int,
+     *   warnings: list<array{code: string, severity: string, message: string}>
+     * }
+     */
+    public function evaluateHealth(array $items, int $plannedSamples = 1): array
+    {
+        $samples = max(1, $plannedSamples);
+
+        if (array_key_exists('branded_count', $items) || array_key_exists('unbranded_count', $items)) {
+            $brandedCount = max(0, (int) ($items['branded_count'] ?? 0));
+            $unbrandedCount = max(0, (int) ($items['unbranded_count'] ?? 0));
+        } else {
+            $brandedCount = 0;
+            $unbrandedCount = 0;
+            foreach ($items as $item) {
+                if ($item instanceof AiVisibilityQuestionSetItem) {
+                    $isBranded = (bool) $item->is_branded;
+                } elseif (is_array($item)) {
+                    if (array_key_exists('is_branded', $item) && $item['is_branded'] !== null && $item['is_branded'] !== '') {
+                        $isBranded = (bool) filter_var($item['is_branded'], FILTER_VALIDATE_BOOL);
+                    } else {
+                        $isBranded = strtolower(trim((string) ($item['brand_type'] ?? ''))) === 'branded';
+                    }
+                } else {
+                    continue;
+                }
+
+                if ($isBranded) {
+                    $brandedCount++;
+                } else {
+                    $unbrandedCount++;
+                }
+            }
+        }
+
+        $totalCount = $brandedCount + $unbrandedCount;
+        $unbrandedRatio = $totalCount > 0 ? round($unbrandedCount / $totalCount, 4) : null;
+        $minSwingPct = $unbrandedCount > 0 ? round(100 / $unbrandedCount, 1) : null;
+
+        $warnings = [];
+        if ($unbrandedCount === 0) {
+            $warnings[] = [
+                'code' => 'no_unbranded_questions',
+                'severity' => 'high',
+                'message' => '缺少非品牌词，无法评估自然品类可见性',
+            ];
+        } elseif ($unbrandedRatio !== null && $unbrandedRatio < 0.70) {
+            $warnings[] = [
+                'code' => 'high_branded_ratio',
+                'severity' => 'warn',
+                'message' => '含品牌词占比偏高（>30%），对外评估请严格仅看非品牌分层',
+            ];
+        }
+
+        if ($unbrandedCount > 0 && $unbrandedCount < 15) {
+            $swingDisplay = fmod((float) $minSwingPct, 1.0) === 0.0
+                ? (string) (int) $minSwingPct
+                : number_format((float) $minSwingPct, 1, '.', '');
+            $warnings[] = [
+                'code' => 'lightweight_sample_size',
+                'severity' => 'info',
+                'message' => '轻量摸底样本（单题即影响 '.$swingDisplay.'%），正式基线建议 ≥ 20 道非品牌泛词',
+            ];
+        }
+
+        if ($samples < 2) {
+            $warnings[] = [
+                'code' => 'single_sample_variance',
+                'severity' => 'info',
+                'message' => '单次采样受大模型随机波动影响较大，正式复测建议 2–3 次采样',
+            ];
+        }
+
+        if ($unbrandedCount === 0 || ($unbrandedRatio !== null && $unbrandedRatio < 0.70)) {
+            $level = 'caution';
+            $levelLabel = '需注意口径';
+        } elseif ($unbrandedCount < 15 || $samples < 2) {
+            $level = 'lightweight_baseline';
+            $levelLabel = '轻量摸底';
+        } else {
+            $level = 'healthy';
+            $levelLabel = '标准基线';
+        }
+
+        return [
+            'level' => $level,
+            'level_label' => $levelLabel,
+            'total_count' => $totalCount,
+            'unbranded_count' => $unbrandedCount,
+            'branded_count' => $brandedCount,
+            'unbranded_ratio' => $unbrandedRatio,
+            'min_swing_pct' => $minSwingPct,
+            'planned_samples' => $samples,
+            'warnings' => $warnings,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function evaluateVersionHealth(AiVisibilityQuestionSetVersion $version, int $plannedSamples = 1): array
+    {
+        return $this->evaluateHealth([
+            'branded_count' => (int) $version->branded_count,
+            'unbranded_count' => (int) $version->unbranded_count,
+        ], $plannedSamples);
+    }
+
+    /**
+     * PR-1B：从已完成的 yao-geo-intent-miner 报告只读抽取待审固定问集草稿（0 模型调用、0 写库）。
+     * 优先读 structured.question_bank，缺失时回退确定性解析 Markdown 中 Q001..Qnnn 行。
+     *
+     * @return array<string, mixed>
+     */
+    public function extractDraftFromIntentExecution(Project $project, SkillExecution $execution): array
+    {
+        $maxQuestions = $this->config->maxCohortQuestions();
+        $brandTerms = $this->brandTerms($project);
+        $output = is_array($execution->output_data) ? $execution->output_data : [];
+
+        $rawEntries = [];
+        $extractionSource = 'structured_question_bank';
+        $questionBank = data_get($output, 'structured.question_bank', []);
+
+        if (is_array($questionBank)) {
+            foreach ($questionBank as $row) {
+                if (is_string($row)) {
+                    $q = trim($row);
+                    if ($q !== '') {
+                        $rawEntries[] = [
+                            'source_question_id' => null,
+                            'question' => $q,
+                            'cluster' => null,
+                            'intent_type' => '',
+                            'priority' => 'P1',
+                        ];
+                    }
+                    continue;
+                }
+                if (! is_array($row)) {
+                    continue;
+                }
+                $q = trim((string) ($row['question'] ?? ($row['standalone_rewrite'] ?? '')));
+                if ($q === '') {
+                    continue;
+                }
+                $rawEntries[] = [
+                    'source_question_id' => $this->cleanNullableString($row['question_id'] ?? null, 32),
+                    'question' => $q,
+                    'cluster' => $this->cleanNullableString($row['cluster'] ?? null, 120),
+                    'intent_type' => (string) ($row['intent_type'] ?? ''),
+                    'priority' => (string) ($row['priority'] ?? 'P1'),
+                ];
+            }
+        }
+
+        if ($rawEntries === []) {
+            $extractionSource = 'markdown_q_pattern';
+            $markdown = $this->extractExecutionMarkdown($output);
+            if ($markdown !== '') {
+                $rawEntries = $this->parseIntentQuestionsFromMarkdown($markdown);
+            }
+        }
+
+        $items = [];
+        $seen = [];
+        $brandedCount = 0;
+        $unbrandedCount = 0;
+        $defaultSelectedCount = 0;
+
+        foreach ($rawEntries as $entry) {
+            if (count($items) >= $maxQuestions) {
+                break;
+            }
+            $question = mb_substr(trim($entry['question']), 0, 500, 'UTF-8');
+            if ($question === '') {
+                continue;
+            }
+            $dedupKey = mb_strtolower($question, 'UTF-8');
+            if (isset($seen[$dedupKey])) {
+                continue;
+            }
+            $seen[$dedupKey] = true;
+
+            $isBranded = $this->containsAnyTerm($question, $brandTerms);
+            $intentTier = $this->resolveIntentTierHint($question, (string) ($entry['cluster'] ?? ''), (string) ($entry['intent_type'] ?? ''));
+            $rawPriority = strtoupper(trim($entry['priority']));
+            $priority = in_array($rawPriority, AiVisibilityQuestionSetItem::PRIORITIES, true) ? $rawPriority : 'P1';
+            $defaultSelected = ! $isBranded;
+
+            if ($isBranded) {
+                $brandedCount++;
+            } else {
+                $unbrandedCount++;
+            }
+            if ($defaultSelected) {
+                $defaultSelectedCount++;
+            }
+
+            $items[] = [
+                'source_question_id' => $entry['source_question_id'],
+                'question' => $question,
+                'source_cluster' => $entry['cluster'],
+                'priority' => $priority,
+                'is_branded' => $isBranded,
+                'brand_type' => $isBranded ? 'branded' : 'unbranded',
+                'suggested_is_branded' => $isBranded,
+                'suggested_brand_type' => $isBranded ? 'branded' : 'unbranded',
+                'intent_tier' => $intentTier,
+                'suggested_intent_tier' => $intentTier,
+                'default_selected' => $defaultSelected,
+            ];
+        }
+
+        $defaultSelectedItems = array_values(array_filter(
+            $items,
+            static fn (array $item): bool => $item['default_selected'],
+        ));
+        $healthTarget = $defaultSelectedItems !== [] ? $defaultSelectedItems : $items;
+
+        return [
+            'execution_id' => $execution->id,
+            'project_id' => $project->id,
+            'extraction_source' => $extractionSource,
+            'total_extracted' => count($items),
+            'unbranded_count' => $unbrandedCount,
+            'branded_count' => $brandedCount,
+            'default_selected_count' => $defaultSelectedCount,
+            'health' => $this->evaluateHealth($healthTarget, AiVisibilityQuestionSet::DEFAULT_SAMPLE_COUNT),
+            'items' => $items,
+        ];
+    }
+
+    /**
+     * 快速估算已完成意图挖掘执行中的题库数量（供下拉框展示）。
+     */
+    public function countIntentQuestionsHint(SkillExecution $execution): ?int
+    {
+        $output = is_array($execution->output_data) ? $execution->output_data : [];
+        $questionBank = data_get($output, 'structured.question_bank', []);
+        if (is_array($questionBank) && $questionBank !== []) {
+            return count($questionBank);
+        }
+        $markdown = $this->extractExecutionMarkdown($output);
+        if ($markdown !== '') {
+            $parsed = $this->parseIntentQuestionsFromMarkdown($markdown);
+
+            return $parsed !== [] ? count($parsed) : null;
+        }
+
+        return null;
     }
 
     /**
@@ -514,6 +784,113 @@ final class AiVisibilityQuestionSetService
         }
 
         return false;
+    }
+
+    private function extractExecutionMarkdown(array $output): string
+    {
+        foreach (['markdown', 'content', 'report', 'text', 'raw_text'] as $key) {
+            if (is_string($output[$key] ?? null) && trim($output[$key]) !== '') {
+                return $output[$key];
+            }
+        }
+        $structuredMd = data_get($output, 'structured.markdown');
+        if (is_string($structuredMd) && trim($structuredMd) !== '') {
+            return $structuredMd;
+        }
+
+        return '';
+    }
+
+    /**
+     * @return list<array{source_question_id: ?string, question: string, cluster: ?string, intent_type: string, priority: string}>
+     */
+    private function parseIntentQuestionsFromMarkdown(string $markdown): array
+    {
+        $normalized = str_replace(["\r\n", "\r"], "\n", $markdown);
+        $lines = explode("\n", $normalized);
+        $currentCluster = null;
+        $entries = [];
+
+        foreach ($lines as $line) {
+            $trimmed = trim($line);
+            if ($trimmed === '') {
+                continue;
+            }
+
+            if (preg_match('/^#{1,6}\s+(.+)$/u', $trimmed, $headingMatch) === 1) {
+                $cleanHeading = trim(preg_replace('/[*_`~]/u', '', $headingMatch[1]) ?? $headingMatch[1]);
+                if ($cleanHeading !== '' && mb_strlen($cleanHeading, 'UTF-8') <= 80) {
+                    $currentCluster = $cleanHeading;
+                }
+                continue;
+            }
+
+            $qId = null;
+            $question = null;
+            $priority = 'P1';
+
+            // 表格行：| Q001 | 问题文本 | P0 |
+            if (str_starts_with($trimmed, '|') && preg_match('/^\|\s*\*{0,2}(Q\d{1,4})\*{0,2}\s*\|(.+)$/iu', $trimmed, $tableMatch) === 1) {
+                $qId = strtoupper($tableMatch[1]);
+                $cells = array_map(
+                    static fn (string $c): string => trim(preg_replace('/[*_`~]/u', '', $c) ?? $c),
+                    explode('|', rtrim($tableMatch[2], '|')),
+                );
+                foreach ($cells as $cell) {
+                    if ($cell === '' || preg_match('/^:?-{2,}:?$/', $cell) === 1) {
+                        continue;
+                    }
+                    if (in_array(strtoupper($cell), AiVisibilityQuestionSetItem::PRIORITIES, true)) {
+                        $priority = strtoupper($cell);
+                        continue;
+                    }
+                    if ($question === null && mb_strlen($cell, 'UTF-8') >= 4) {
+                        $question = $cell;
+                    }
+                }
+            } elseif (preg_match('/^(?:[-*•]|\d+[.)、．])?\s*\*{0,2}(Q\d{1,4})\*{0,2}\s*[：:\-—·]\s*(.+)$/iu', $trimmed, $listMatch) === 1) {
+                // 列表/段落行：- **Q002**：问题文本  或  3. Q003：问题文本
+                $qId = strtoupper($listMatch[1]);
+                $candidate = trim(preg_replace('/[*_`~]/u', '', $listMatch[2]) ?? $listMatch[2]);
+                if (preg_match('/[（(\s]*(P[012])[）)\s]*$/i', $candidate, $prioMatch) === 1) {
+                    $priority = strtoupper($prioMatch[1]);
+                    $candidate = trim(preg_replace('/[（(\s]*P[012][）)\s]*$/i', '', $candidate) ?? $candidate);
+                }
+                if (mb_strlen($candidate, 'UTF-8') >= 4) {
+                    $question = $candidate;
+                }
+            }
+
+            if ($qId !== null && $question !== null) {
+                $entries[] = [
+                    'source_question_id' => $qId,
+                    'question' => $question,
+                    'cluster' => $currentCluster,
+                    'intent_type' => '',
+                    'priority' => $priority,
+                ];
+            }
+        }
+
+        return $entries;
+    }
+
+    private function resolveIntentTierHint(string $question, string $cluster, string $rawIntentType): string
+    {
+        $v = mb_strtolower(trim($rawIntentType), 'UTF-8');
+        if ($v !== '') {
+            if (in_array($v, ['comparison', 'compare', '对比', '方案对比', '竞品对比', '评测'], true) || str_contains($v, '对比')) {
+                return AiVisibilityQuestionSetItem::INTENT_COMPARISON;
+            }
+            if (in_array($v, ['purchase', 'buy', 'decision', '购买', '购买决策', '决策', '转化', '选型购买'], true) || str_contains($v, '购买') || str_contains($v, '决策')) {
+                return AiVisibilityQuestionSetItem::INTENT_PURCHASE;
+            }
+            if (in_array($v, ['research', 'awareness', '认知', '研究', '研究认知', '科普'], true)) {
+                return AiVisibilityQuestionSetItem::INTENT_RESEARCH;
+            }
+        }
+
+        return $this->inferIntentTier($question, $cluster);
     }
 
     private function inferIntentTier(string $question, string $cluster): string

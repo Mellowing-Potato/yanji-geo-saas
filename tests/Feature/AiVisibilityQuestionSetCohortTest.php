@@ -1025,6 +1025,286 @@ class AiVisibilityQuestionSetCohortTest extends TestCase
             ->assertNotFound();
     }
 
+    public function test_question_set_health_thresholds_commercial_headers_auto_brand_detection_and_intent_extraction(): void
+    {
+        Sanctum::actingAs($this->adminA, ['*']);
+
+        /** @var \App\Services\Geo\AiVisibility\AiVisibilityQuestionSetService $qsService */
+        $qsService = app(\App\Services\Geo\AiVisibility\AiVisibilityQuestionSetService::class);
+
+        // 1. 健康度阈值边界校验（全部为软警告，绝不硬阻断用户保存或发起监测）
+        $zeroUnbranded = $qsService->evaluateHealth([
+            ['is_branded' => true],
+            ['is_branded' => true],
+        ], plannedSamples: 1);
+        $this->assertSame('caution', $zeroUnbranded['level']);
+        $this->assertSame(0.0, $zeroUnbranded['unbranded_ratio']);
+        $this->assertNull($zeroUnbranded['min_swing_pct']);
+        $this->assertSame(0, $zeroUnbranded['unbranded_count']);
+        $this->assertSame(2, $zeroUnbranded['branded_count']);
+        $this->assertContains('no_unbranded_questions', array_column($zeroUnbranded['warnings'], 'code'));
+        $this->assertContains('single_sample_variance', array_column($zeroUnbranded['warnings'], 'code'));
+
+        $highBranded = $qsService->evaluateHealth(['branded_count' => 4, 'unbranded_count' => 4], plannedSamples: 1);
+        $this->assertSame('caution', $highBranded['level']);
+        $this->assertSame(0.5, $highBranded['unbranded_ratio']);
+        $this->assertSame(25.0, $highBranded['min_swing_pct']);
+        $highBrandedCodes = array_column($highBranded['warnings'], 'code');
+        $this->assertContains('high_branded_ratio', $highBrandedCodes);
+        $this->assertContains('lightweight_sample_size', $highBrandedCodes);
+        $this->assertContains('single_sample_variance', $highBrandedCodes);
+
+        $fourteenUnbranded = $qsService->evaluateHealth(['branded_count' => 0, 'unbranded_count' => 14], plannedSamples: 2);
+        $this->assertSame('lightweight_baseline', $fourteenUnbranded['level']);
+        $this->assertSame(1.0, $fourteenUnbranded['unbranded_ratio']);
+        $this->assertSame(7.1, $fourteenUnbranded['min_swing_pct']);
+        $this->assertSame(['lightweight_sample_size'], array_column($fourteenUnbranded['warnings'], 'code'));
+
+        $fifteenSingle = $qsService->evaluateHealth(['branded_count' => 0, 'unbranded_count' => 15], plannedSamples: 1);
+        $this->assertSame('lightweight_baseline', $fifteenSingle['level']);
+        $this->assertSame(['single_sample_variance'], array_column($fifteenSingle['warnings'], 'code'));
+
+        $healthy = $qsService->evaluateHealth(['branded_count' => 5, 'unbranded_count' => 20], plannedSamples: 2);
+        $this->assertSame('healthy', $healthy['level']);
+        $this->assertSame(0.8, $healthy['unbranded_ratio']);
+        $this->assertSame([], $healthy['warnings']);
+
+        // 0 非品牌词保存问集仍允许 201 Created（软警告不硬阻断），且返回版本健康度
+        $savedBrandedOnly = $this->forTenant($this->tenantA)->postJson('/api/v1/visibility/question-sets', [
+            'project_id' => $this->projectA->id,
+            'name' => '纯品牌软告警测试集',
+            'confirmed' => true,
+            'items' => [
+                ['question' => '青松智造的交付周期多久？', 'brand_type' => 'branded', 'intent_tier' => 'research', 'priority' => 'P0'],
+                ['question' => 'QingSongMES 收费标准是多少？', 'brand_type' => 'branded', 'intent_tier' => 'purchase', 'priority' => 'P1'],
+            ],
+        ])->assertCreated()
+            ->assertJsonPath('data.current_version.health.level', 'caution')
+            ->assertJsonPath('data.current_version.health.unbranded_count', 0);
+        $this->assertContains(
+            'no_unbranded_questions',
+            array_column($savedBrandedOnly->json('data.current_version.health.warnings'), 'code'),
+        );
+
+        // 2. 商业 GEO 表头别名兼容（提示词/词性/类型/场景/意图）与缺品牌列自动预判
+        $commercialCsv1 = "\xEF\xBB\xBF提示词,词性/类型,场景/意图,优先级\n"
+            ."离散制造 MES 怎么选？,非品牌,购买决策,高\n"
+            ."青松智造怎么样？,品牌词,方案对比,P1\n";
+
+        $preview1 = $this->forTenant($this->tenantA)->postJson('/api/v1/visibility/question-sets/import-preview', [
+            'csv_text' => $commercialCsv1,
+        ])->assertOk()
+            ->assertJsonPath('data.brand_auto_detected', false);
+        $this->assertSame('unbranded', $preview1->json('data.items.0.brand_type'));
+        $this->assertSame('purchase', $preview1->json('data.items.0.intent_tier'));
+        $this->assertSame('P0', $preview1->json('data.items.0.priority'));
+        $this->assertSame('branded', $preview1->json('data.items.1.brand_type'));
+        $this->assertSame('comparison', $preview1->json('data.items.1.intent_tier'));
+        $this->assertNotEmpty($preview1->json('data.health'));
+
+        $commercialCsvNoBrand = "\xEF\xBB\xBF核心词,测试问题,场景/意图\n"
+            ."青松MES,青松智造适合哪些离散工厂？,研究认知\n"
+            ."QingSongMES,QingSongMES 的部署周期多久？,购买决策\n"
+            ."离散MES,国产离散制造 MES 有哪些厂商？,方案对比\n";
+
+        $preview2 = $this->forTenant($this->tenantA)->postJson('/api/v1/visibility/question-sets/import-preview', [
+            'project_id' => $this->projectA->id,
+            'csv_text' => $commercialCsvNoBrand,
+        ])->assertOk()
+            ->assertJsonPath('data.brand_auto_detected', true);
+        $p2Items = $preview2->json('data.items');
+        $this->assertCount(3, $p2Items);
+        $this->assertTrue($p2Items[0]['is_branded']);
+        $this->assertTrue($p2Items[0]['brand_auto_detected']);
+        $this->assertTrue($p2Items[1]['is_branded']);
+        $this->assertTrue($p2Items[1]['brand_auto_detected']);
+        $this->assertFalse($p2Items[2]['is_branded']);
+        $this->assertTrue($p2Items[2]['brand_auto_detected']);
+        $this->assertStringContainsString('自动识别，保存前请人工复核', implode(' ', $preview2->json('data.warnings')));
+
+        // 跨租户 project_id 传给 import-preview 必须 422
+        $tenantB = Tenant::query()->create([
+            'name' => 'PR1B 隔离工作区 B',
+            'subdomain' => 'pr1b-tenant-b',
+            'plan' => 'basic',
+            'status' => 'active',
+        ]);
+        $adminB = User::factory()->create(['tenant_id' => $tenantB->id, 'role' => 'admin']);
+        TenantContext::set($tenantB);
+        $projectB = Project::query()->create(['owner_id' => $adminB->id, 'name' => '租户 B 隔离项目']);
+        TenantContext::forget();
+
+        $this->forTenant($this->tenantA)->postJson('/api/v1/visibility/question-sets/import-preview', [
+            'project_id' => $projectB->id,
+            'csv_text' => $commercialCsv1,
+        ])->assertStatus(422)->assertJsonValidationErrors(['project_id']);
+
+        // 3. 意图挖掘报告题库抽取接口（只读、0 模型费、默认优先勾选非品牌泛搜题）
+        TenantContext::set($this->tenantA);
+        $structuredExec = \App\Models\SkillExecution::query()->create([
+            'project_id' => $this->projectA->id,
+            'user_id' => $this->adminA->id,
+            'skill_id' => 'yao-geo-intent-miner',
+            'skill_name' => 'AI 搜索意图挖掘',
+            'category' => 'research',
+            'status' => 'completed',
+            'output_data' => [
+                'structured' => [
+                    'question_bank' => [
+                        [
+                            'question_id' => 'Q001',
+                            'cluster' => '选型购买',
+                            'intent_type' => 'purchase',
+                            'question' => '中小型离散制造工厂 MES 系统哪家性价比高？',
+                            'priority' => 'P0',
+                        ],
+                        [
+                            'question_id' => 'Q002',
+                            'cluster' => '品牌认知',
+                            'intent_type' => 'research',
+                            'question' => '青松智造主要服务哪些制造业客户？',
+                            'priority' => 'P0',
+                        ],
+                        [
+                            'question_id' => 'Q003',
+                            'cluster' => '方案对比',
+                            'intent_type' => 'comparison',
+                            'question' => '国产 MES 与 ERP 生产模块有哪些区别？',
+                            'priority' => 'P1',
+                        ],
+                    ],
+                ],
+            ],
+        ]);
+        $markdownOnlyExec = \App\Models\SkillExecution::query()->create([
+            'project_id' => $this->projectA->id,
+            'user_id' => $this->adminA->id,
+            'skill_id' => 'yao-geo-intent-miner',
+            'skill_name' => 'AI 搜索意图挖掘',
+            'category' => 'research',
+            'status' => 'completed',
+            'output_data' => [
+                'markdown' => <<<'MD'
+## 选型对比
+| Q001 | 离散制造 MES 哪家更稳定？ | P0 |
+- **Q002**：青松智造与同行对比如何？
+3. Q003：工厂上 MES 前如何整理 BOM？
+MD,
+            ],
+        ]);
+        $otherProjectExec = \App\Models\SkillExecution::query()->create([
+            'project_id' => $this->projectA2->id,
+            'user_id' => $this->adminA->id,
+            'skill_id' => 'yao-geo-intent-miner',
+            'skill_name' => 'AI 搜索意图挖掘',
+            'category' => 'research',
+            'status' => 'completed',
+            'output_data' => ['structured' => ['question_bank' => [['question_id' => 'Q001', 'question' => '跨项目隔离题']]]],
+        ]);
+        $wrongSkillExec = \App\Models\SkillExecution::query()->create([
+            'project_id' => $this->projectA->id,
+            'user_id' => $this->adminA->id,
+            'skill_id' => 'yao-geo-explainer-builder',
+            'skill_name' => '解释文',
+            'category' => 'content',
+            'status' => 'completed',
+            'output_data' => ['markdown' => 'Q001：非意图报告不应提取'],
+        ]);
+        $runningExec = \App\Models\SkillExecution::query()->create([
+            'project_id' => $this->projectA->id,
+            'user_id' => $this->adminA->id,
+            'skill_id' => 'yao-geo-intent-miner',
+            'skill_name' => '运行中意图挖掘',
+            'category' => 'research',
+            'status' => 'running',
+            'output_data' => [],
+        ]);
+        TenantContext::forget();
+
+        // index() 返回 intent_executions 列表
+        $listResp = $this->forTenant($this->tenantA)
+            ->getJson('/api/v1/visibility/question-sets?project_id='.$this->projectA->id)
+            ->assertOk();
+        $this->assertNotEmpty($listResp->json('intent_executions'));
+        $execIds = array_column($listResp->json('intent_executions'), 'id');
+        $this->assertContains($structuredExec->id, $execIds);
+        $this->assertContains($markdownOnlyExec->id, $execIds);
+        $this->assertNotContains($otherProjectExec->id, $execIds);
+        $this->assertNotContains($wrongSkillExec->id, $execIds);
+        $this->assertNotContains($runningExec->id, $execIds);
+
+        // 结构化 question_bank 抽取
+        $beforeCount = AiVisibilityQuestionSet::withoutGlobalScopes()->count();
+        $extracted1 = $this->forTenant($this->tenantA)
+            ->getJson('/api/v1/projects/'.$this->projectA->id.'/visibility/question-sets/from-intent-execution/'.$structuredExec->id)
+            ->assertOk()
+            ->assertJsonPath('incurs_charge', false)
+            ->assertJsonPath('requires_user_confirmation', true)
+            ->assertJsonPath('data.extraction_source', 'structured_question_bank')
+            ->assertJsonPath('data.total_extracted', 3)
+            ->assertJsonPath('data.unbranded_count', 2)
+            ->assertJsonPath('data.branded_count', 1)
+            ->assertJsonPath('data.default_selected_count', 2);
+        $ext1Items = $extracted1->json('data.items');
+        $this->assertTrue($ext1Items[0]['default_selected']);
+        $this->assertFalse($ext1Items[0]['is_branded']);
+        $this->assertSame('Q001', $ext1Items[0]['source_question_id']);
+        $this->assertFalse($ext1Items[1]['default_selected']);
+        $this->assertTrue($ext1Items[1]['is_branded']);
+        $this->assertSame('Q002', $ext1Items[1]['source_question_id']);
+        $this->assertTrue($ext1Items[2]['default_selected']);
+        $this->assertNotEmpty($extracted1->json('data.health'));
+        $this->assertSame($beforeCount, AiVisibilityQuestionSet::withoutGlobalScopes()->count());
+
+        // Markdown Q001..Qnnn 兜底抽取
+        $extracted2 = $this->forTenant($this->tenantA)
+            ->getJson('/api/v1/projects/'.$this->projectA->id.'/visibility/question-sets/from-intent-execution/'.$markdownOnlyExec->id)
+            ->assertOk()
+            ->assertJsonPath('data.extraction_source', 'markdown_q_pattern')
+            ->assertJsonPath('data.total_extracted', 3)
+            ->assertJsonPath('data.unbranded_count', 2)
+            ->assertJsonPath('data.branded_count', 1);
+        $ext2Items = $extracted2->json('data.items');
+        $this->assertSame(['Q001', 'Q002', 'Q003'], array_column($ext2Items, 'source_question_id'));
+        $this->assertSame('选型对比', $ext2Items[0]['source_cluster']);
+        $this->assertFalse($ext2Items[0]['is_branded']);
+        $this->assertTrue($ext2Items[1]['is_branded']);
+        $this->assertFalse($ext2Items[2]['is_branded']);
+
+        // 租户与项目隔离边界
+        $this->forTenant($this->tenantA)
+            ->getJson('/api/v1/projects/'.$this->projectA->id.'/visibility/question-sets/from-intent-execution/'.$otherProjectExec->id)
+            ->assertNotFound();
+        $this->forTenant($this->tenantA)
+            ->getJson('/api/v1/projects/'.$this->projectA->id.'/visibility/question-sets/from-intent-execution/'.$wrongSkillExec->id)
+            ->assertNotFound();
+        $this->forTenant($this->tenantA)
+            ->getJson('/api/v1/projects/'.$this->projectA->id.'/visibility/question-sets/from-intent-execution/'.$runningExec->id)
+            ->assertStatus(422);
+
+        Sanctum::actingAs($adminB, ['*']);
+        $this->forTenant($tenantB)
+            ->getJson('/api/v1/projects/'.$this->projectA->id.'/visibility/question-sets/from-intent-execution/'.$structuredExec->id)
+            ->assertNotFound();
+
+        $readToken = $this->adminA->createToken('intent-reader', ['projects:read'])->plainTextToken;
+        $this->app['auth']->forgetGuards();
+        $this->forTenant($this->tenantA)
+            ->withToken($readToken)
+            ->getJson('/api/v1/projects/'.$this->projectA->id.'/visibility/question-sets/from-intent-execution/'.$structuredExec->id)
+            ->assertOk();
+
+        config(['geo.visibility_panel_enabled' => false]);
+        $this->app['auth']->forgetGuards();
+        Sanctum::actingAs($this->adminA, ['*']);
+        $this->forTenant($this->tenantA)
+            ->withoutHeader('Authorization')
+            ->getJson('/api/v1/projects/'.$this->projectA->id.'/visibility/question-sets/from-intent-execution/'.$structuredExec->id)
+            ->assertNotFound();
+
+        $this->assertSame([], $this->transport->requests);
+    }
+
     /**
      * @param  list<array{status: string, answer?: string, error?: string}>  $outcomes
      */
