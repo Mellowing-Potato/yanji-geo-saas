@@ -101,7 +101,7 @@ RUN apk add --no-cache \
         'beautifulsoup4==4.15.0' \
         'reportlab==5.0.0' \
         'weasyprint==70.0' \
-        'pypdf==7.0.1' \
+        'pypdf==7.2.0' \
         'pip==26.2' \
     && python3 -c "import docx, markdown, bs4, reportlab, weasyprint, pypdf" \
     # poppler-utils（B1，2026-08-21 知识库多模态批）：pdftoppm 渲染页图 / pdfinfo 页数尺寸 /
