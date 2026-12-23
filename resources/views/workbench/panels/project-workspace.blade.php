@@ -372,7 +372,8 @@
                                 <div class="pr-result-toolbar">
                                     <div class="pr-result-summary" id="periodicReportSummaryBar"></div>
                                     <div class="pr-result-actions">
-                                        <button class="md-btn md-btn--primary md-btn--sm" id="periodicReportExportHtmlButton" type="button">导出 HTML 战报</button>
+                                        <button class="md-btn md-btn--primary md-btn--sm" id="periodicReportExportClientHtmlButton" type="button">导出客户版战报（HTML）</button>
+                                        <button class="md-btn md-btn--secondary md-btn--sm" id="periodicReportExportHtmlButton" type="button">导出审计版 HTML</button>
                                         <button class="md-btn md-btn--secondary md-btn--sm" id="periodicReportExportCsvButton" type="button">导出 CSV 明细</button>
                                         <button class="md-btn md-btn--ghost md-btn--sm" id="periodicReportExportJsonButton" type="button">导出 JSON 快照</button>
                                     </div>

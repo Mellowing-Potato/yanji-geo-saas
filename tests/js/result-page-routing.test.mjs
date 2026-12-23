@@ -465,5 +465,64 @@ assert('🔴 在途判据只有一份（取消按钮改成委托，不再自带�
 assert('🔴 那份状态列表在源码里只出现一次（出现两次＝日后加状态只会改到一处）',
     (source.match(/"queued", "pending", "running", "processing", "in_progress", "scheduled"/g) || []).length === 1);
 
+// ── 12. 客户版诊断 HTML 导出入口与诚实失败 ───────────────────
+console.log('\n  ── 客户版诊断报告导出 ──');
+assert('结果页面板包含隐藏的客户版 HTML 导出按钮 #resultClientHtmlBtn',
+    /<button[^>]*id="resultClientHtmlBtn"[^>]*data-result-action="client-html"[^>]*hidden/.test(cleanBlade));
+assert('结果页仅在 geo_analysis 且存在执行编号时显示 #resultClientHtmlBtn',
+    /clientHtmlBtn\.hidden\s*=\s*!\(article\.source_type === "geo_analysis" && execId > 0\)/.test(source));
+assert('formatLabel 与 formatExtension 登记 client-html',
+    /"client-html":\s*"客户版 HTML"/.test(source)
+    && /if \(format === "client-html"\) return "html";/.test(source));
+assert('downloadReportFormat 对 client-html 使用客户版文件名前缀并传入提示槽',
+    /const prefix = format === "client-html" \? "yanji-geo-client-diagnosis" : "yanji-geo-analysis";/.test(source)
+    && /downloadReportFormat\(\{ id: execId, project_id: state\.resultArticle\.project_id \}, "client-html", "", elements\.resultPageMessage\)/.test(source));
+
+// 真执行 downloadReportFormat：缺少下载接口 / 非 OK 响应时必须诚实失败且不触发下载
+{
+    const fnSrc = extractFunction(source, 'downloadReportFormat');
+    const run = async ({ fetchImpl, urlObj }) => {
+        const downloads = [];
+        const messages = [];
+        const fn = new Function(
+            'fetch', 'URL', 'formatLabel', 'formatExtension', 'authHeaders',
+            'resolveDownloadFilename', 'downloadBlob', 'downloadReport', 'setMessage', 'elements',
+            `${fnSrc.replace(/^function /, 'async function ')}\nreturn downloadReportFormat;`,
+        )(
+            fetchImpl,
+            urlObj,
+            (f) => ({ 'client-html': '客户版 HTML', markdown: 'Markdown' }[f] || f),
+            (f) => (f === 'client-html' ? 'html' : f),
+            (h) => h,
+            (res, fallback) => fallback,
+            (name, blob) => downloads.push({ name, blob }),
+            () => downloads.push({ name: 'fallback.md' }),
+            (node, msg, variant) => messages.push({ node, msg, variant }),
+            { analysisMessage: 'analysis' },
+        );
+        await fn({ id: 41, project_id: 7 }, 'client-html', '# fallback', 'result');
+        return { downloads, messages };
+    };
+
+    const noUrl = await run({ fetchImpl: async () => ({ ok: true }), urlObj: undefined });
+    assertEq('缺少 URL.createObjectURL 时不下载', noUrl.downloads.length, 0);
+    assertEq('缺少 URL.createObjectURL 时报 danger', noUrl.messages.at(-1)?.variant, 'danger');
+
+    const failHttp = await run({
+        fetchImpl: async () => ({ ok: false, status: 404 }),
+        urlObj: { createObjectURL: () => 'blob:x' },
+    });
+    assertEq('HTTP 404 时不下载且不回退 Markdown', failHttp.downloads.length, 0);
+    assertEq('HTTP 404 时报 danger', failHttp.messages.at(-1)?.variant, 'danger');
+
+    const okRes = await run({
+        fetchImpl: async () => ({ ok: true, blob: async () => ({ size: 10 }), headers: { get: () => '' } }),
+        urlObj: { createObjectURL: () => 'blob:x' },
+    });
+    assertEq('成功时使用客户版诊断报告默认文件名', okRes.downloads.at(-1)?.name, 'yanji-geo-client-diagnosis-7-41.html');
+    assertEq('成功时写入调用方提示槽', okRes.messages.at(-1)?.node, 'result');
+    assertEq('成功时报 success', okRes.messages.at(-1)?.variant, 'success');
+}
+
 console.log(`\n${failures === 0 ? '✓' : '✗'} ${failures === 0 ? `全部通过：${checks} 项断言` : `${failures} / ${checks} 项失败`}\n`);
 process.exit(failures === 0 ? 0 : 1);

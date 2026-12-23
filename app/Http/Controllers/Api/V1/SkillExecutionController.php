@@ -161,7 +161,7 @@ class SkillExecutionController extends Controller
 
         $query = $validated['query'] ?? '';
 
-        // 子链 A：素材库注入。显式选择优先；仅当无显式选择且 query/topic 都为空时，才随机兜底。
+        // 子链 A：素材库注入。仅在用户显式选择 material_refs 时注入，绝不留空跨项目随机挑选兜底。
         // $materialRefs 供执行成功后 recordUsage（同步内联 / 异步由 Job 记录）。
         [$fields, $materialRefs] = $this->enrichBriefFromMaterials(
             $fields,
@@ -488,7 +488,7 @@ class SkillExecutionController extends Controller
         $fields = $this->fieldsWithProjectContext($project, $validated['fields'] ?? []);
         $query = $validated['query'] ?? '';
 
-        // 子链 A（异步版）：与同步路径一致地注入素材，引用随 brief 序列化进队列，由 Job 在成功时 recordUsage。
+        // 子链 A（异步版）：仅在用户显式选择 material_refs 时注入，引用随 brief 序列化进队列，由 Job 在成功时 recordUsage。
         [$fields, $materialRefs] = $this->enrichBriefFromMaterials(
             $fields,
             $query,
@@ -1148,20 +1148,17 @@ JSON;
     }
 
     /**
-     * 子链 A · 技能 pick：把素材库内容注入技能 brief，让"curate 进素材库"的内容真正被技能消费。
+     * 子链 A · 技能选料：仅把用户显式选择的素材库条目注入技能 brief。
      *
-     * 口径（P1 升级：显式选择优先、留空才兜底）：
-     *  1) 显式选择优先：前端随 brief 提交 material_refs（用户从素材库挑的具体 id），
-     *     直接注入对应字段并计入 $refs（供 recordUsage）：
-     *       - 标题 → topic（覆盖，用户刻意挑选）
-     *       - 关键词 → target_keywords（追加，逗号拼接）
-     *       - 作者 → author_name（覆盖）
-     *     显式选择始终生效，即便用户同时填了 query 也照常注入。
-     *  2) 留空兜底：仅当「没有任何显式选择」且「query 与 topic 都为空」时，才从素材库随机 pick 补缺
-     *     （标题 1 / 关键词 3 / 作者 1）。这与升级前行为完全一致，不破坏现有留空兜底。
+     * 口径（修复跨项目串料）：
+     *  - 仅在前端随 brief 提交显式 material_refs（用户从素材库刻意挑选的具体 id）时才注入对应字段并计入 $refs：
+     *      - 标题 → topic（覆盖，用户刻意挑选）
+     *      - 关键词 → target_keywords（追加，逗号拼接）
+     *      - 作者 → author_name（覆盖）
+     *  - 未显式选择素材时绝不从租户级素材库随机 pick 兜底，防止多客户/多项目工作区把其他项目的标题、关键词或作者串入当前项目。
      *
      * 租户隔离由 BelongsToTenant 全局作用域 + TenantContext 保证：显式引用会按 id 反查并校验
-     * tenant_id，非本租户行直接跳过；pick / recordUsage 同样受作用域约束。
+     * tenant_id，非本租户行直接跳过。
      *
      * @param  array<string, mixed>  $fields
      * @param  array<int, array{type: string, id: int}>  $explicitRefs
@@ -1171,7 +1168,6 @@ JSON;
     {
         $refs = [];
 
-        // ── 1) 显式选择优先 ──
         foreach ($explicitRefs as $ref) {
             $type = $ref['type'] ?? null;
             $id = (int) ($ref['id'] ?? 0);
@@ -1200,36 +1196,6 @@ JSON;
             }
 
             $refs[] = ['type' => $type, 'id' => $id];
-        }
-
-        // ── 2) 留空兜底：无显式选择且 query/topic 皆空时才随机补缺（升级前行为）──
-        if (empty($refs) && ! $this->hasBriefValue($query) && ! $this->hasBriefValue($fields['topic'] ?? null)) {
-            // 标题 → topic
-            $title = $this->materials->pick('title', 1)->first();
-            if ($title) {
-                $fields['topic'] = $title->title;
-                $refs[] = ['type' => 'title', 'id' => (int) $title->id];
-            }
-
-            // 关键词 → target_keywords（仅补空缺）
-            if (! $this->hasBriefValue($fields['target_keywords'] ?? null)) {
-                $keywords = $this->materials->pick('keyword', 3);
-                if ($keywords->isNotEmpty()) {
-                    $fields['target_keywords'] = $keywords->pluck('keyword')->implode(', ');
-                    foreach ($keywords as $keyword) {
-                        $refs[] = ['type' => 'keyword', 'id' => (int) $keyword->id];
-                    }
-                }
-            }
-
-            // 作者 → author_name（仅补空缺）
-            if (! $this->hasBriefValue($fields['author_name'] ?? null)) {
-                $author = $this->materials->pick('author', 1)->first();
-                if ($author) {
-                    $fields['author_name'] = $author->name;
-                    $refs[] = ['type' => 'author', 'id' => (int) $author->id];
-                }
-            }
         }
 
         return [$fields, $refs];

@@ -593,6 +593,386 @@ final class ClientPeriodicReportExporter
     }
 
     /**
+     * 生成面向客户老板/决策者的通俗中文「对外汇报版」单文件 HTML 阶段战报。
+     * 全程只读冻结的 snapshot_payload，0 次额外模型调用；保留完整诚实边界（移至末页附录），
+     * 隐藏内部版本号、配置哈希与英文工程术语。
+     */
+    public function toClientHtml(ProjectPeriodicReport $report): string
+    {
+        $payload = is_array($report->snapshot_payload) ? $report->snapshot_payload : [];
+        $project = is_array($payload['project'] ?? null) ? $payload['project'] : [];
+        $period = is_array($payload['period'] ?? null) ? $payload['period'] : [];
+        $monitoring = is_array($payload['monitoring'] ?? null) ? $payload['monitoring'] : [];
+        $cohort = is_array($monitoring['cohort'] ?? null) ? $monitoring['cohort'] : [];
+        $denom = is_array($monitoring['denominator'] ?? null) ? $monitoring['denominator'] : [];
+        $strata = is_array($monitoring['strata'] ?? null) ? $monitoring['strata'] : [];
+        $work = is_array($payload['completed_work'] ?? null) ? $payload['completed_work'] : [];
+        $comparison = is_array($payload['comparison'] ?? null) ? $payload['comparison'] : [];
+        $pubBacklinks = is_array($payload['publication_backlinks'] ?? null) ? $payload['publication_backlinks'] : null;
+        $factGov = is_array($payload['fact_governance'] ?? null) ? $payload['fact_governance'] : null;
+        $notes = [
+            'summary' => $report->notes_summary ?? ($payload['notes']['summary'] ?? null),
+            'limitations' => $report->notes_limitations ?? ($payload['notes']['limitations'] ?? null),
+            'next_actions' => $report->notes_next_actions ?? ($payload['notes']['next_actions'] ?? null),
+        ];
+
+        $brandName = trim((string) ($project['brand_name'] ?? $project['name'] ?? '本品牌'));
+        $projectName = trim((string) ($project['name'] ?? $brandName));
+        $periodStart = $report->period_start?->format('Y-m-d') ?? ($period['period_start'] ?? '—');
+        $periodEnd = $report->period_end?->format('Y-m-d') ?? ($period['period_end'] ?? '—');
+        $hasData = (bool) ($monitoring['has_data'] ?? false);
+        $plannedCount = (int) ($denom['planned_count'] ?? 0);
+
+        $unbrandedBrand = $this->findBrandEntityRow($strata['unbranded'] ?? []);
+        $brandedBrand = $this->findBrandEntityRow($strata['branded'] ?? []);
+
+        $pubs = is_array($work['publications'] ?? null) ? $work['publications'] : [];
+        $articles = is_array($work['articles'] ?? null) ? $work['articles'] : [];
+        $verifiedPublicCount = (int) ($pubs['verified_public_count'] ?? 0);
+        $draftOrUnpublishedCount = (int) ($pubs['draft_or_unpublished_count'] ?? 0);
+        $draftArticlesCount = (int) ($articles['draft_or_pending_count'] ?? 0);
+
+        $title = "{$brandName} · AI 搜索优化阶段汇报（{$periodStart} 至 {$periodEnd}）";
+
+        $html = [];
+        $html[] = '<!DOCTYPE html>';
+        $html[] = '<html lang="zh-CN">';
+        $html[] = '<head>';
+        $html[] = '<meta charset="utf-8">';
+        $html[] = '<meta name="viewport" content="width=device-width, initial-scale=1">';
+        $html[] = '<meta name="robots" content="noindex, nofollow">';
+        $html[] = '<meta http-equiv="Content-Security-Policy" content="'.$this->esc(self::HTML_META_CSP).'">';
+        $html[] = '<title>'.$this->esc($title).'</title>';
+        $html[] = '<style>'.$this->inlineStyles().'</style>';
+        $html[] = '</head>';
+        $html[] = '<body>';
+        $html[] = '<main class="page">';
+
+        // 页头
+        $html[] = '<header class="hero">';
+        $html[] = '<div class="eyebrow">AI 搜索优化阶段汇报 · 对外客户版</div>';
+        $html[] = '<h1>'.$this->esc($title).'</h1>';
+        $html[] = '<div class="meta-grid">';
+        $html[] = '<div><span class="meta-k">汇报对象</span><strong>'.$this->esc($projectName.($brandName !== $projectName ? ' / '.$brandName : '')).'</strong></div>';
+        $html[] = '<div><span class="meta-k">统计周期</span><strong>'.$this->esc($periodStart).' 至 '.$this->esc($periodEnd).'</strong></div>';
+        $html[] = '<div><span class="meta-k">官方网站</span><strong>'.$this->renderSafeLink($project['brand_url'] ?? null, '暂未登记独立官网').'</strong></div>';
+        $engineDisplay = ! empty($cohort['question_set_version_id'])
+            ? sprintf('%s（%s）', $this->friendlyEngineLabel((string) ($cohort['provider'] ?? '')), (string) ($cohort['question_set_name'] ?? '固定对比题库'))
+            : '尚未建立固定对比题库（本轮为阶段摸底）';
+        $html[] = '<div><span class="meta-k">对比题库与平台</span><strong>'.$this->esc($engineDisplay).'</strong></div>';
+        $html[] = '</div>';
+        $html[] = '</header>';
+
+        // 一、一页看懂本期成效
+        $html[] = '<section class="card">';
+        $html[] = '<div class="section-head"><h2>一、一页看懂本期成效</h2><span class="badge '.($hasData ? 'badge-ok' : 'badge-warn').'">'.$this->esc($hasData ? '已完成同题库实测' : '待建立固定对比题库').'</span></div>';
+        $html[] = '<div class="kpi-grid">';
+
+        $unbrandedRate = $this->formatRateText($unbrandedBrand['mention_rate'] ?? null, '暂无样本');
+        $unbrandedSub = $unbrandedBrand !== null && isset($unbrandedBrand['mentioned_run_count'])
+            ? '合格问答中提到 '.$this->esc($unbrandedBrand['mentioned_run_count']).' 次（未含品牌名）'
+            : '客户找服务商时 AI 提到我们的比例';
+        $html[] = $this->kpiCard('按需求找服务商时被提到', $unbrandedRate, $unbrandedSub);
+
+        $brandedRate = $this->formatRateText($brandedBrand['mention_rate'] ?? null, '暂无样本');
+        $brandedSub = $brandedBrand !== null && isset($brandedBrand['mentioned_run_count'])
+            ? '直接搜公司名时提到 '.$this->esc($brandedBrand['mentioned_run_count']).' 次'
+            : '客户直接搜公司名时的露出比例';
+        $html[] = $this->kpiCard('直接搜公司名时露出', $brandedRate, $brandedSub);
+
+        $html[] = $this->kpiCard(
+            '已正式公开的文章',
+            $verifiedPublicCount.' 篇',
+            '草稿/未公开单列：'.($draftOrUnpublishedCount + $draftArticlesCount).' 篇（不计入已发布）',
+        );
+
+        $hitCount = $pubBacklinks !== null ? (int) ($pubBacklinks['summary']['hit_count'] ?? 0) : null;
+        $hitVal = $pubBacklinks === null ? '待上线跟踪' : ($verifiedPublicCount === 0 ? '暂无已发文章' : $hitCount.' 篇命中');
+        $hitSub = $pubBacklinks === null ? '发稿并登记公开链接后自动统计' : '已发公开文章被 AI 实际引用的数量';
+        $html[] = $this->kpiCard('已发文章被 AI 引用', $hitVal, $hitSub);
+        $html[] = '</div>';
+
+        if ($plannedCount === 0) {
+            $html[] = '<p class="empty-box">本周期尚未建立同题库可对比的实测记录（<strong>暂无样本</strong>）。我们先保留现有真实状态，待确认固定提问清单后，后续每期即可直观看到前后变化。</p>';
+            if ((int) ($monitoring['unversioned_runs_in_period_count'] ?? 0) > 0) {
+                $html[] = '<p class="hint">提示：本周期内另有 '.$this->esc($monitoring['unversioned_runs_in_period_count']).' 次自由摸底提问，因尚未锁定固定题库，暂不混入正式对比占比。</p>';
+            }
+        } elseif (! empty($comparison['has_baseline']) && ! empty($comparison['comparable'])) {
+            $unbrandedDelta = $comparison['deltas']['unbranded']['brand_mention_rate'] ?? null;
+            $deltaNote = $this->formatClientDeltaText($unbrandedDelta);
+            $html[] = '<p class="notice-inline"><strong>较上期变化：</strong>客户按需求找服务商时，AI 提到我们的比例 '.$this->esc($deltaNote).'（对比上期同题库同平台结果）。</p>';
+        }
+        $html[] = '</section>';
+
+        // 二、AI 回答露出与同行对比
+        $html[] = '<section class="card">';
+        $html[] = '<h2>二、AI 回答露出与同行对比</h2>';
+        $html[] = '<p class="hint">以下将“客户按需求找服务商”与“客户直接搜公司名”分开展示，避免结果混淆。</p>';
+        $html[] = $this->renderClientStratumTable('2.1 潜在客户按需求找服务商时', $strata['unbranded'] ?? []);
+        $html[] = $this->renderClientStratumTable('2.2 客户直接搜公司名时', $strata['branded'] ?? []);
+        $html[] = $this->renderClientCitationBoards($monitoring['citation_leaderboards'] ?? []);
+        $html[] = '</section>';
+
+        // 三、AI 真实回答节选
+        $html[] = '<section class="card">';
+        $html[] = '<h2>三、AI 真实回答节选</h2>';
+        $html[] = $this->renderClientExcerpts($monitoring['representative_excerpts'] ?? []);
+        $html[] = '</section>';
+
+        // 四、本期落地成果、品牌口径与下期计划
+        $html[] = '<section class="card">';
+        $html[] = '<h2>四、本期落地成果与下期计划</h2>';
+        $html[] = $this->renderClientCompletedWork($work, $factGov);
+        $html[] = '<div class="notes-grid">';
+        $html[] = '<div class="note-block"><h3>本期工作总结</h3><div>'.$this->formatMultilineNote($notes['summary']).'</div></div>';
+        $html[] = '<div class="note-block"><h3>下期重点安排</h3><div>'.$this->formatMultilineNote($notes['next_actions']).'</div></div>';
+        $html[] = '</div>';
+        $html[] = '</section>';
+
+        // 末页附录：口径说明与诚实边界
+        $html[] = '<section class="card">';
+        $html[] = '<section class="notice-box" aria-label="统计口径与诚信说明">';
+        $html[] = '<h2>附录 · 统计口径与诚信说明</h2>';
+        $html[] = '<ul>';
+        $html[] = '<li>本报告中的“推荐露出占比”仅基于本期实际采集的 AI 问答样本计算，不代表整体市场份额。</li>';
+        $html[] = '<li>不同时间、地区及 AI 模型版本下的回答会存在波动；正式验收建议以双方确认的固定题库、同平台批量复测为准，不以单次手机截图为准。</li>';
+        $html[] = '<li>“已正式公开的文章”仅统计已上线且具备可访问公开链接的内容；本地草稿与待审稿件均已单列展示。</li>';
+        if (trim((string) ($notes['limitations'] ?? '')) !== '') {
+            $html[] = '<li>本期补充说明：'.$this->esc(trim((string) $notes['limitations'])).'</li>';
+        }
+        $html[] = '</ul>';
+        $html[] = '</section>';
+        $html[] = '</section>';
+
+        $html[] = '<footer class="foot">'.$this->esc($brandName).' · AI 搜索优化阶段汇报（对外客户版）</footer>';
+        $html[] = '</main>';
+        $html[] = '</body>';
+        $html[] = '</html>';
+
+        return implode("\n", $html);
+    }
+
+    /**
+     * @param  array<string, mixed>  $stratum
+     * @return array<string, mixed>|null
+     */
+    private function findBrandEntityRow(array $stratum): ?array
+    {
+        $entities = is_array($stratum['sov']['entities'] ?? null) ? $stratum['sov']['entities'] : [];
+        foreach ($entities as $entity) {
+            if (($entity['entity_type'] ?? '') === 'brand') {
+                return $entity;
+            }
+        }
+
+        return null;
+    }
+
+    private function friendlyEngineLabel(string $provider): string
+    {
+        $lower = strtolower(trim($provider));
+        if (str_contains($lower, 'volces') || str_contains($lower, 'ark') || str_contains($provider, '豆包')) {
+            return '豆包联网搜索';
+        }
+        if (str_contains($lower, 'dashscope') || str_contains($provider, '通义') || str_contains($provider, '百炼')) {
+            return '通义联网搜索';
+        }
+        if (str_contains($lower, 'openai')) {
+            return 'OpenAI 联网搜索';
+        }
+
+        return $provider !== '' ? $provider : 'AI 联网搜索';
+    }
+
+    private function formatClientDeltaText(mixed $delta): string
+    {
+        if (! is_numeric($delta)) {
+            return '暂无可比差异';
+        }
+        $pct = round(((float) $delta) * 100, 1);
+        if ($pct > 0) {
+            return '提升 +'.$pct.' 个百分点';
+        }
+        if ($pct < 0) {
+            return '下降 '.$pct.' 个百分点';
+        }
+
+        return '与上期持平';
+    }
+
+    /**
+     * @param  array<string, mixed>  $stratum
+     */
+    private function renderClientStratumTable(string $heading, array $stratum): string
+    {
+        $denom = is_array($stratum['denominator'] ?? null) ? $stratum['denominator'] : [];
+        $entities = is_array($stratum['sov']['entities'] ?? null) ? $stratum['sov']['entities'] : [];
+        $qualified = (int) ($denom['qualified_completed_count'] ?? 0);
+
+        $out = ['<div class="subcard">'];
+        $out[] = '<div class="section-head"><h3>'.$this->esc($heading).'</h3><span class="muted">有效问答样本 '.$this->esc($qualified).' 条</span></div>';
+        if ($entities === []) {
+            $out[] = '<p class="empty-box">暂无样本。</p></div>';
+
+            return implode("\n", $out);
+        }
+
+        $out[] = '<div class="table-wrap"><table><thead><tr>';
+        $out[] = '<th>品牌 / 同行</th><th>角色</th><th>被提到占比</th><th>推荐露出占比（测试样本）</th><th>回答附带官方链接比例</th>';
+        $out[] = '</tr></thead><tbody>';
+        foreach ($entities as $entity) {
+            $isBrand = ($entity['entity_type'] ?? '') === 'brand';
+            $role = $isBrand ? '<span class="badge badge-ok">我们</span>' : '<span class="badge badge-muted">同行</span>';
+            $out[] = '<tr>'
+                .'<td><strong>'.$this->esc($entity['name'] ?? '—').'</strong></td>'
+                .'<td>'.$role.'</td>'
+                .'<td>'.$this->esc($this->formatRateText($entity['mention_rate'] ?? null, '暂无样本')).'</td>'
+                .'<td>'.$this->esc($this->formatRateText($entity['sov'] ?? null, '暂无样本')).'</td>'
+                .'<td>'.$this->esc($this->formatRateText($entity['answer_citation_rate'] ?? null, '未登记域名')).'</td>'
+                .'</tr>';
+        }
+        $out[] = '</tbody></table></div></div>';
+
+        return implode("\n", $out);
+    }
+
+    /**
+     * @param  array<string, mixed>  $boards
+     */
+    private function renderClientCitationBoards(array $boards): string
+    {
+        $retrieval = is_array($boards['retrieval_hosts'] ?? null) ? $boards['retrieval_hosts'] : [];
+        $citations = is_array($boards['answer_citation_hosts'] ?? null) ? $boards['answer_citation_hosts'] : [];
+
+        $out = ['<div class="dual-grid">'];
+        $out[] = '<div class="subcard"><h3>AI 查资料最常参考的网站</h3>';
+        if ($retrieval === []) {
+            $out[] = '<p class="empty-box">暂无参考网站记录。</p>';
+        } else {
+            $out[] = '<ul>';
+            foreach (array_slice($retrieval, 0, 8) as $row) {
+                $host = (string) ($row['host'] ?? '—');
+                $owner = trim((string) ($row['owner_name'] ?? ''));
+                $count = (int) ($row['retrieval_run_count'] ?? 0);
+                $out[] = '<li><strong>'.$this->esc($host).'</strong>'.($owner !== '' ? '（'.$this->esc($owner).'）' : '').' · 出现 '.$this->esc($count).' 次</li>';
+            }
+            $out[] = '</ul>';
+        }
+        $out[] = '</div>';
+
+        $out[] = '<div class="subcard"><h3>AI 回答直接附链接的网站</h3>';
+        if ($citations === []) {
+            $out[] = '<p class="empty-box">暂无直接附带链接的记录。</p>';
+        } else {
+            $out[] = '<ul>';
+            foreach (array_slice($citations, 0, 8) as $row) {
+                $host = (string) ($row['host'] ?? '—');
+                $owner = trim((string) ($row['owner_name'] ?? ''));
+                $count = (int) ($row['answer_citation_run_count'] ?? 0);
+                $out[] = '<li><strong>'.$this->esc($host).'</strong>'.($owner !== '' ? '（'.$this->esc($owner).'）' : '').' · 引用 '.$this->esc($count).' 次</li>';
+            }
+            $out[] = '</ul>';
+        }
+        $out[] = '</div></div>';
+
+        return implode("\n", $out);
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $excerpts
+     */
+    private function renderClientExcerpts(array $excerpts): string
+    {
+        if ($excerpts === []) {
+            return '<p class="empty-box">本周期暂无可展示的 AI 真实回答节选。</p>';
+        }
+
+        $out = ['<div class="excerpt-list">'];
+        foreach ($excerpts as $ex) {
+            $brandTag = ($ex['brand_type'] ?? '') === 'branded'
+                ? '直接搜公司名'
+                : (($ex['brand_type'] ?? '') === 'unbranded' ? '按需求找服务商' : '摸底提问');
+            $hitTag = ($ex['brand_mentioned'] ?? null) === true
+                ? '<span class="badge badge-ok">已提到我们</span>'
+                : (($ex['brand_mentioned'] ?? null) === false ? '<span class="badge badge-warn">未提到我们</span>' : '<span class="badge badge-muted">待核对</span>');
+            $cleanExcerpt = MarkdownExcerptCleaner::clean((string) ($ex['answer_excerpt'] ?? ''));
+
+            $out[] = '<article class="excerpt-item">';
+            $out[] = '<div class="excerpt-head"><span class="badge badge-muted">'.$this->esc($brandTag).'</span>'.$hitTag.'</div>';
+            $out[] = '<h4>提问：'.$this->esc($ex['question'] ?? '').'</h4>';
+            $out[] = '<blockquote>'.$this->esc($cleanExcerpt).'</blockquote>';
+
+            $links = [];
+            foreach ($ex['verified_citation_urls'] ?? [] as $c) {
+                $links[] = $this->renderSafeLink($c['url'] ?? null, $c['title'] ?: ($c['host'] ?? null));
+            }
+            if ($links !== []) {
+                $out[] = '<div class="subtext"><strong>回答引用网页：</strong>'.implode(' · ', $links).'</div>';
+            }
+            $out[] = '</article>';
+        }
+        $out[] = '</div>';
+
+        return implode("\n", $out);
+    }
+
+    /**
+     * @param  array<string, mixed>  $work
+     * @param  array<string, mixed>|null  $factGov
+     */
+    private function renderClientCompletedWork(array $work, ?array $factGov): string
+    {
+        $pubs = is_array($work['publications'] ?? null) ? $work['publications'] : [];
+        $skills = is_array($work['skill_executions'] ?? null) ? $work['skill_executions'] : [];
+        $deliveryBySkill = is_array($skills['by_skill'] ?? null) ? $skills['by_skill'] : [];
+        $verifiedItems = is_array($pubs['verified_public_items'] ?? null) ? $pubs['verified_public_items'] : [];
+
+        $out = ['<div class="dual-grid">'];
+        $out[] = '<div class="subcard"><h3>已完成的优化动作</h3>';
+        if ($deliveryBySkill === []) {
+            $out[] = '<p class="empty-box">本周期暂无已完成的内容或诊断工作。</p>';
+        } else {
+            $out[] = '<ul>';
+            foreach ($deliveryBySkill as $row) {
+                $displayName = ClientPeriodicReportService::normalizeSkillDisplayName(
+                    (string) ($row['skill_id'] ?? ''),
+                    (string) ($row['skill_name'] ?? $row['skill_id'] ?? ''),
+                );
+                $out[] = '<li><strong>'.$this->esc($displayName).'</strong>：完成 '.$this->esc($row['count'] ?? 0).' 次</li>';
+            }
+            $out[] = '</ul>';
+        }
+        $out[] = '</div>';
+
+        $out[] = '<div class="subcard"><h3>品牌标准口径核对</h3>';
+        if ($factGov === null) {
+            $out[] = '<p class="hint">尚未录入品牌标准口径卡片。</p>';
+        } else {
+            $activeCards = (int) ($factGov['active_cards_count'] ?? 0);
+            $suspected = (int) ($factGov['latest_audit']['suspected_conflict_count'] ?? 0);
+            $out[] = '<ul>'
+                .'<li>已生效品牌标准口径：<strong>'.$this->esc($activeCards).'</strong> 条</li>'
+                .'<li>最近一次AI描述核对疑似偏差：<strong>'.$this->esc($suspected).'</strong> 项</li>'
+                .'</ul>';
+        }
+        $out[] = '</div></div>';
+
+        $out[] = '<div class="subcard"><h3>已正式公开的文章链接</h3>';
+        if ($verifiedItems === []) {
+            $out[] = '<p class="empty-box">本周期内暂无已公开发布并登记链接的文章（本地草稿与待审内容不计入）。</p>';
+        } else {
+            $out[] = '<ul>';
+            foreach ($verifiedItems as $pub) {
+                $out[] = '<li>'.$this->renderSafeLink($pub['public_url'] ?? null, $pub['title'] ?? null).'</li>';
+            }
+            $out[] = '</ul>';
+        }
+        $out[] = '</div>';
+
+        return implode("\n", $out);
+    }
+
+    /**
      * CSV 公式注入防护：对 =、+、-、@、\t、\r、\n 开头（含前导空格后紧跟 =/+/-/@）的字符串统一加单引号前缀。
      */
     public static function csvSafeCell(mixed $value): string
@@ -1064,7 +1444,8 @@ final class ClientPeriodicReportExporter
             } else {
                 $out[] = '<ul>';
                 foreach ($deliveryBySkill as $row) {
-                    $out[] = '<li><strong>'.$this->esc($row['skill_name'] ?? $row['skill_id'] ?? '').'</strong>：完成 '.$this->esc($row['count'] ?? 0).' 次</li>';
+                    $skillDisplay = ClientPeriodicReportService::normalizeSkillDisplayName((string) ($row['skill_id'] ?? ''), (string) ($row['skill_name'] ?? $row['skill_id'] ?? ''));
+                    $out[] = '<li><strong>'.$this->esc($skillDisplay).'</strong>：完成 '.$this->esc($row['count'] ?? 0).' 次</li>';
                 }
                 $out[] = '</ul>';
             }

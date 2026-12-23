@@ -194,7 +194,7 @@ Route::prefix('v1')
             ->middleware('can:project:create', 'scope:projects:write');
 
         Route::get('projects/{project}/analyses/{analysis}/download/{format?}', [GeoAnalysisController::class, 'download'])
-            ->where('format', 'markdown|html|docx|pdf')
+            ->where('format', 'markdown|html|docx|pdf|client-html')
             ->middleware('can:project:view', 'scope:projects:read');
         Route::get('projects/{project}/analyses/{analysis}/download/{format}', [GeoAnalysisController::class, 'download'])
             ->middleware('can:project:view', 'scope:projects:read');

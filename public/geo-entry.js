@@ -1013,6 +1013,8 @@
       elements.resultPageTabs.innerHTML = "";
     }
     if (elements.resultPageBody) elements.resultPageBody.innerHTML = "";
+    const clientHtmlBtn = document.getElementById("resultClientHtmlBtn");
+    if (clientHtmlBtn) clientHtmlBtn.hidden = true;
     if (elements.resultPageActions) elements.resultPageActions.hidden = true;
     if (elements.resultPageSnapshotNote) elements.resultPageSnapshotNote.hidden = true;
     setMessage(elements.resultPageMessage, "");
@@ -1048,6 +1050,11 @@
       data?.question_bank ? `采样 ${data.sampling_date || "未采样"}` : "",
       statusLabel(article.status || "-"),
     ].filter(Boolean).join(" · ");
+    const clientHtmlBtn = document.getElementById("resultClientHtmlBtn");
+    if (clientHtmlBtn) {
+      const execId = Number(article.skill_execution_id || article.metadata?.source_execution_id || 0);
+      clientHtmlBtn.hidden = !(article.source_type === "geo_analysis" && execId > 0);
+    }
     if (elements.resultPageActions) elements.resultPageActions.hidden = false;
     if (elements.resultPageSnapshotNote) {
       elements.resultPageSnapshotNote.hidden = clIsArticle(article);
@@ -1752,6 +1759,7 @@
       html: "网页",
       docx: "文档",
       pdf: "便携文档",
+      "client-html": "客户版 HTML",
     };
     return labels[String(value || "").toLowerCase()] || value;
   }
@@ -2641,9 +2649,10 @@
     const model = analysis.model_usage || rawOutput.model_usage || analysis.output_data?.model_usage || analysis.output_data?.model_call || {};
     const markdown = analysis.report_markdown || buildReportMarkdown(analysis, output, model);
     const formats = Array.isArray(analysis.available_formats) ? analysis.available_formats : [];
+    const clientHtmlBtn = analysis.id ? `<button class="button secondary small" type="button" data-report-format="client-html">导出客户版 HTML</button>` : "";
     const downloadButtons = formats.length
-      ? formats.map((format) => `<button class="button secondary small" type="button" data-report-format="${escapeHtml(format)}">下载${escapeHtml(formatLabel(format))}</button>`).join("")
-      : `<button class="button secondary small" type="button" data-report-action="download">下载报告正文</button>`;
+      ? clientHtmlBtn + formats.map((format) => `<button class="button secondary small" type="button" data-report-format="${escapeHtml(format)}">下载${escapeHtml(formatLabel(format))}</button>`).join("")
+      : `${clientHtmlBtn}<button class="button secondary small" type="button" data-report-action="download">下载报告正文</button>`;
     elements.analysisResult.innerHTML = `
       <div class="report-heading">
         <div>
@@ -3124,8 +3133,11 @@
     setMessage(elements.analysisMessage, "报告正文已下载。", "success");
   }
 
-  async function downloadReportFormat(analysis, format, fallbackMarkdown) {
+  async function downloadReportFormat(analysis, format, fallbackMarkdown, noticeTarget = elements.analysisMessage) {
     try {
+      if (typeof fetch !== "function" || typeof URL?.createObjectURL !== "function") {
+        throw new Error(`当前浏览器环境不支持下载 ${formatLabel(format)}。`);
+      }
       const baseUrl = analysis.download_url || `/api/v1/projects/${analysis.project_id}/analyses/${analysis.id}/download`;
       const response = await fetch(`${baseUrl}/${encodeURIComponent(format)}`, {
         credentials: "include",
@@ -3133,19 +3145,22 @@
       });
       if (!response.ok) throw new Error(`暂时没有 ${formatLabel(format)} 文件。`);
       const blob = await response.blob();
-      downloadBlob(resolveDownloadFilename(response, `yanji-geo-analysis-${analysis.project_id}-${analysis.id}.${formatExtension(format)}`), blob);
-      setMessage(elements.analysisMessage, `${formatLabel(format)} 已下载。`, "success");
+      const prefix = format === "client-html" ? "yanji-geo-client-diagnosis" : "yanji-geo-analysis";
+      downloadBlob(resolveDownloadFilename(response, `${prefix}-${analysis.project_id}-${analysis.id}.${formatExtension(format)}`), blob);
+      setMessage(noticeTarget, `${formatLabel(format)} 已下载。`, "success");
     } catch (error) {
       if (format === "markdown" && fallbackMarkdown) {
         downloadReport(analysis, fallbackMarkdown);
         return;
       }
-      setMessage(elements.analysisMessage, error.message || `无法下载 ${formatLabel(format)}。`, "danger");
+      setMessage(noticeTarget, error.message || `无法下载 ${formatLabel(format)}。`, "danger");
     }
   }
 
   function formatExtension(format) {
-    return format === "markdown" ? "md" : format || "txt";
+    if (format === "markdown") return "md";
+    if (format === "client-html") return "html";
+    return format || "txt";
   }
 
   function downloadText(filename, text) {
@@ -4845,7 +4860,11 @@
     if (!button || !state.resultArticle) return;
     if (button.dataset.resultAction === "copy") await copyArticle(state.resultArticle, elements.resultPageMessage);
     if (button.dataset.resultAction === "download") await downloadArticle(state.resultArticle, elements.resultPageMessage);
-    if (["copy", "download"].includes(button.dataset.resultAction)) {
+    if (button.dataset.resultAction === "client-html") {
+      const execId = Number(state.resultArticle.skill_execution_id || state.resultArticle.metadata?.source_execution_id || 0);
+      if (execId > 0) await downloadReportFormat({ id: execId, project_id: state.resultArticle.project_id }, "client-html", "", elements.resultPageMessage);
+    }
+    if (["copy", "download", "client-html"].includes(button.dataset.resultAction)) {
       const notice = elements.resultPageMessage;
       const current = notice?.textContent;
       window.setTimeout(() => { if (notice?.textContent === current) setMessage(notice, ""); }, 3500);

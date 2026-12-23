@@ -504,6 +504,95 @@ class SkillWorkspaceFlowTest extends TestCase
         $this->assertSame(1, Author::query()->whereKey($author->id)->value('usage_count'));
     }
 
+    public function test_empty_material_refs_does_not_leak_tenant_materials_across_projects_on_sync_and_async(): void
+    {
+        $this->useRegistryFixture();
+        $this->fakeRunner(success: true);
+        [$tenant, $admin] = $this->createTenantAdmin('tenant-mat-iso');
+        $projectA = $this->createProjectFor($tenant, $admin);
+        $projectB = $this->createProjectFor($tenant, $admin);
+        Sanctum::actingAs($admin, ['*']);
+
+        TenantContext::set($tenant);
+        $title = TitleLibrary::query()->create(['title' => '星云科研文献检索指南', 'tenant_id' => $tenant->id]);
+        $keyword = KeywordLibrary::query()->create(['keyword' => '医学文献检索', 'tenant_id' => $tenant->id]);
+        $author = Author::query()->create(['name' => '测试作者甲', 'tenant_id' => $tenant->id]);
+        TenantContext::forget();
+
+        // Project A 产出的租户级素材在 Project B 未显式勾选时，同步执行绝不能自动随机注入。
+        $this
+            ->forTenant($tenant)
+            ->postJson('/api/v1/skills/execute', [
+                'skill_id' => 'yao-geo-panorama-audit',
+                'project_id' => $projectB->id,
+                'fields' => ['brand_name' => '星禾传媒测试有限公司'],
+                'query' => '',
+                'material_refs' => [],
+            ])
+            ->assertOk();
+
+        $syncExec = SkillExecution::query()->latest('id')->firstOrFail();
+        $this->assertSame($projectB->id, $syncExec->project_id);
+        $this->assertArrayNotHasKey('topic', $syncExec->input_data);
+        $this->assertArrayNotHasKey('author_name', $syncExec->input_data);
+        $this->assertArrayNotHasKey('material_refs', $syncExec->input_data);
+        $this->assertStringNotContainsString('医学文献检索', (string) ($syncExec->input_data['target_keywords'] ?? ''));
+        $this->assertStringNotContainsString('星云科研文献检索指南', json_encode($syncExec->input_data, JSON_UNESCAPED_UNICODE));
+
+        // 异步执行同样不能在未显式选择时自动拉入租户素材。
+        Queue::fake();
+        $capturedAsyncBrief = null;
+        $this->app->instance(SkillAgentRunner::class, new class($capturedAsyncBrief, $admin) implements SkillAgentRunner {
+            public function __construct(public ?SkillBrief &$captured, private readonly User $admin) {}
+            public function execute(SkillBrief $brief): SkillExecutionResult { return SkillExecutionResult::failure($brief->skillId, 'unused'); }
+            public function executeAsync(SkillBrief $brief): int
+            {
+                $this->captured = $brief;
+                $exec = SkillExecution::query()->create([
+                    'project_id' => $brief->projectId,
+                    'user_id' => $this->admin->id,
+                    'skill_id' => $brief->skillId,
+                    'skill_name' => 'Panorama',
+                    'category' => 'geo-strategy',
+                    'status' => 'pending',
+                    'input_data' => $brief->fields,
+                ]);
+                return $exec->id;
+            }
+            public function getExecutionStatus(int $executionId): SkillExecutionResult { return SkillExecutionResult::failure('', 'x'); }
+            public function cancel(int $executionId): bool { return false; }
+        });
+
+        $this
+            ->forTenant($tenant)
+            ->postJson('/api/v1/skills/execute-async', [
+                'skill_id' => 'yao-geo-panorama-audit',
+                'project_id' => $projectB->id,
+                'fields' => ['brand_name' => '星禾传媒测试有限公司'],
+                'query' => '',
+                'material_refs' => [],
+            ])
+            ->assertStatus(202);
+
+        $this->assertNotNull($capturedAsyncBrief);
+        $this->assertSame([], $capturedAsyncBrief->materialRefs);
+        $asyncExec = SkillExecution::query()->latest('id')->firstOrFail();
+        $this->assertNotSame($syncExec->id, $asyncExec->id);
+        $this->assertSame($projectB->id, $asyncExec->project_id);
+        $this->assertArrayNotHasKey('topic', $asyncExec->input_data);
+        $this->assertArrayNotHasKey('author_name', $asyncExec->input_data);
+        $this->assertArrayNotHasKey('material_refs', $asyncExec->input_data);
+        $this->assertStringNotContainsString('医学文献检索', (string) ($asyncExec->input_data['target_keywords'] ?? ''));
+        $this->assertStringNotContainsString('星云科研文献检索指南', json_encode($asyncExec->input_data, JSON_UNESCAPED_UNICODE));
+
+        // 未被选中的素材 usage_count 必须全部保持为 0。
+        $this->assertSame(0, (int) TitleLibrary::query()->whereKey($title->id)->value('usage_count'));
+        $this->assertSame(0, (int) KeywordLibrary::query()->whereKey($keyword->id)->value('usage_count'));
+        $this->assertSame(0, (int) Author::query()->whereKey($author->id)->value('usage_count'));
+        // 避免 unused variable 警告，确认 projectA 确为不同项目。
+        $this->assertNotSame($projectA->id, $projectB->id);
+    }
+
     public function test_async_job_records_material_usage_on_success(): void
     {
         $this->useRegistryFixture();

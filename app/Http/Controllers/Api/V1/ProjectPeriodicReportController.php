@@ -127,7 +127,7 @@ class ProjectPeriodicReportController extends Controller
     /**
      * GET /api/v1/projects/{projectId}/periodic-reports/{reportId}/export/{format}
      */
-    public function export(int $projectId, int $reportId, string $format): Response
+    public function export(Request $request, int $projectId, int $reportId, string $format): Response
     {
         if (! in_array($format, ['html', 'csv', 'json'], true)) {
             abort(404);
@@ -138,10 +138,19 @@ class ProjectPeriodicReportController extends Controller
 
         $periodStart = $report->period_start?->format('Y-m-d') ?? 'start';
         $periodEnd = $report->period_end?->format('Y-m-d') ?? 'end';
-        $baseFilename = ExportFilename::prefixed(sprintf('periodic-report-%d-%s-to-%s', $report->id, $periodStart, $periodEnd));
+        $isClientHtml = $format === 'html' && $request->query('audience') === 'client';
+        $baseFilename = ExportFilename::prefixed(sprintf(
+            '%s-%d-%s-to-%s',
+            $isClientHtml ? 'client-periodic-report' : 'periodic-report',
+            $report->id,
+            $periodStart,
+            $periodEnd,
+        ));
 
         if ($format === 'html') {
-            $html = $this->exporter->toHtml($report);
+            $html = $isClientHtml
+                ? $this->exporter->toClientHtml($report)
+                : $this->exporter->toHtml($report);
 
             return $this->withPrivateHeaders(response($html, 200, [
                 'Content-Type' => 'text/html; charset=UTF-8',

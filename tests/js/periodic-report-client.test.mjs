@@ -257,6 +257,7 @@ function createHarness({
     'periodicReportEmptyState',
     'periodicReportResultWrap',
     'periodicReportSummaryBar',
+    'periodicReportExportClientHtmlButton',
     'periodicReportExportHtmlButton',
     'periodicReportExportCsvButton',
     'periodicReportExportJsonButton',
@@ -956,4 +957,71 @@ test('periodic report detail renders platform distribution, backlink attribution
   assert.match(workHtml, /生效事实卡 8 条/);
   assert.match(workHtml, /疑似冲突 1 项/);
   assert.doesNotMatch(workHtml, /\sstyle=/i);
+});
+
+test('client-facing periodic report HTML button requests ?audience=client, guards stale scope, and fails honestly', async () => {
+  assert.match(projectBlade, /id="periodicReportExportClientHtmlButton"/);
+
+  const fetchUrls = [];
+  const h = createHarness({
+    fetchImpl: async (url) => {
+      fetchUrls.push(url);
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => '' },
+        blob: async () => new Blob(['<html>client</html>'], { type: 'text/html' }),
+        url,
+      };
+    },
+  });
+
+  // 未选报告时客户版导出按钮置灰
+  assert.equal(h.nodes.periodicReportExportClientHtmlButton.disabled, true);
+
+  h.state.selectedProject = { id: 11, name: '星禾传媒测试' };
+  h.GEO.renderSelectedPeriodicReport(sampleReport({ id: 805, title: '星禾战报' }));
+  assert.equal(h.nodes.periodicReportExportClientHtmlButton.disabled, false);
+
+  const ok = await h.GEO.downloadPeriodicReportExport('html', { audience: 'client' });
+  assert.equal(ok, true);
+  assert.equal(fetchUrls.at(-1), '/api/v1/projects/11/periodic-reports/805/export/html?audience=client');
+  assert.equal(h.downloads.at(-1).filename, 'yanji-geo-client-periodic-report-805.html');
+  assert.match(h.nodes.periodicReportExportMessage.textContent, /已导出 yanji-geo-client-periodic-report-805\.html/);
+
+  // 切项目后的迟到客户版导出响应必须丢弃
+  const slowResp = deferred();
+  const hStale = createHarness({
+    fetchImpl: () => slowResp.promise,
+  });
+  hStale.state.selectedProject = { id: 11, name: '项目甲' };
+  hStale.GEO.renderSelectedPeriodicReport(sampleReport({ id: 806 }));
+  const pendingExport = hStale.GEO.downloadPeriodicReportExport('html', { audience: 'client' });
+  hStale.state.selectedProject = { id: 22, name: '项目乙' };
+  await hStale.GEO.loadProjectPeriodicReports(hStale.state.selectedProject);
+  slowResp.resolve({
+    ok: true,
+    status: 200,
+    headers: { get: () => 'attachment; filename="stale-client.html"' },
+    blob: async () => new Blob(['stale']),
+  });
+  assert.equal(await pendingExport, false);
+  assert.equal(hStale.downloads.length, 0);
+
+  // 缺少下载接口时必须诚实失败，不得提示“已导出”
+  const hNoBlob = createHarness({
+    withGeoDownloadBlob: false,
+    urlGlobal: null,
+    fetchImpl: async () => ({
+      ok: true,
+      status: 200,
+      headers: { get: () => '' },
+      blob: async () => new Blob(['client']),
+    }),
+  });
+  hNoBlob.state.selectedProject = { id: 11, name: '项目甲' };
+  hNoBlob.GEO.renderSelectedPeriodicReport(sampleReport({ id: 807 }));
+  assert.equal(await hNoBlob.GEO.downloadPeriodicReportExport('html', { audience: 'client' }), false);
+  assert.equal(hNoBlob.nodes.periodicReportExportMessage.dataset.variant, 'danger');
+  assert.doesNotMatch(hNoBlob.nodes.periodicReportExportMessage.textContent, /已导出/);
 });

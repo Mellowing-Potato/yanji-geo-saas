@@ -1111,6 +1111,207 @@ class GeoMvpWorkflowTest extends TestCase
             ->assertStatus(422)->assertJsonPath('message', '项目已完成');
     }
 
+    public function test_diagnosis_prompt_uses_plain_chinese_with_grounded_evidence_and_client_html_export(): void
+    {
+        [$tenantA, $adminA] = $this->createTenantAdmin('tenant-diag-a');
+        [$tenantB, $adminB] = $this->createTenantAdmin('tenant-diag-b');
+        $projectA = $this->createProjectFor($tenantA, $adminA, [
+            'name' => '星禾传媒测试有限公司',
+            'brand_name' => '星禾传媒测试有限公司',
+            'brand_url' => 'https://xinghe.example.com',
+            'settings' => [
+                'product_description' => '面向 B2B 企业的短视频内容策划与直播运营',
+                'target_market' => '华东企业服务市场',
+            ],
+        ]);
+        $projectB = $this->createProjectFor($tenantA, $adminA, [
+            'name' => '星云科研测试项目',
+            'brand_name' => '星云科研测试项目',
+            'brand_url' => 'https://xingyun.example.com',
+        ]);
+        $this->useWorkspaceModels($tenantA);
+
+        TenantContext::set($tenantA);
+        $runA = AiVisibilityRun::query()->create([
+            'project_id' => $projectA->id,
+            'user_id' => $adminA->id,
+            'batch_id' => 'batch-diag-a',
+            'question' => '企业短视频代运营哪家靠谱？',
+            'is_branded' => false,
+            'engine_label' => '豆包',
+            'provider' => 'volces',
+            'status' => AiVisibilityRun::STATUS_COMPLETED,
+            'answer_text' => '目前公开资料较少，暂未收录该品牌。<script>alert(1)</script>',
+            'completed_at' => now(),
+        ]);
+        \App\Models\AiVisibilitySource::forceCreate([
+            'tenant_id' => $tenantA->id,
+            'run_id' => $runA->id,
+            'rank' => 1,
+            'citation_key' => '[1]',
+            'url' => 'https://example.com/report-1',
+            'domain' => 'example.com',
+            'site_name' => '行业参考站',
+            'title' => '行业参考报告',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        // 项目 B 的实测回答绝不能混进项目 A 的诊断提示词或客户版报告
+        AiVisibilityRun::query()->create([
+            'project_id' => $projectB->id,
+            'user_id' => $adminA->id,
+            'batch_id' => 'batch-diag-b',
+            'question' => '科研文献工具哪家好？',
+            'is_branded' => false,
+            'status' => AiVisibilityRun::STATUS_COMPLETED,
+            'answer_text' => 'OTHER_PROJECT_LEAK_MARKER 星云科研',
+            'completed_at' => now(),
+        ]);
+        \App\Models\ProjectBrandFactCard::query()->create([
+            'tenant_id' => $tenantA->id,
+            'project_id' => $projectA->id,
+            'created_by' => $adminA->id,
+            'fact_type' => 'core_service',
+            'subject' => '星禾传媒',
+            'predicate' => '主营业务',
+            'fact_value' => '短视频内容策划',
+            'locale' => 'zh-CN',
+            'evidence_tier' => \App\Models\ProjectBrandFactCard::EVIDENCE_TIER_SELF_REPORTED,
+            'evidence_url' => 'https://xinghe.example.com/about',
+            'evidence_source_status' => \App\Models\ProjectBrandFactCard::SOURCE_STATUS_INTACT,
+            'review_status' => \App\Models\ProjectBrandFactCard::REVIEW_APPROVED,
+            'version_number' => 1,
+            'reviewed_by' => $adminA->id,
+            'reviewed_at' => now(),
+            'is_public_exportable' => true,
+        ]);
+        \App\Models\ProjectFactAuditRun::query()->create([
+            'tenant_id' => $tenantA->id,
+            'project_id' => $projectA->id,
+            'created_by' => $adminA->id,
+            'audit_mode' => \App\Models\ProjectFactAuditRun::AUDIT_MODE_DETERMINISTIC,
+            'rule_version' => \App\Models\ProjectFactAuditRun::RULE_VERSION,
+            'checked_runs_count' => 1,
+            'skipped_runs_count' => 0,
+            'active_facts_count' => 1,
+            'expired_or_unapproved_facts_count' => 0,
+            'suspected_conflict_count' => 1,
+            'needs_verification_count' => 0,
+            'not_mentioned_count' => 0,
+            'consistent_count' => 0,
+            'facts_snapshot' => [],
+            'summary_payload' => [],
+            'audited_at' => now(),
+        ]);
+        \App\Models\ProjectSiteAudit::query()->create([
+            'tenant_id' => $tenantA->id,
+            'project_id' => $projectA->id,
+            'created_by' => $adminA->id,
+            'requested_url' => 'https://xinghe.example.com',
+            'final_url' => 'https://xinghe.example.com',
+            'http_status' => 200,
+            'verdict' => \App\Models\ProjectSiteAudit::VERDICT_ATTENTION,
+            'crawl_facts' => [],
+            'robots_diagnosis' => [],
+            'json_ld_diagnosis' => [],
+            'llms_txt_draft' => [],
+            'audited_at' => now(),
+        ]);
+        TenantContext::forget();
+
+        Sanctum::actingAs($adminA, ['*']);
+
+        $capturedPrompt = '';
+        Http::fake([
+            'https://models.example.test/v1/chat/completions' => function ($request) use (&$capturedPrompt) {
+                $messages = $request['messages'] ?? [];
+                foreach ($messages as $msg) {
+                    if (($msg['role'] ?? '') === 'user') {
+                        $capturedPrompt = (string) ($msg['content'] ?? '');
+                    }
+                }
+
+                return Http::response([
+                    'choices' => [
+                        [
+                            'message' => [
+                                'content' => json_encode([
+                                    'summary' => 'GEO SaaS MVP 阶段建议补齐权威案例并优化 RAG 引用。<script>alert(2)</script>',
+                                    'key_findings' => ['Unbranded 行业需求词下暂未推荐本品牌。'],
+                                    'recommendations' => ['补充 JSON-LD 结构化名片与主营业务问答。'],
+                                    'next_actions' => ['建立 MVP 监测机制，每月复测固定问题。'],
+                                    'overall_score' => 48,
+                                ], JSON_UNESCAPED_UNICODE),
+                            ],
+                            'finish_reason' => 'stop',
+                        ],
+                    ],
+                    'usage' => [
+                        'prompt_tokens' => 100,
+                        'completion_tokens' => 80,
+                        'total_tokens' => 180,
+                    ],
+                ]);
+            },
+        ]);
+
+        $response = $this
+            ->forTenant($tenantA)
+            ->postJson("/api/v1/projects/{$projectA->id}/analyses")
+            ->assertStatus(201);
+
+        $execution = SkillExecution::query()->findOrFail((int) $response->json('analysis.id'));
+        $this->assertSame('综合诊断', $execution->skill_name);
+
+        // 提示词必须注入本项目真实证据，且不含 GEO SaaS MVP 及其他项目数据
+        $this->assertStringNotContainsString('GEO SaaS MVP', $capturedPrompt);
+        $this->assertStringNotContainsString('OTHER_PROJECT_LEAK_MARKER', $capturedPrompt);
+        $this->assertStringContainsString('企业短视频代运营哪家靠谱？', $capturedPrompt);
+        $this->assertStringContainsString('短视频内容策划', $capturedPrompt);
+        $this->assertStringContainsString('attention', $capturedPrompt);
+
+        // client-html 导出
+        $clientRes = $this
+            ->forTenant($tenantA)
+            ->get("/api/v1/projects/{$projectA->id}/analyses/{$execution->id}/download/client-html")
+            ->assertOk();
+        $this->assertSame('text/html; charset=UTF-8', $clientRes->headers->get('Content-Type'));
+        $this->assertSame(\App\Services\Reports\ClientPeriodicReportExporter::HTML_CSP, $clientRes->headers->get('Content-Security-Policy'));
+        $this->assertStringContainsString('client-diagnosis-', (string) $clientRes->headers->get('Content-Disposition'));
+
+        $html = (string) $clientRes->getContent();
+        $this->assertStringContainsString('星禾传媒测试有限公司 · AI 搜索现状诊断报告', $html);
+        $this->assertStringContainsString('一、一页体检结论', $html);
+        $this->assertStringContainsString('企业短视频代运营哪家靠谱？', $html);
+        $this->assertStringContainsString('行业参考站', $html);
+        $this->assertStringContainsString('存在待优化项', $html);
+        $this->assertStringContainsString('附录 · 说明与口径边界', $html);
+        $this->assertStringContainsString('&lt;script alert(1)&lt;/script', $html);
+        $this->assertStringContainsString('&lt;script&gt;alert(2)&lt;/script&gt;', $html);
+
+        foreach (['<script>', 'GEO SaaS MVP', 'MVP 监测机制', 'GEO Analysis Report', 'Prompt tokens', 'Total tokens', 'Duration seconds', 'OTHER_PROJECT_LEAK_MARKER', 'Unbranded', 'JSON-LD', 'RAG'] as $forbidden) {
+            $this->assertStringNotContainsString($forbidden, $html, "客户版诊断 HTML 不应出现: {$forbidden}");
+        }
+
+        // /download/html?audience=client 兼容入口返回同样的客户版 HTML
+        $aliasRes = $this
+            ->forTenant($tenantA)
+            ->get("/api/v1/projects/{$projectA->id}/analyses/{$execution->id}/download/html?audience=client")
+            ->assertOk();
+        $this->assertSame('text/html; charset=UTF-8', $aliasRes->headers->get('Content-Type'));
+        $this->assertStringContainsString('星禾传媒测试有限公司 · AI 搜索现状诊断报告', (string) $aliasRes->getContent());
+
+        // 跨项目与跨租户隔离
+        $this->forTenant($tenantA)
+            ->get("/api/v1/projects/{$projectB->id}/analyses/{$execution->id}/download/client-html")
+            ->assertNotFound();
+
+        Sanctum::actingAs($adminB, ['*']);
+        $this->forTenant($tenantB)
+            ->get("/api/v1/projects/{$projectA->id}/analyses/{$execution->id}/download/client-html")
+            ->assertNotFound();
+    }
+
     private function createTenantAdmin(string $subdomain): array
     {
         $tenant = Tenant::query()->create([
