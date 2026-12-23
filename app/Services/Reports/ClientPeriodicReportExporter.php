@@ -655,7 +655,7 @@ final class ClientPeriodicReportExporter
         $html[] = '<div class="meta-grid">';
         $html[] = '<div><span class="meta-k">汇报对象</span><strong>'.$this->esc($projectName.($brandName !== $projectName ? ' / '.$brandName : '')).'</strong></div>';
         $html[] = '<div><span class="meta-k">统计周期</span><strong>'.$this->esc($periodStart).' 至 '.$this->esc($periodEnd).'</strong></div>';
-        $html[] = '<div><span class="meta-k">官方网站</span><strong>'.$this->renderSafeLink($project['brand_url'] ?? null, '暂未登记独立官网').'</strong></div>';
+        $html[] = '<div><span class="meta-k">官方网站</span><strong>'.$this->renderSafeLink($project['brand_url'] ?? null, null, '暂未登记独立官网').'</strong></div>';
         $engineDisplay = ! empty($cohort['question_set_version_id'])
             ? sprintf('%s（%s）', $this->friendlyEngineLabel((string) ($cohort['provider'] ?? '')), (string) ($cohort['question_set_name'] ?? '固定对比题库'))
             : '尚未建立固定对比题库（本轮为阶段摸底）';
@@ -1481,10 +1481,10 @@ final class ClientPeriodicReportExporter
             .'<span class="kpi-sub">'.$this->esc($sub).'</span></div>';
     }
 
-    private function renderSafeLink(?string $rawUrl, ?string $label = null): string
+    private function renderSafeLink(?string $rawUrl, ?string $label = null, string $emptyText = '未配置'): string
     {
         if ($rawUrl === null || trim($rawUrl) === '') {
-            return '<span class="muted">未配置</span>';
+            return '<span class="muted">'.$this->esc($emptyText).'</span>';
         }
 
         $safe = ClientPeriodicReportService::sanitizeHttpUrl($rawUrl);

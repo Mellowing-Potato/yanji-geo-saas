@@ -477,6 +477,14 @@
     };
   }
 
+  const baseShowResultPageNotice = GEO.showResultPageNotice;
+  if (typeof baseShowResultPageNotice === "function") {
+    GEO.showResultPageNotice = function wrappedPublishMetaShowResultPageNotice() {
+      resetResultPublishMetaSection();
+      return baseShowResultPageNotice.apply(this, arguments);
+    };
+  }
+
   const baseClCloseDrawer = GEO.clCloseDrawer;
   if (typeof baseClCloseDrawer === "function") {
     GEO.clCloseDrawer = function wrappedPublishMetaCloseDrawer() {

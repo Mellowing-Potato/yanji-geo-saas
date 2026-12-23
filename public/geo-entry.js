@@ -969,24 +969,24 @@
 
     if (!id) {
       state.resultArticle = null;
-      showResultPageNotice("没有指定报告", "地址里缺少报告编号。请从「历史报告」里点开一份报告。");
+      GEO.showResultPageNotice("没有指定报告", "地址里缺少报告编号。请从「历史报告」里点开一份报告。");
       return;
     }
 
     // 同一份报告来回切页签时不重复请求。
     if (state.resultArticle && Number(state.resultArticle.id) === id) {
-      renderResultPageLoaded(state.resultArticle);
+      GEO.renderResultPageLoaded(state.resultArticle);
       return;
     }
 
-    showResultPageNotice("正在打开报告…", `报告编号 ${id}`);
+    GEO.showResultPageNotice("正在打开报告…", `报告编号 ${id}`);
     try {
       const article = await api(`/api/v1/articles/${id}`);
       // 请求回来时人可能已经翻到别的报告 / 别的页面了，晚到的响应不许覆盖当前内容。
       if (seq !== resultPageSeq) return;
       state.resultArticle = article;
       state.resultZone = "overview";
-      renderResultPageLoaded(article);
+      GEO.renderResultPageLoaded(article);
     } catch (error) {
       if (seq !== resultPageSeq) return;
       state.resultArticle = null;
@@ -994,7 +994,7 @@
       // 中文说清是哪一份打不开，后面原样附上服务端原因 —— 报错原文要留着，
       // 排查的时候「Article not found」和「无权访问」是两件完全不同的事。
       const cause = String(error?.message || "").trim();
-      showResultPageNotice(
+      GEO.showResultPageNotice(
         "打不开这份报告",
         cause ? `报告编号 ${id}：${cause}` : `报告编号 ${id} 加载失败，请稍后重试。`,
       );
@@ -1175,7 +1175,7 @@
     window.GeoReportEditor?.open(state.resultArticle, {
       state, api, tryParseJsonValue, structuredBodyCandidate, parseReportChunks,
       escapeHtml, fieldLabel, statusLabel, setMessage, validationMessage, clToast,
-      renderResultPageLoaded,
+      renderResultPageLoaded: (article) => GEO.renderResultPageLoaded(article),
     });
   }
   function resultEditorDirty() { return window.GeoReportEditor?.dirty() || false; }
@@ -5218,6 +5218,8 @@
     articleSummaryText,
     articleReadableBody,
     resultReportData,
+    renderResultPageLoaded,
+    showResultPageNotice,
     formatLabel,
     skillExecutionText,
     renderExecutionGlance,

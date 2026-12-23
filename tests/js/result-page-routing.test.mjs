@@ -524,5 +524,25 @@ assert('downloadReportFormat 对 client-html 使用客户版文件名前缀并�
     assertEq('成功时报 success', okRes.messages.at(-1)?.variant, 'success');
 }
 
+// ── 7. 真实宿主 GEO.renderResultPageLoaded / GEO.showResultPageNotice 契约（PR #89 M1/M4 回归）──
+{
+    const geoExportBlock = extractConst(source, 'GEO');
+    const renderFn = extractFunction(source, 'renderResultPage');
+    const openEditorFn = extractFunction(source, 'openResultEditor');
+
+    assert('window.GEO 导出 renderResultPageLoaded',
+        /\brenderResultPageLoaded\b/.test(geoExportBlock));
+    assert('window.GEO 导出 showResultPageNotice',
+        /\bshowResultPageNotice\b/.test(geoExportBlock));
+    assert('renderResultPage 经 GEO.renderResultPageLoaded 派发（触发扩展面板包装）',
+        /GEO\.renderResultPageLoaded\(/.test(renderFn)
+        && !/(?<!GEO\.)renderResultPageLoaded\(/.test(renderFn));
+    assert('renderResultPage 经 GEO.showResultPageNotice 派发（切到错误/空态时清理旧面板）',
+        /GEO\.showResultPageNotice\(/.test(renderFn)
+        && !/(?<!GEO\.)showResultPageNotice\(/.test(renderFn));
+    assert('openResultEditor 经 GEO.renderResultPageLoaded 回刷结果页',
+        /renderResultPageLoaded:\s*\(article\)\s*=>\s*GEO\.renderResultPageLoaded\(article\)/.test(openEditorFn));
+}
+
 console.log(`\n${failures === 0 ? '✓' : '✗'} ${failures === 0 ? `全部通过：${checks} 项断言` : `${failures} / ${checks} 项失败`}\n`);
 process.exit(failures === 0 ? 0 : 1);
