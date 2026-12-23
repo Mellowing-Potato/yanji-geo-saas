@@ -20,6 +20,7 @@
   let auditDetailRequestId = 0;
   let exportRequestId = 0;
   let draftGenerateRequestId = 0;
+  let penetrationRequestId = 0;
 
   let cardSubmitBusy = false;
   let cardActionBusy = false;
@@ -31,6 +32,7 @@
   let factCardsPayload = null;
   let auditHistory = [];
   let selectedAuditRun = null;
+  let penetrationPayload = null;
 
   function esc(value) {
     if (typeof GEO.escapeHtml === "function") {
@@ -206,6 +208,7 @@
     const exportMdBtn = byId("factCardsExportMdButton");
     const reloadBtn = byId("factCardsReloadButton");
     const aiGenBtn = byId("factCardAiGenerateButton");
+    const penetrationReloadBtn = byId("factPenetrationReloadButton");
 
     if (submitBtn) submitBtn.disabled = noProject || cardSubmitBusy;
     if (runBtn) runBtn.disabled = noProject || auditRunBusy;
@@ -213,6 +216,7 @@
     if (exportMdBtn) exportMdBtn.disabled = noProject || exportBusy;
     if (reloadBtn) reloadBtn.disabled = noProject;
     if (aiGenBtn) aiGenBtn.disabled = noProject || draftGenerateBusy || readyKnowledgeDocuments().length === 0;
+    if (penetrationReloadBtn) penetrationReloadBtn.disabled = noProject;
   }
 
   function resetCardForm() {
@@ -570,6 +574,208 @@
     }).join("");
   }
 
+  function formatRatePercent(rate) {
+    if (rate === null || rate === undefined || Number.isNaN(Number(rate))) return "—";
+    return `${(Number(rate) * 100).toFixed(1).replace(/\.0$/, "")}%`;
+  }
+
+  function penetrationBadgeHtml(code, label) {
+    const text = esc(label || code || "待补证据");
+    if (code === "conflict_on_public_or_ai") return `<span class="md-badge md-badge--danger">${text}</span>`;
+    if (code === "missing_on_public_surfaces") return `<span class="md-badge md-badge--warning">${text}</span>`;
+    if (code === "penetrated_to_ai") return `<span class="md-badge md-badge--success">${text}</span>`;
+    if (code === "public_covered_ai_silent" || code === "ai_matched_without_public_evidence") {
+      return `<span class="md-badge md-badge--primary">${text}</span>`;
+    }
+    return `<span class="md-badge md-badge--neutral">${text}</span>`;
+  }
+
+  function siteSurfaceLabel(surface) {
+    if (surface === "page_and_jsonld") return "纯文本 + JSON-LD";
+    if (surface === "jsonld") return "仅 JSON-LD";
+    if (surface === "page_text") return "纯文本";
+    return "已命中";
+  }
+
+  function renderFactPenetrationFunnel() {
+    const disclaimerNode = byId("factPenetrationDisclaimer");
+    const gridNode = byId("factPenetrationFunnelGrid");
+    const sourcesNode = byId("factPenetrationSourcesBar");
+    const emptyNode = byId("factPenetrationEmptyState");
+    const listNode = byId("factPenetrationList");
+
+    if (!penetrationPayload) {
+      if (disclaimerNode) {
+        disclaimerNode.hidden = true;
+        disclaimerNode.textContent = "";
+      }
+      if (gridNode) gridNode.innerHTML = "";
+      if (sourcesNode) sourcesNode.textContent = "";
+      if (emptyNode) emptyNode.hidden = false;
+      if (listNode) {
+        listNode.hidden = true;
+        listNode.innerHTML = "";
+      }
+      return;
+    }
+
+    const funnel = penetrationPayload.funnel || {};
+    const sources = penetrationPayload.sources || {};
+    const disclaimers = penetrationPayload.disclaimers || {};
+    const siteSrc = sources.site_audit || {};
+    const pubSrc = sources.publication_checks || {};
+    const aiSrc = sources.fact_audit || {};
+
+    if (disclaimerNode) {
+      const text = [disclaimers.non_causal, disclaimers.evidence_boundary, disclaimers.unverifiable_boundary]
+        .filter(Boolean)
+        .join(" ");
+      disclaimerNode.textContent = text;
+      disclaimerNode.hidden = !text;
+    }
+
+    const siteSub = siteSrc.status === "evaluated"
+      ? `命中 ${fmtNum(funnel.site_covered_count)} / ${fmtNum(funnel.active_cards_count)} 条${siteSrc.has_blindspot ? " · 检出页面盲区" : ""}`
+      : (siteSrc.status === "legacy_snapshot" ? "旧快照待补跑（缺正向记录）" : "尚未体检");
+
+    const pubSub = pubSrc.status === "evaluated"
+      ? `命中 ${fmtNum(funnel.publication_covered_count)} / ${fmtNum(funnel.active_cards_count)} 条 · 可读 ${fmtNum(pubSrc.readable_with_presence_count)} 篇`
+      : (pubSrc.status === "legacy_only"
+        ? "旧快照待补跑（缺正向记录）"
+        : (pubSrc.status === "unverifiable_only" ? `不可验证 ${fmtNum(pubSrc.unverifiable_blocked_count)} 篇（不计入缺失）` : "尚未复核"));
+
+    const aiSub = aiSrc.status === "evaluated" && Number(aiSrc.checked_runs_count || 0) > 0
+      ? `一致 ${fmtNum(funnel.ai_consistent_cards_count)} / ${fmtNum(funnel.active_cards_count)} 条 · 冲突 ${fmtNum(funnel.conflict_cards_count)} 条`
+      : "尚未核查或无合格回答";
+
+    if (gridNode) {
+      gridNode.innerHTML = [
+        `<div class="fc-kpi-card"><span class="fc-kpi-label">① 生效事实卡</span><strong class="fc-kpi-value">${fmtNum(funnel.active_cards_count)}</strong><span class="fc-kpi-sub">已排除草稿/过期/待核验 ${fmtNum(funnel.excluded_cards_count)} 条</span></div>`,
+        `<div class="fc-kpi-card"><span class="fc-kpi-label">② 官网纯文本覆盖率</span><strong class="fc-kpi-value">${esc(formatRatePercent(funnel.site_coverage_rate))}</strong><span class="fc-kpi-sub">${esc(siteSub)}</span></div>`,
+        `<div class="fc-kpi-card"><span class="fc-kpi-label">③ 已复核外链覆盖率</span><strong class="fc-kpi-value">${esc(formatRatePercent(funnel.publication_coverage_rate))}</strong><span class="fc-kpi-sub">${esc(pubSub)}</span></div>`,
+        `<div class="fc-kpi-card"><span class="fc-kpi-label">④ AI 回答一致率</span><strong class="fc-kpi-value">${esc(formatRatePercent(funnel.ai_consistent_rate))}</strong><span class="fc-kpi-sub">${esc(aiSub)}</span></div>`,
+      ].join("");
+    }
+
+    if (sourcesNode) {
+      const parts = [];
+      if (siteSrc.status === "evaluated") {
+        parts.push(`官网体检 #${fmtNum(siteSrc.audit_id)}${siteSrc.has_blindspot ? "（含图片/重脚本盲区）" : ""}`);
+      } else if (siteSrc.status === "legacy_snapshot") {
+        parts.push("官网体检：旧快照待补跑");
+      } else {
+        parts.push("官网体检：尚未体检");
+      }
+
+      if (pubSrc.status === "evaluated") {
+        let p = `外链复核：可读含覆盖 ${fmtNum(pubSrc.readable_with_presence_count)} 篇`;
+        if (Number(pubSrc.legacy_readable_count || 0) > 0) p += `，旧快照 ${fmtNum(pubSrc.legacy_readable_count)} 篇`;
+        if (Number(pubSrc.unverifiable_blocked_count || 0) > 0) p += `，不可验证 ${fmtNum(pubSrc.unverifiable_blocked_count)} 篇（不计入缺失）`;
+        parts.push(p);
+      } else if (pubSrc.status === "legacy_only") {
+        parts.push(`外链复核：旧快照待补跑（${fmtNum(pubSrc.legacy_readable_count)} 篇）`);
+      } else if (pubSrc.status === "unverifiable_only") {
+        parts.push(`外链复核：不可验证 ${fmtNum(pubSrc.unverifiable_blocked_count)} 篇（不计入缺失）`);
+      } else {
+        parts.push("外链复核：尚未复核");
+      }
+
+      if (aiSrc.status === "evaluated") {
+        parts.push(`AI 幻觉核查 #${fmtNum(aiSrc.audit_run_id)}（合格回答 ${fmtNum(aiSrc.checked_runs_count)} 条）`);
+      } else {
+        parts.push("AI 幻觉核查：尚未核查");
+      }
+      sourcesNode.textContent = `观测来源：${parts.join(" · ")}`;
+    }
+
+    const filter = byId("factPenetrationFilter")?.value || "all";
+    const allRows = Array.isArray(penetrationPayload.cards) ? penetrationPayload.cards : [];
+    const visible = allRows.filter((row) => filter === "all" || row.bottleneck === filter);
+
+    if (!visible.length) {
+      if (emptyNode) emptyNode.hidden = false;
+      if (listNode) {
+        listNode.hidden = true;
+        listNode.innerHTML = "";
+      }
+      return;
+    }
+
+    if (emptyNode) emptyNode.hidden = true;
+    if (listNode) {
+      listNode.hidden = false;
+      listNode.innerHTML = visible.map((row) => {
+        const site = row.site || {};
+        const pub = row.publications || {};
+        const ai = row.ai || {};
+
+        const siteText = site.status === "matched"
+          ? `已命中（${siteSurfaceLabel(site.surface)}）${site.conflict_count > 0 ? ` · 冲突 ${fmtNum(site.conflict_count)}` : ""}`
+          : (site.status === "missing"
+            ? `未写出${site.conflict_count > 0 ? ` · 冲突 ${fmtNum(site.conflict_count)}` : ""}`
+            : (site.status === "legacy_snapshot" ? "旧快照待补跑" : "尚未体检"));
+
+        const pubText = pub.status === "matched"
+          ? `命中 ${fmtNum(pub.matched_count)}/${fmtNum(pub.readable_total)} 篇${pub.drift_count > 0 ? ` · 漂移 ${fmtNum(pub.drift_count)}` : ""}`
+          : (pub.status === "missing"
+            ? `0/${fmtNum(pub.readable_total)} 篇命中${pub.drift_count > 0 ? ` · 漂移 ${fmtNum(pub.drift_count)}` : ""}`
+            : (pub.status === "legacy_only"
+              ? "旧快照待补跑"
+              : (pub.status === "unverifiable_only" ? "不可验证（不计入缺失）" : "尚未复核")));
+
+        const aiText = ai.status === "consistent"
+          ? `一致 ${fmtNum(ai.consistent_runs)} 条`
+          : (ai.status === "conflict"
+            ? `疑似错误 ${fmtNum(ai.suspected_error_runs)} / 确认 ${fmtNum(ai.confirmed_hallucination_runs)}`
+            : (ai.status === "needs_verification"
+              ? `待核实 ${fmtNum(ai.needs_verification_runs)} 条`
+              : (ai.status === "not_mentioned"
+                ? `未提及（未覆盖 ${fmtNum(ai.not_mentioned_runs)}）`
+                : (ai.status === "no_runs" ? "无合格回答" : "尚未核查"))));
+
+        const urls = Array.isArray(pub.matched_urls) ? pub.matched_urls : [];
+        const urlsHtml = urls.length
+          ? `<div class="fc-card-meta">命中外链：${urls.map((u) => renderSafeLink(u.url, u.page_title || u.url)).join(" · ")}</div>`
+          : "";
+
+        return `<article class="fc-card" data-penetration-card-id="${esc(row.id)}">
+          <div class="fc-card-head">
+            <div class="fc-card-badges">
+              ${penetrationBadgeHtml(row.bottleneck, row.bottleneck_label)}
+              <span class="fc-hint">#${esc(row.id)} · v${esc(row.version_number)} · ${esc(row.fact_type_label || row.fact_type)}</span>
+            </div>
+          </div>
+          <div class="fc-card-claim"><strong>${esc(row.subject)}</strong> · ${esc(row.predicate)}：<span>${esc(row.fact_value)}</span></div>
+          <div class="fc-card-meta">官网：${esc(siteText)} · 已复核外链：${esc(pubText)} · AI 最新抽检：${esc(aiText)}</div>
+          ${urlsHtml}
+          <div class="fc-hint">建议动作：${esc(row.next_action_hint || "")}</div>
+        </article>`;
+      }).join("");
+    }
+  }
+
+  async function loadFactPenetrationFunnel(projectOverride = null) {
+    const project = projectOverride || state.selectedProject;
+    const projectId = Number(project?.id || 0);
+    if (projectId <= 0) return null;
+
+    const scope = currentScope(project);
+    const reqId = ++penetrationRequestId;
+    try {
+      const res = await api(`/api/v1/projects/${projectId}/fact-cards/penetration-funnel`);
+      if (isStaleScope(scope, reqId, penetrationRequestId)) return null;
+      penetrationPayload = res || null;
+      showStatus(byId("factPenetrationMessage"), "", "neutral");
+      renderFactPenetrationFunnel();
+      return penetrationPayload;
+    } catch (error) {
+      if (!isStaleScope(scope, reqId, penetrationRequestId)) {
+        showStatus(byId("factPenetrationMessage"), errorText(error, "加载公网穿透漏斗失败。"), "danger");
+      }
+      return null;
+    }
+  }
+
   async function loadProjectFactCards(projectOverride = null) {
     const project = projectOverride || state.selectedProject;
     const projectId = Number(project?.id || 0);
@@ -581,26 +787,32 @@
       factCardsPayload = null;
       auditHistory = [];
       selectedAuditRun = null;
+      penetrationPayload = null;
       cardsRequestId++;
       auditsRequestId++;
       auditDetailRequestId++;
       exportRequestId++;
       draftGenerateRequestId++;
+      penetrationRequestId++;
       resetCardForm();
       renderKnowledgeDocOptions();
       renderSummaryAndCards();
       renderAuditHistory();
       renderSelectedAuditRun();
+      renderFactPenetrationFunnel();
       showStatus(byId("factCardFormMessage"), "", "neutral");
       showStatus(byId("factCardAiMessage"), "", "neutral");
       showStatus(byId("factCardsExportMessage"), "", "neutral");
       showStatus(byId("factAuditMessage"), "", "neutral");
+      showStatus(byId("factPenetrationMessage"), "", "neutral");
       const focusInput = byId("factCardAiFocusInput");
       if (focusInput) focusInput.value = "";
     }
 
     setBusyState();
     if (projectId <= 0) return null;
+
+    void loadFactPenetrationFunnel(project);
 
     const reqId = ++cardsRequestId;
     const auditReqId = ++auditsRequestId;
@@ -1012,6 +1224,12 @@
       const btn = event.target?.closest?.("[data-fc-save-conflict]");
       if (btn) void saveConflictReview(btn.dataset.fcSaveConflict);
     });
+    byId("factPenetrationReloadButton")?.addEventListener("click", () => {
+      void loadFactPenetrationFunnel();
+    });
+    byId("factPenetrationFilter")?.addEventListener("change", () => {
+      renderFactPenetrationFunnel();
+    });
   }
 
   const baseRenderProjectHome = GEO.renderProjectHome;
@@ -1040,6 +1258,7 @@
 
   Object.assign(GEO, {
     loadProjectFactCards,
+    loadFactPenetrationFunnel,
     submitFactCardAiDraftForm,
     submitFactCardForm,
     reviewFactCard,

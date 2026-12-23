@@ -248,6 +248,9 @@ Route::prefix('v1')
         Route::get('projects/{projectId}/fact-cards', [ProjectBrandFactCardController::class, 'index'])
             ->whereNumber('projectId')
             ->middleware('can:project:view', 'scope:projects:read');
+        Route::get('projects/{projectId}/fact-cards/penetration-funnel', [ProjectBrandFactCardController::class, 'penetrationFunnel'])
+            ->whereNumber('projectId')
+            ->middleware('can:project:view', 'scope:projects:read');
         Route::get('projects/{projectId}/fact-cards/export/{format}', [ProjectBrandFactCardController::class, 'exportPublic'])
             ->whereNumber('projectId')
             ->whereIn('format', ['json', 'markdown'])

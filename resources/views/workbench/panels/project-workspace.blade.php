@@ -735,6 +735,38 @@
                                     </div>
                                 </details>
                             </section>
+
+                            <section class="fc-module" id="factPenetrationModule" aria-labelledby="factPenetrationModuleTitle">
+                                <div class="fc-module-head">
+                                    <div class="fc-head-title">
+                                        <h3 class="fc-module-title" id="factPenetrationModuleTitle">④ 品牌事实卡公网穿透漏斗看板</h3>
+                                        <span class="md-badge md-badge--neutral">确定性聚合 · 零模型费</span>
+                                    </div>
+                                    <button class="md-btn md-btn--ghost md-btn--sm" id="factPenetrationReloadButton" type="button">刷新漏斗</button>
+                                </div>
+                                <p class="fc-hint">对齐本项目生效品牌事实卡在「官网技术体检 → 已复核公开外链 → AI 最新抽检」三个观测面的落地与复述状态，帮助定位真正卡点。旧版快照与受限不可验证链接单列提示，绝不伪造 0% 覆盖率。</p>
+                                <div class="md-note" id="factPenetrationDisclaimer" hidden></div>
+                                <div class="fc-kpi-grid" id="factPenetrationFunnelGrid"></div>
+                                <div class="fc-card-meta" id="factPenetrationSourcesBar"></div>
+                                <div class="fc-filter-bar">
+                                    <label class="md-field-label" for="factPenetrationFilter">按穿透瓶颈筛选</label>
+                                    <select class="md-input fc-filter-select" id="factPenetrationFilter">
+                                        <option value="all">全部生效事实卡</option>
+                                        <option value="conflict_on_public_or_ai">存在冲突/漂移</option>
+                                        <option value="missing_on_public_surfaces">公网未写出</option>
+                                        <option value="public_covered_ai_silent">公网已覆盖 · AI 未提及</option>
+                                        <option value="penetrated_to_ai">已穿透至 AI</option>
+                                        <option value="ai_matched_without_public_evidence">AI 已命中 · 缺公网证据</option>
+                                        <option value="pending_evidence">待补证据</option>
+                                    </select>
+                                    <p class="md-status" id="factPenetrationMessage" role="status" aria-live="polite"></p>
+                                </div>
+                                <div class="md-empty md-empty--sm" id="factPenetrationEmptyState">
+                                    <div class="md-empty-title">暂无生效品牌事实卡穿透数据</div>
+                                    <p>审批至少一条品牌事实卡，并执行官网体检、公开页复核或幻觉核查后，即可查看全链路公网穿透漏斗。</p>
+                                </div>
+                                <div class="fc-cards-list" id="factPenetrationList" hidden></div>
+                            </section>
                         </div>
                     </section>
                     <section class="md-panel rm-panel" id="projectRemediationSection" aria-labelledby="projectRemediationTitle">

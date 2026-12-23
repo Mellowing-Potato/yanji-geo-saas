@@ -9,6 +9,7 @@ use App\Models\ProjectFactAuditRun;
 use App\Models\ProjectFactConflict;
 use App\Services\Geo\FactCards\BrandFactCardDraftGenerator;
 use App\Services\Geo\FactCards\BrandFactCardService;
+use App\Services\Geo\FactCards\BrandFactPenetrationFunnelService;
 use App\Services\Geo\FactCards\BrandHallucinationAuditService;
 use App\Support\TenantContext;
 use Illuminate\Http\JsonResponse;
@@ -30,7 +31,20 @@ class ProjectBrandFactCardController extends Controller
         private readonly BrandFactCardService $factCardService,
         private readonly BrandHallucinationAuditService $auditService,
         private readonly BrandFactCardDraftGenerator $draftGenerator,
+        private readonly BrandFactPenetrationFunnelService $penetrationService = new BrandFactPenetrationFunnelService,
     ) {}
+
+    /**
+     * GET /api/v1/projects/{projectId}/fact-cards/penetration-funnel
+     */
+    public function penetrationFunnel(int $projectId): JsonResponse
+    {
+        $project = $this->resolveCurrentTenantProject($projectId);
+
+        return $this->withPrivateHeaders(
+            response()->json($this->penetrationService->buildForProject($project)),
+        );
+    }
 
     /**
      * GET /api/v1/projects/{projectId}/fact-cards
