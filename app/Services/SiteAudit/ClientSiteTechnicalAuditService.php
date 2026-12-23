@@ -290,6 +290,7 @@ class ClientSiteTechnicalAuditService
                     'high_severity_count' => 0,
                     'stale_reference_count' => 0,
                     'findings' => [],
+                    'presence' => BrandFactPageConsistencyService::emptyPresence(),
                 ],
                 'content_readiness' => [
                     'status' => 'skipped_unavailable_html',
@@ -361,6 +362,7 @@ class ClientSiteTechnicalAuditService
             'heading_skips' => [],
             'first_paint_char_count' => 0,
             'first_paint_sample' => '',
+            'media_and_density' => null,
             'readability_status' => 'unreachable_timeout',
             'readability_label' => sprintf('目标页面在 %d 秒内无响应或连接超时，未获取到网页正文', self::TIMEOUT_SECONDS),
             'indexability' => [
@@ -435,6 +437,15 @@ class ClientSiteTechnicalAuditService
             'same_as_links_used' => [],
             'manual_review_notes' => [$skipReason],
             'deployment_notice' => JsonLdConsistencyAnalyzer::DEPLOYMENT_NOTICE,
+            'brand_fact_consistency' => [
+                'status' => BrandFactPageConsistencyService::STATUS_SKIPPED,
+                'active_cards_checked_count' => 0,
+                'conflict_count' => 0,
+                'high_severity_count' => 0,
+                'stale_reference_count' => 0,
+                'findings' => [],
+                'presence' => BrandFactPageConsistencyService::emptyPresence(),
+            ],
             'content_readiness' => [
                 'status' => 'skipped_unavailable_html',
                 'skip_reason' => $skipReason,
@@ -916,6 +927,7 @@ class ClientSiteTechnicalAuditService
             'heading_skips' => $extractedFacts['heading_outline']['level_skips'] ?? [],
             'first_paint_char_count' => $charCount,
             'first_paint_sample' => mb_substr($proseSample, 0, 360),
+            'media_and_density' => $extractedFacts['media_and_density'] ?? null,
             'readability_status' => $readabilityStatus,
             'readability_label' => $readabilityLabel,
             'indexability' => $indexability,
@@ -958,6 +970,7 @@ class ClientSiteTechnicalAuditService
             || ($jsonLdDiagnosis['syntax_errors'] ?? []) !== []
             || ($jsonLdDiagnosis['fact_conflicts'] ?? []) !== []
             || ($jsonLdDiagnosis['missing_fields'] ?? []) !== []
+            || (($crawlFacts['media_and_density']['blindspot_flags'] ?? []) !== [])
             || (int) ($jsonLdDiagnosis['brand_fact_consistency']['high_severity_count'] ?? 0) > 0) {
             return ProjectSiteAudit::VERDICT_ATTENTION;
         }

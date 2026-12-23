@@ -9,6 +9,7 @@ use App\Models\Project;
 use App\Models\ProjectBrandFactCard;
 use App\Models\ProjectPublicationCheck;
 use App\Models\ProjectRemediationBrief;
+use App\Services\Geo\FactCards\BrandFactPageConsistencyService;
 use App\Services\Geo\Remediation\ContentRemediationBriefService;
 use App\Services\Outbound\OutboundRequestBlockedException;
 use App\Services\Outbound\OutboundRequestFailedException;
@@ -94,6 +95,7 @@ final class PublicationDriftCheckService
         private readonly PageFactExtractor $extractor,
         private readonly ContentRemediationBriefService $briefService,
         private readonly ProjectExternalPublicLinkService $externalLinks = new ProjectExternalPublicLinkService,
+        private readonly BrandFactPageConsistencyService $factConsistency = new BrandFactPageConsistencyService,
     ) {}
 
     /**
@@ -562,8 +564,16 @@ final class PublicationDriftCheckService
             article: $article,
         );
 
-        // 6. 与 GEO-05 品牌事实卡执行确定性事实漂移核对（0 次模型调用）
+        // 6. 与 GEO-05 品牌事实卡执行确定性事实漂移核对（0 次模型调用）与正向纯文本落地记录
         $factDriftFindings = $this->evaluateBrandFactDrift($project, $normalizedText, $pageTitle, $checkedAt);
+        $factPresenceEval = $this->factConsistency->evaluate(
+            $project,
+            $normalizedText,
+            $pageTitle,
+            is_array($facts['json_ld_blocks_detail'] ?? null) ? $facts['json_ld_blocks_detail'] : [],
+            $checkedAt,
+        );
+        $brandFactPresence = $factPresenceEval['presence'] ?? BrandFactPageConsistencyService::emptyPresence();
 
         $hasDrift = $diffItems !== [] || $factDriftFindings !== [];
         $checkStatus = $hasDrift
@@ -617,6 +627,7 @@ final class PublicationDriftCheckService
                 'has_drift' => $hasDrift,
                 'items' => $diffItems,
                 'summary_text' => $summaryText,
+                'brand_fact_presence' => $brandFactPresence,
             ],
             'fact_drift_findings' => $factDriftFindings,
             'checked_at' => $checkedAt,
@@ -719,6 +730,9 @@ final class PublicationDriftCheckService
             'previous_check_id' => $check->previous_check_id,
             'diff_summary' => $check->diff_summary ?? ['has_drift' => false, 'items' => [], 'summary_text' => ''],
             'fact_drift_findings' => array_values($check->fact_drift_findings ?? []),
+            'brand_fact_presence' => is_array($check->diff_summary['brand_fact_presence'] ?? null)
+                ? $check->diff_summary['brand_fact_presence']
+                : null,
             'remediation_brief_id' => $remediationBriefId,
             'checked_at' => $check->checked_at?->toIso8601String(),
             'disclaimer' => self::CRAWL_DISCLAIMER,

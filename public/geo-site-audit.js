@@ -311,10 +311,47 @@
       },
     ];
 
+    const mediaAndDensity = !isTimeout && crawl.media_and_density && typeof crawl.media_and_density === "object"
+      ? crawl.media_and_density
+      : null;
+    const blindspotFlags = Array.isArray(mediaAndDensity?.blindspot_flags) ? mediaAndDensity.blindspot_flags : [];
+    const blindspotLabels = blindspotFlags.map((flag) => (
+      flag === "heavy_html_low_text"
+        ? "重脚本低文本盲区"
+        : (flag === "image_heavy_low_alt" ? "图片化低 alt 盲区" : String(flag))
+    ));
+
+    if (mediaAndDensity) {
+      const textRatioPct = (Number(mediaAndDensity.text_to_html_ratio || 0) * 100).toFixed(2);
+      const scriptRatioPct = (Number(mediaAndDensity.script_to_html_ratio || 0) * 100).toFixed(2);
+      const imgTotal = Number(mediaAndDensity.img_total_count || 0);
+      const imgEmpty = Number(mediaAndDensity.img_empty_alt_count || 0);
+      const imgMissingPct = imgTotal > 0 ? (Number(mediaAndDensity.img_missing_alt_ratio || 0) * 100).toFixed(1) : "0";
+      const imgTextHints = Number(mediaAndDensity.img_with_text_hint_count || 0);
+
+      cards.push({
+        label: "HTML 正文信噪比与脚本占比",
+        value: `信噪比 ${textRatioPct}% · 内联脚本 ${scriptRatioPct}%`,
+        sub: `可见正文 ${fmtNum(mediaAndDensity.visible_text_bytes || 0)} B / HTML ${fmtNum(crawl.html_bytes || 0)} B · 脚本 ${fmtNum(mediaAndDensity.script_tag_count || 0)} 个`,
+        badge: blindspotFlags.includes("heavy_html_low_text")
+          ? `<span class="md-badge md-badge--warning">重脚本低文本盲区</span>`
+          : "",
+      });
+      cards.push({
+        label: "图片依赖度与空 alt 比例",
+        value: `图片 ${fmtNum(imgTotal)} 张 · 空 alt ${imgMissingPct}%`,
+        sub: `空 alt ${fmtNum(imgEmpty)} 张${imgTextHints > 0 ? ` · 疑似证书/参数图 ${fmtNum(imgTextHints)} 张` : ""}`,
+        badge: blindspotFlags.includes("image_heavy_low_alt")
+          ? `<span class="md-badge md-badge--warning">图片化低 alt 盲区</span>`
+          : "",
+      });
+    }
+
     if (factsEl) {
       factsEl.innerHTML = cards.map((card) => `<div class="sa-kv-card">
         <span class="sa-kv-label">${esc(card.label)}</span>
         <strong class="sa-kv-value">${esc(card.value)}</strong>
+        ${card.badge || ""}
         <span class="sa-kv-sub">${esc(card.sub)}</span>
       </div>`).join("");
     }
@@ -325,7 +362,10 @@
       const redirectItems = redirects.map((hop) => `<li><strong>跳转 #${esc(hop.hop)}</strong>：<code>${esc(hop.from)}</code> → <code>${esc(hop.to)}</code></li>`);
       const snippetItems = entries.map(([key, val]) => `<li><strong>${esc(key)}</strong>：<code>${esc(val)}</code></li>`);
       const timeItem = `<li><strong>观测时间</strong>：<code>${esc(crawl.fetched_at || audit.audited_at || "")}</code></li>`;
-      evidenceEl.innerHTML = `<ul class="sa-evidence-list">${timeItem}${redirectItems.join("")}${snippetItems.join("")}</ul>`;
+      const blindspotNoteHtml = blindspotLabels.length > 0
+        ? `<div class="md-note" id="siteAuditBlindspotNote"><strong>AI 可读盲区提醒：</strong>已触发 ${esc(blindspotLabels.join("、"))}。若证书、参数或介绍仅以扫描图、详情长图或后台知识库形式存在，AI 联网爬虫无法读取。</div>`
+        : "";
+      evidenceEl.innerHTML = `${blindspotNoteHtml}<ul class="sa-evidence-list">${timeItem}${redirectItems.join("")}${snippetItems.join("")}</ul>`;
     }
   }
 
@@ -440,12 +480,60 @@
             : (bfFindings.length === 0
               ? `<p class="sa-hint">已核对 ${esc(fmtNum(bfChecked))} 条生效品牌事实卡，未检出官网正文或 JSON-LD 与已审批真值冲突（零模型费）。</p>`
               : `<ul class="sa-finding-list">${bfFindings.map((item) => `<li><strong>${esc(item.expected_fact || "")}</strong>：${esc(item.message || "")}${item.observed_snippet ? ` · 片段：<code>${esc(item.observed_snippet)}</code>` : ""}</li>`).join("")}</ul>`);
+          let presenceBlockHtml = "";
+          const presence = factConsistency.presence && typeof factConsistency.presence === "object"
+            ? factConsistency.presence
+            : null;
+          if (
+            presence
+            && factConsistency.status !== "no_active_fact_cards"
+            && factConsistency.status !== "skipped_unavailable_html"
+          ) {
+            const matchedCards = Array.isArray(presence.matched_cards) ? presence.matched_cards : [];
+            const missingCards = Array.isArray(presence.missing_cards) ? presence.missing_cards : [];
+            const matchedCount = Number(presence.matched_cards_count ?? matchedCards.length);
+            const missingCount = Number(presence.missing_cards_count ?? missingCards.length);
+            const totalCount = matchedCount + missingCount;
+            const rateText = presence.coverage_rate != null
+              ? `${(Number(presence.coverage_rate) * 100).toFixed(1)}%`
+              : "—";
+            const presenceTone = totalCount > 0 && matchedCount === 0
+              ? "danger"
+              : (missingCount > 0 ? "warning" : (totalCount > 0 ? "success" : "neutral"));
+            const surfaceLabel = (surface) => (
+              surface === "page_and_jsonld"
+                ? "正文与 JSON-LD"
+                : (surface === "jsonld" ? "JSON-LD" : "页面正文")
+            );
+            const missingDetailsHtml = missingCards.length > 0
+              ? `<details class="sa-sameas-details" id="siteAuditMissingFactCardsDetails">
+                <summary class="pj-more-summary"><span class="pj-more-title">展开未命中官网纯文本的事实卡（${esc(fmtNum(missingCards.length))} 张）</span></summary>
+                <ul class="sa-finding-list">${missingCards.map((card) => `<li><strong>${esc(card.subject || "")} · ${esc(card.predicate || "")}</strong>：<code>${esc(card.expected_value || "")}</code>（${esc(card.reason_hint || "页面纯文本与 JSON-LD 均未检出")}）</li>`).join("")}</ul>
+              </details>`
+              : "";
+            const matchedDetailsHtml = matchedCards.length > 0
+              ? `<details class="sa-sameas-details" id="siteAuditMatchedFactCardsDetails">
+                <summary class="pj-more-summary"><span class="pj-more-title">查看已在官网纯文本/JSON-LD 命中的事实卡（${esc(fmtNum(matchedCards.length))} 张）</span></summary>
+                <ul class="sa-finding-list">${matchedCards.map((card) => `<li><strong>${esc(card.subject || "")} · ${esc(card.predicate || "")}</strong>：<code>${esc(card.expected_value || "")}</code> <span class="md-badge md-badge--success">${esc(surfaceLabel(card.surface))}</span></li>`).join("")}</ul>
+              </details>`
+              : "";
+            presenceBlockHtml = `<div id="siteAuditBrandFactPresenceBox">
+              <div class="sa-tier-head">
+                <h4>生效品牌事实卡官网纯文本覆盖率</h4>
+                <span class="md-badge md-badge--${presenceTone}">纯文本命中 ${esc(fmtNum(matchedCount))} / ${esc(fmtNum(totalCount))} 张（${esc(rateText)}）</span>
+              </div>
+              <p class="sa-hint">若证书、参数或核心卖点仅以扫描图、详情长图或后台知识库形式存在，AI 联网爬虫无法读取；0 冲突仅说明未检出错误说法，不代表官网已公开写出这些事实。</p>
+              ${missingDetailsHtml}
+              ${matchedDetailsHtml}
+            </div>`;
+          }
           factConsistencyBlockHtml = `<div class="sa-finding-group" id="siteAuditBrandFactConsistencyBox">
             <div class="sa-tier-head">
               <h4>官网内容 × 品牌事实卡一致性核查（GEO-05 联动 · 零模型费）</h4>
               <span class="md-badge md-badge--${bfBadgeTone}">${esc(bfBadgeText)}</span>
             </div>
             ${bfBodyHtml}
+            ${presenceBlockHtml}
           </div>`;
         }
 

@@ -62,6 +62,42 @@ final class SiteAuditMarkdownExporter
             : '未检出有效同源 Sitemap（'.($sitemap['url'] ?? '').'）');
         $lines[] = '';
 
+        $mediaAndDensity = is_array($crawl['media_and_density'] ?? null) ? $crawl['media_and_density'] : null;
+        if ($mediaAndDensity !== null) {
+            $flagLabelsMap = [
+                'heavy_html_low_text' => '重脚本低文本盲区（HTML ≥ 50KB 且正文信噪比 < 3%）',
+                'image_heavy_low_alt' => '图片化低 alt 盲区（图片 ≥ 5 张、空 alt ≥ 70% 且首屏字数 < 800）',
+            ];
+            $rawFlags = is_array($mediaAndDensity['blindspot_flags'] ?? null) ? $mediaAndDensity['blindspot_flags'] : [];
+            $mappedFlags = array_map(
+                static fn ($flag): string => $flagLabelsMap[(string) $flag] ?? (string) $flag,
+                $rawFlags,
+            );
+            $lines[] = '### 1.1 AI 可读盲区（图片化与脚本占比）';
+            $lines[] = sprintf(
+                '- 正文信噪比：%.2f%%（可见正文 %d bytes / HTML %d bytes）',
+                ((float) ($mediaAndDensity['text_to_html_ratio'] ?? 0.0)) * 100,
+                (int) ($mediaAndDensity['visible_text_bytes'] ?? 0),
+                (int) ($crawl['html_bytes'] ?? 0),
+            );
+            $lines[] = sprintf(
+                '- 图片依赖度：共 %d 张，空 alt %d 张（%.1f%%），疑似资质/参数/详情图 %d 张',
+                (int) ($mediaAndDensity['img_total_count'] ?? 0),
+                (int) ($mediaAndDensity['img_empty_alt_count'] ?? 0),
+                ((float) ($mediaAndDensity['img_missing_alt_ratio'] ?? 0.0)) * 100,
+                (int) ($mediaAndDensity['img_with_text_hint_count'] ?? 0),
+            );
+            $lines[] = sprintf(
+                '- 脚本占比：非结构化 `<script>` %d 个，内联脚本 %d bytes（占 HTML %.2f%%）',
+                (int) ($mediaAndDensity['script_tag_count'] ?? 0),
+                (int) ($mediaAndDensity['inline_script_bytes'] ?? 0),
+                ((float) ($mediaAndDensity['script_to_html_ratio'] ?? 0.0)) * 100,
+            );
+            $lines[] = '- 盲区标签：'.($mappedFlags !== [] ? implode('；', $mappedFlags) : '未触发重脚本或图片化盲区阈值');
+            $lines[] = '> 边界提示：若证书、参数或介绍仅以扫描图、详情长图或后台知识库形式存在，AI 联网爬虫无法读取。';
+            $lines[] = '';
+        }
+
         $evidence = is_array($crawl['evidence_snippets'] ?? null) ? $crawl['evidence_snippets'] : [];
         if ($evidence !== []) {
             $lines[] = '### 原始证据片段';
@@ -184,6 +220,48 @@ final class SiteAuditMarkdownExporter
                         (string) ($item['expected_fact'] ?? ''),
                     );
                 }
+            }
+            $presence = is_array($brandFactConsistency['presence'] ?? null) ? $brandFactConsistency['presence'] : null;
+            if ($presence !== null && $bfStatus !== 'no_active_fact_cards' && $bfStatus !== 'skipped_unavailable_html') {
+                $matchedCards = is_array($presence['matched_cards'] ?? null) ? $presence['matched_cards'] : [];
+                $missingCards = is_array($presence['missing_cards'] ?? null) ? $presence['missing_cards'] : [];
+                $matchedCount = (int) ($presence['matched_cards_count'] ?? count($matchedCards));
+                $missingCount = (int) ($presence['missing_cards_count'] ?? count($missingCards));
+                $totalCards = $matchedCount + $missingCount;
+                $ratePct = $presence['coverage_rate'] !== null ? sprintf('%.1f%%', ((float) $presence['coverage_rate']) * 100) : '—';
+                $surfaceMap = [
+                    'page_text' => '页面正文',
+                    'jsonld' => 'JSON-LD',
+                    'page_and_jsonld' => '正文与 JSON-LD',
+                ];
+                $lines[] = '';
+                $lines[] = '#### 生效品牌事实卡官网纯文本命中清单';
+                $lines[] = sprintf('- 正向覆盖率：%d / %d 张（%s）', $matchedCount, $totalCards, $ratePct);
+                if ($matchedCards !== []) {
+                    $lines[] = '- 已命中：';
+                    foreach ($matchedCards as $card) {
+                        $lines[] = sprintf(
+                            '  - %s · %s：`%s`（命中位置：%s）',
+                            (string) ($card['subject'] ?? ''),
+                            (string) ($card['predicate'] ?? ''),
+                            str_replace('`', "'", (string) ($card['expected_value'] ?? '')),
+                            $surfaceMap[(string) ($card['surface'] ?? '')] ?? (string) ($card['surface'] ?? '未知'),
+                        );
+                    }
+                }
+                if ($missingCards !== []) {
+                    $lines[] = '- 未命中：';
+                    foreach ($missingCards as $card) {
+                        $lines[] = sprintf(
+                            '  - %s · %s：`%s`（%s）',
+                            (string) ($card['subject'] ?? ''),
+                            (string) ($card['predicate'] ?? ''),
+                            str_replace('`', "'", (string) ($card['expected_value'] ?? '')),
+                            (string) ($card['reason_hint'] ?? '未在官网纯文本或 JSON-LD 检出'),
+                        );
+                    }
+                }
+                $lines[] = '> 注：0 冲突仅表示未检出错误说法，不代表官网已公开写出这些事实；若仅存于后台知识库或图片长图，AI 爬虫无法读取。';
             }
             $lines[] = '';
         }
