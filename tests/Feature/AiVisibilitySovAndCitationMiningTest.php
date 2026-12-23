@@ -820,6 +820,190 @@ class AiVisibilitySovAndCitationMiningTest extends TestCase
         $this->assertSame('vertical_industry_media', $hosts['propertyguru.com.sg']['platform_category']);
     }
 
+    public function test_computes_deterministic_ranking_metrics_and_unconfigured_candidates_without_polluting_sov(): void
+    {
+        Sanctum::actingAs($this->adminA, ['*']);
+
+        $this->forTenant($this->tenantA)->putJson('/api/v1/visibility/entity-config', [
+            'project_id' => $this->projectA->id,
+            'confirmed' => true,
+            'brand_name' => '青松智造',
+            'brand_aliases' => ['QingSongMES'],
+            'brand_domains' => ['qingsong.example.com'],
+            'competitors' => [
+                ['key' => 'comp_yunshan', 'name' => '云杉ERP', 'aliases' => ['YunShan'], 'domains' => ['yunshan.example.com']],
+            ],
+        ])->assertOk();
+
+        $version = $this->createCohortVersion($this->projectA, '推荐排位与竞品发现问集', 1, [
+            ['key' => 'u_rank_1', 'question' => '离散制造 MES 哪家排第一？', 'branded' => false, 'tier' => 'purchase'],
+            ['key' => 'u_rank_2', 'question' => '不同产区推荐哪些 MES 厂商？', 'branded' => false, 'tier' => 'comparison'],
+            ['key' => 'u_rank_3', 'question' => '中大型工厂 MES 候选清单有哪些？', 'branded' => false, 'tier' => 'purchase'],
+            ['key' => 'u_rank_4', 'question' => '上 MES 前要准备什么主数据？', 'branded' => false, 'tier' => 'research'],
+            ['key' => 'b_empty', 'question' => '青松智造的实施周期多久？', 'branded' => true, 'tier' => 'research'],
+        ]);
+
+        // Run 1：青松第 1、星河第 2、云杉第 3、北极星第 4
+        $this->seedCohortRun($this->projectA, $version, 'batch-rank-1', 0, 'u_rank_1', false, 'purchase', 'cfg_rank_v1', [
+            'answer_text' => <<<'MD'
+1. **青松智造**：多工序追溯稳定。
+2. **星河智造**：轻量化看板部署快。
+3. **云杉ERP**：财务车间一体化。
+4. **北极星MES**：集团化部署能力强。
+
+## 选购建议
+1. **核实资质**：核查项目案例。
+2. **避坑指南**：留意二次开发费用。
+MD,
+        ]);
+
+        // Run 2：分组嵌套编号，青松必须按全局序算第 3（绝不是第 1！），星河第 2
+        $this->seedCohortRun($this->projectA, $version, 'batch-rank-1', 1, 'u_rank_2', false, 'comparison', 'cfg_rank_v1', [
+            'answer_text' => <<<'MD'
+### 一、华东产区
+1. **云杉ERP**：财务协同强。
+2. **星河智造**：交付周期短。
+### 二、华南产区
+1. **青松智造**：电子装配经验丰富。
+MD,
+        ]);
+
+        // Run 3：6 家清单，青松排第 6（有提及但非 Top-1/Top-3），星河第 1，云杉第 2，北极星第 3
+        $this->seedCohortRun($this->projectA, $version, 'batch-rank-1', 2, 'u_rank_3', false, 'purchase', 'cfg_rank_v1', [
+            'answer_text' => <<<'MD'
+1. **星河智造**：市场热度较高。
+2. **云杉ERP**：老牌一体化厂商。
+3. **北极星MES**：重工行业覆盖广。
+4. **天枢工业**：物联采集能力突出。
+5. **海松科技**：区域服务网络完善。
+6. **青松智造**：细分离散场景稳健。
+MD,
+        ]);
+
+        // Run 4：无任何品牌/竞品/候选命中（用于确认分母为 4）
+        $this->seedCohortRun($this->projectA, $version, 'batch-rank-1', 3, 'u_rank_4', false, 'research', 'cfg_rank_v1', [
+            'answer_text' => '建议先统一物料编码、BOM 层级与标准工艺路线，不涉及具体厂商推荐。',
+        ]);
+
+        // 外租户哨兵：绝不得泄漏到本项目未配置候选列表中
+        $foreignTenant = Tenant::query()->create([
+            'name' => '排位隔离工作区 B',
+            'subdomain' => 'rank-foreign-tenant',
+            'plan' => 'basic',
+            'status' => 'active',
+        ]);
+        $foreignAdmin = User::factory()->create(['tenant_id' => $foreignTenant->id, 'role' => 'admin']);
+        TenantContext::set($foreignTenant);
+        $foreignProject = Project::query()->create([
+            'owner_id' => $foreignAdmin->id,
+            'name' => '外部排位项目',
+            'brand_name' => '外部品牌',
+        ]);
+        TenantContext::forget();
+        $foreignVersion = $this->createCohortVersion($foreignProject, '外部问集', 1, [
+            ['key' => 'f_q1', 'question' => '外部推荐问题', 'branded' => false, 'tier' => 'purchase'],
+        ]);
+        $this->seedCohortRun($foreignProject, $foreignVersion, 'batch-foreign-rank', 0, 'f_q1', false, 'purchase', 'cfg_rank_v1', [
+            'answer_text' => "1. **绝密外租户品牌**：不应泄漏。\n2. **另一外租户候选**：不应泄漏。",
+        ]);
+
+        $resp = $this->forTenant($this->tenantA)
+            ->getJson('/api/v1/visibility/sov-summary?project_id='.$this->projectA->id.'&batch_id=batch-rank-1')
+            ->assertOk();
+
+        $raw = $resp->getContent();
+        $this->assertStringNotContainsString('绝密外租户品牌', $raw);
+        $this->assertStringNotContainsString('另一外租户候选', $raw);
+
+        $unbranded = $resp->json('data.cohorts.0.strata.unbranded');
+        $this->assertSame(4, $unbranded['denominator']['qualified_completed_count']);
+
+        // 未配置候选品牌不得污染已配置 SOV 分母：青松 3 + 云杉 3 = 6
+        $this->assertSame(6, $unbranded['sov']['total_entity_mentions']);
+        $this->assertNotEmpty($unbranded['sov']['weighted_score_formula']);
+
+        $entitiesByKey = collect($unbranded['sov']['entities'])->keyBy('entity_key');
+        $brand = $entitiesByKey['brand'];
+        $this->assertSame(3, $brand['mentioned_runs_count']);
+        $this->assertEquals(0.75, $brand['mention_rate']);
+        $this->assertSame(1, $brand['top1_runs_count']);
+        $this->assertEquals(0.25, $brand['top1_rate']);
+        $this->assertSame(2, $brand['top3_runs_count']);
+        $this->assertEquals(0.5, $brand['top3_rate']);
+        $this->assertEquals(3.3, $brand['avg_rank_position']);
+        $this->assertEquals(0.4625, $brand['weighted_visibility_score']);
+        $this->assertArrayHasKey('rank_position', $brand['evidence_runs'][0]);
+        $this->assertArrayHasKey('ranking_basis', $brand['evidence_runs'][0]);
+
+        // 未配置高频推荐候选
+        $candidates = $unbranded['unconfigured_candidates'];
+        $this->assertNotEmpty($candidates);
+        $this->assertStringContainsString('不自动计入 SOV 分母', (string) $unbranded['unconfigured_candidates_disclaimer']);
+        $this->assertSame('星河智造', $candidates[0]['name']);
+        $this->assertSame(3, $candidates[0]['mentioned_runs_count']);
+        $this->assertSame(3, $candidates[0]['top3_runs_count']);
+        $this->assertNotEmpty($candidates[0]['sample_questions']);
+        $this->assertNotEmpty($candidates[0]['evidence_runs']);
+        $this->assertArrayHasKey('run_id', $candidates[0]['evidence_runs'][0]);
+        $this->assertArrayHasKey('excerpt', $candidates[0]['evidence_runs'][0]);
+
+        $this->assertSame('北极星MES', $candidates[1]['name']);
+        $this->assertSame(2, $candidates[1]['mentioned_runs_count']);
+        $this->assertSame(1, $candidates[1]['top3_runs_count']);
+
+        $candNames = array_column($candidates, 'name');
+        $this->assertNotContains('青松智造', $candNames);
+        $this->assertNotContains('云杉ERP', $candNames);
+        $this->assertNotContains('避坑指南', $candNames);
+        $this->assertNotContains('选购建议', $candNames);
+        $this->assertNotContains('核实资质', $candNames);
+
+        // branded 分层无合格样本：比率与均位必须为 null（绝不伪装成 0%）
+        $branded = $resp->json('data.cohorts.0.strata.branded');
+        $this->assertSame(0, $branded['denominator']['qualified_completed_count']);
+        $brandInEmpty = collect($branded['sov']['entities'])->firstWhere('entity_key', 'brand');
+        $this->assertNull($brandInEmpty['top1_rate']);
+        $this->assertNull($brandInEmpty['top3_rate']);
+        $this->assertNull($brandInEmpty['avg_rank_position']);
+        $this->assertNull($brandInEmpty['weighted_visibility_score']);
+
+        // 零命中但分母 > 0：top1/top3/weighted 为 0.0，avg_rank_position 严格为 null
+        $vZero = $this->createCohortVersion($this->projectA, '零命中排位测试集', 1, [
+            ['key' => 'u_z1', 'question' => '无推荐厂商的技术规范是什么？', 'branded' => false, 'tier' => 'research'],
+        ]);
+        $this->seedCohortRun($this->projectA, $vZero, 'batch-rank-zero', 0, 'u_z1', false, 'research', 'cfg_rank_zero', [
+            'answer_text' => '标准实施分为调研、蓝图、配置、联调四个阶段。',
+        ]);
+        $zeroResp = $this->forTenant($this->tenantA)
+            ->getJson('/api/v1/visibility/sov-summary?project_id='.$this->projectA->id.'&batch_id=batch-rank-zero')
+            ->assertOk();
+        $zeroBrand = collect($zeroResp->json('data.cohorts.0.strata.unbranded.sov.entities'))->firstWhere('entity_key', 'brand');
+        $this->assertSame(0, $zeroBrand['top1_runs_count']);
+        $this->assertEquals(0.0, $zeroBrand['top1_rate']);
+        $this->assertSame(0, $zeroBrand['top3_runs_count']);
+        $this->assertEquals(0.0, $zeroBrand['top3_rate']);
+        $this->assertNull($zeroBrand['avg_rank_position']);
+        $this->assertEquals(0.0, $zeroBrand['weighted_visibility_score']);
+
+        // 上限 15 个未配置候选
+        $vCap = $this->createCohortVersion($this->projectA, '候选上限测试集', 1, [
+            ['key' => 'u_cap', 'question' => '列举 20 家示例厂商', 'branded' => false, 'tier' => 'purchase'],
+        ]);
+        $capLines = [];
+        for ($i = 1; $i <= 18; $i++) {
+            $capLines[] = $i.'. **候选厂商'.chr(64 + $i).'**：测试条目 '.$i;
+        }
+        $this->seedCohortRun($this->projectA, $vCap, 'batch-rank-cap', 0, 'u_cap', false, 'purchase', 'cfg_rank_cap', [
+            'answer_text' => implode("\n", $capLines),
+        ]);
+        $capResp = $this->forTenant($this->tenantA)
+            ->getJson('/api/v1/visibility/sov-summary?project_id='.$this->projectA->id.'&batch_id=batch-rank-cap')
+            ->assertOk();
+        $this->assertCount(15, $capResp->json('data.cohorts.0.strata.unbranded.unconfigured_candidates'));
+
+        Http::assertNothingSent();
+    }
+
     private function forTenant(Tenant $tenant): self
     {
         return $this

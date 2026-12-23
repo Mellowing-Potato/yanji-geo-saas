@@ -38,6 +38,7 @@ final class AiVisibilitySovCitationService
         private readonly AiVisibilityEntityConfigService $entityConfigService,
         private readonly ThirdPartySourceClassifier $sourceClassifier = new ThirdPartySourceClassifier,
         private readonly ProjectSourceRuleService $sourceRuleService = new ProjectSourceRuleService,
+        private readonly AiVisibilityAnswerRankingExtractor $rankingExtractor = new AiVisibilityAnswerRankingExtractor,
     ) {}
 
     /**
@@ -295,6 +296,7 @@ final class AiVisibilitySovCitationService
                 'bucket' => $bucket,
                 'qualified' => false,
                 'entity_hits' => [],
+                'unconfigured_candidates' => [],
                 'retrieval_sources' => [],
                 'answer_citations' => [],
                 'citation_verifiable' => false,
@@ -317,6 +319,19 @@ final class AiVisibilitySovCitationService
                 continue;
             }
             $entityHits[$key] = $this->matchEntityInAnswer($answerText, $entity['terms']);
+        }
+
+        // 1B. PR-1A 确定性推荐位次与未配置高频推荐候选抽取（0 模型调用）。
+        $rankingResult = $this->rankingExtractor->analyze($answerText, $entities, $entityHits);
+        foreach ($entities as $entity) {
+            $key = $entity['key'];
+            $rankInfo = $rankingResult['entity_rankings'][$key] ?? [
+                'rank_position' => null,
+                'is_top1' => false,
+                'is_top3' => false,
+                'ranking_basis' => 'not_mentioned',
+            ];
+            $entityHits[$key] = [...$entityHits[$key], ...$rankInfo];
         }
 
         // 2. 检索参考归一化与同回答内按 URL（保留 query 参数）去重。
@@ -373,6 +388,7 @@ final class AiVisibilitySovCitationService
             'answer_text' => $answerText,
             'answer_excerpt' => $this->excerptAround($answerText, null),
             'entity_hits' => $entityHits,
+            'unconfigured_candidates' => $rankingResult['unconfigured_candidates'],
             'retrieval_sources' => $retrievalSources,
             'answer_citations' => $citationResult['answer_citations'],
             'has_orphan_markers' => $citationResult['has_orphan_markers'],
@@ -510,6 +526,11 @@ final class AiVisibilitySovCitationService
                     'configured' => false,
                     'mentioned_count' => 0,
                     'ambiguous_count' => 0,
+                    'top1_count' => 0,
+                    'top3_count' => 0,
+                    'rank_sum' => 0,
+                    'ranked_count' => 0,
+                    'weighted_score_sum' => 0.0,
                     'evidence' => [],
                 ];
                 continue;
@@ -517,6 +538,11 @@ final class AiVisibilitySovCitationService
 
             $mentionedCount = 0;
             $ambiguousCount = 0;
+            $top1Count = 0;
+            $top3Count = 0;
+            $rankSum = 0;
+            $rankedCount = 0;
+            $weightedScoreSum = 0.0;
             $evidence = [];
 
             foreach ($qualifiedRuns as $ev) {
@@ -528,6 +554,20 @@ final class AiVisibilitySovCitationService
                 if ($hit['needs_review']) {
                     $ambiguousCount++;
                 }
+                $rankPos = isset($hit['rank_position']) && is_int($hit['rank_position']) ? $hit['rank_position'] : null;
+                $rankingBasis = isset($hit['ranking_basis']) ? (string) $hit['ranking_basis'] : 'unranked_mention';
+                if (! empty($hit['is_top1'])) {
+                    $top1Count++;
+                }
+                if (! empty($hit['is_top3'])) {
+                    $top3Count++;
+                }
+                if ($rankPos !== null && $rankPos > 0) {
+                    $rankSum += $rankPos;
+                    $rankedCount++;
+                }
+                $weightedScoreSum += $this->rankingExtractor->weightForRank($rankPos, true);
+
                 if (count($evidence) < self::MAX_EVIDENCE_PER_ITEM) {
                     $evidence[] = [
                         'run_id' => $ev['run_id'],
@@ -537,6 +577,8 @@ final class AiVisibilitySovCitationService
                         'intent_tier' => $ev['intent_tier'],
                         'matched_terms' => $hit['matched_terms'],
                         'needs_review' => $hit['needs_review'],
+                        'rank_position' => $rankPos,
+                        'ranking_basis' => $rankingBasis,
                         'answer_excerpt' => $hit['excerpt'] ?? $ev['answer_excerpt'],
                     ];
                 }
@@ -547,6 +589,11 @@ final class AiVisibilitySovCitationService
                 'configured' => true,
                 'mentioned_count' => $mentionedCount,
                 'ambiguous_count' => $ambiguousCount,
+                'top1_count' => $top1Count,
+                'top3_count' => $top3Count,
+                'rank_sum' => $rankSum,
+                'ranked_count' => $rankedCount,
+                'weighted_score_sum' => $weightedScoreSum,
                 'evidence' => $evidence,
             ];
         }
@@ -594,6 +641,21 @@ final class AiVisibilitySovCitationService
                 'mention_rate' => ($stats['configured'] && $qualifiedCount > 0)
                     ? round($stats['mentioned_count'] / $qualifiedCount, 4)
                     : null,
+                'top1_runs_count' => $stats['configured'] ? $stats['top1_count'] : null,
+                'top1_rate' => ($stats['configured'] && $qualifiedCount > 0)
+                    ? round($stats['top1_count'] / $qualifiedCount, 4)
+                    : null,
+                'top3_runs_count' => $stats['configured'] ? $stats['top3_count'] : null,
+                'top3_rate' => ($stats['configured'] && $qualifiedCount > 0)
+                    ? round($stats['top3_count'] / $qualifiedCount, 4)
+                    : null,
+                'ranked_runs_count' => $stats['configured'] ? $stats['ranked_count'] : null,
+                'avg_rank_position' => ($stats['configured'] && $stats['ranked_count'] > 0)
+                    ? round($stats['rank_sum'] / $stats['ranked_count'], 1)
+                    : null,
+                'weighted_visibility_score' => ($stats['configured'] && $qualifiedCount > 0)
+                    ? round($stats['weighted_score_sum'] / $qualifiedCount, 4)
+                    : null,
                 // 分母为 0 时严格返回 null（界面显示“无样本”，绝不显示 0% 市占率）。
                 'sov' => ($stats['configured'] && $totalEntityMentions > 0)
                     ? round($stats['mentioned_count'] / $totalEntityMentions, 4)
@@ -621,11 +683,14 @@ final class AiVisibilitySovCitationService
             'denominator' => $denominator,
             'sov' => [
                 'scope_disclaimer' => '样本回答声量（SOV），非市场份额',
+                'weighted_score_formula' => '加权可见度 = (Top-1×1.0 + Top-2..3×0.65 + Top-4..5×0.35 + Top-6+/未入榜提及×0.20) ÷ 合格回答数',
                 'entity_config_version' => $entityConfig['entity_config_version'],
                 'qualified_runs_count' => $qualifiedCount,
                 'total_entity_mentions' => $totalEntityMentions,
                 'entities' => $entityRows,
             ],
+            'unconfigured_candidates_disclaimer' => '待人工确认的回答中高频实体，不自动计入 SOV 分母；点击预填后需在实体配置中人工确认保存才会生效。',
+            'unconfigured_candidates' => $this->aggregateUnconfiguredCandidates($qualifiedRuns),
             'citations' => [
                 'qualified_runs_count' => $qualifiedCount,
                 'verifiable_runs_count' => $verifiableCount,
@@ -642,6 +707,112 @@ final class AiVisibilitySovCitationService
             ],
             'sources' => $this->buildSourceLeaderboards($stratumRuns, $entities, $customSourceRules),
         ];
+    }
+
+    /**
+     * 跨合格联网回答聚合「未配置高频推荐实体」，严格限定当前分层与本项目，最多返回 Top 15。
+     *
+     * @param  Collection<int, array<string, mixed>>  $qualifiedRuns
+     * @return list<array<string, mixed>>
+     */
+    private function aggregateUnconfiguredCandidates(Collection $qualifiedRuns): array
+    {
+        $buckets = [];
+
+        foreach ($qualifiedRuns as $ev) {
+            $candidates = is_array($ev['unconfigured_candidates'] ?? null) ? $ev['unconfigured_candidates'] : [];
+            if ($candidates === []) {
+                continue;
+            }
+
+            foreach ($candidates as $cand) {
+                $key = (string) ($cand['normalized_key'] ?? '');
+                $name = trim((string) ($cand['name'] ?? ''));
+                if ($key === '' || $name === '') {
+                    continue;
+                }
+
+                if (! isset($buckets[$key])) {
+                    $buckets[$key] = [
+                        'name_counts' => [],
+                        'first_name' => $name,
+                        'mentioned_runs_count' => 0,
+                        'top3_runs_count' => 0,
+                        'rank_sum' => 0,
+                        'sample_questions_map' => [],
+                        'evidence_runs' => [],
+                    ];
+                }
+
+                $buckets[$key]['name_counts'][$name] = ($buckets[$key]['name_counts'][$name] ?? 0) + 1;
+                $buckets[$key]['mentioned_runs_count']++;
+                $rankPos = (int) ($cand['rank_position'] ?? 0);
+                if (! empty($cand['is_top3'])) {
+                    $buckets[$key]['top3_runs_count']++;
+                }
+                if ($rankPos > 0) {
+                    $buckets[$key]['rank_sum'] += $rankPos;
+                }
+
+                $qText = trim((string) ($ev['question'] ?? ''));
+                if ($qText !== '' && ! isset($buckets[$key]['sample_questions_map'][$qText]) && count($buckets[$key]['sample_questions_map']) < 3) {
+                    $buckets[$key]['sample_questions_map'][$qText] = $qText;
+                }
+
+                if (count($buckets[$key]['evidence_runs']) < 5) {
+                    $buckets[$key]['evidence_runs'][] = [
+                        'run_id' => $ev['run_id'],
+                        'question' => $qText,
+                        'rank_position' => $rankPos > 0 ? $rankPos : null,
+                        'excerpt' => (string) ($cand['excerpt'] ?? ''),
+                    ];
+                }
+            }
+        }
+
+        if ($buckets === []) {
+            return [];
+        }
+
+        $items = [];
+        foreach ($buckets as $row) {
+            $displayName = $row['first_name'];
+            $bestCount = -1;
+            foreach ($row['name_counts'] as $n => $c) {
+                if ($c > $bestCount) {
+                    $bestCount = $c;
+                    $displayName = $n;
+                }
+            }
+
+            $mentioned = $row['mentioned_runs_count'];
+            $items[] = [
+                'name' => $displayName,
+                'mentioned_runs_count' => $mentioned,
+                'top3_runs_count' => $row['top3_runs_count'],
+                'avg_rank_position' => $mentioned > 0 ? round($row['rank_sum'] / $mentioned, 1) : null,
+                'sample_questions' => array_values($row['sample_questions_map']),
+                'evidence_runs' => $row['evidence_runs'],
+            ];
+        }
+
+        usort($items, static function (array $a, array $b): int {
+            if ($a['mentioned_runs_count'] !== $b['mentioned_runs_count']) {
+                return $b['mentioned_runs_count'] <=> $a['mentioned_runs_count'];
+            }
+            if ($a['top3_runs_count'] !== $b['top3_runs_count']) {
+                return $b['top3_runs_count'] <=> $a['top3_runs_count'];
+            }
+            $rankA = $a['avg_rank_position'] ?? 999.0;
+            $rankB = $b['avg_rank_position'] ?? 999.0;
+            if ($rankA !== $rankB) {
+                return $rankA <=> $rankB;
+            }
+
+            return strcmp((string) $a['name'], (string) $b['name']);
+        });
+
+        return array_slice($items, 0, AiVisibilityAnswerRankingExtractor::MAX_CANDIDATES_PER_STRATUM);
     }
 
     /**
