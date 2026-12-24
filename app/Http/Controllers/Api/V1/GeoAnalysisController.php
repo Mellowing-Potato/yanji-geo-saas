@@ -1359,8 +1359,12 @@ JSON;
 
         $report = $this->reportPayload($execution);
         $usage = $report['model_usage'];
+        $brandLabel = trim((string) ($execution->project?->brand_name ?: $execution->project?->name ?: ''));
+        $heading = $brandLabel !== ''
+            ? "# {$brandLabel} · 综合诊断报告 #{$execution->id}"
+            : "# 综合诊断报告 #{$execution->id}";
         $lines = [
-            "# GEO Analysis Report #{$execution->id}",
+            $heading,
             '',
             '## 综合结论',
             $report['summary'] !== '' ? $report['summary'] : '暂无综合结论。',

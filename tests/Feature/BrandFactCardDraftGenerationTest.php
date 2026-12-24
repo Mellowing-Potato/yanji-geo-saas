@@ -260,6 +260,22 @@ class BrandFactCardDraftGenerationTest extends TestCase
         $this->assertSame(0, $fakeProvider->calls);
     }
 
+    public function test_parse_model_candidates_filters_negative_observation_drafts(): void
+    {
+        $raw = json_encode([
+            'cards' => [
+                ['fact_type' => 'brand_identity', 'subject' => '星海传媒', 'predicate' => '企业全称', 'fact_value' => '星海文化传媒有限公司'],
+                ['fact_type' => 'custom', 'subject' => '星海传媒', 'predicate' => '独立官网状态', 'fact_value' => '公网未检索到独立企业官网'],
+                ['fact_type' => 'custom', 'subject' => '星海传媒', 'predicate' => '案例状态', 'fact_value' => '暂无公开客户案例'],
+                ['fact_type' => 'custom', 'subject' => '星海传媒', 'predicate' => '报价明细', 'fact_value' => '待首访补采'],
+            ],
+        ], JSON_UNESCAPED_UNICODE);
+
+        $parsed = \App\Services\Geo\FactCards\BrandFactCardDraftGenerator::parseModelCandidates($raw, '星海传媒');
+        $this->assertCount(1, $parsed);
+        $this->assertSame('星海文化传媒有限公司', $parsed[0]['fact_value']);
+    }
+
     /**
      * @param  callable(): AiProviderCallResult  $handler
      */

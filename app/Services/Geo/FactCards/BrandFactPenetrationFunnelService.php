@@ -221,7 +221,7 @@ final class BrandFactPenetrationFunnelService
                 ],
                 'bottleneck' => $bottleneck,
                 'bottleneck_label' => self::bottleneckLabel($bottleneck),
-                'next_action_hint' => self::nextActionHint($bottleneck, $siteAudit['has_blindspot']),
+                'next_action_hint' => self::nextActionHint($bottleneck, $siteAudit['has_blindspot'], $aiHasCheckedRuns, $cardAiStatus),
             ];
         }
 
@@ -617,7 +617,7 @@ final class BrandFactPenetrationFunnelService
         };
     }
 
-    private static function nextActionHint(string $code, bool $siteHasBlindspot): string
+    private static function nextActionHint(string $code, bool $siteHasBlindspot, bool $aiHasCheckedRuns = false, string $cardAiStatus = 'not_audited'): string
     {
         return match ($code) {
             'conflict_on_public_or_ai' => '优先人工复核冲突摘录，修正客户自有官网或已发外链的过期口径，再重跑复核与 AI 核查。',
@@ -627,7 +627,11 @@ final class BrandFactPenetrationFunnelService
             'public_covered_ai_silent' => '公网已有写出但最新抽检未被 AI 复述（不构成错误），可评估补充场景化问答内容并持续同口径复测。',
             'penetrated_to_ai' => '本次只读观测已在公网与 AI 回答中对齐一致，建议按周期复核防止后续版本漂移。',
             'ai_matched_without_public_evidence' => 'AI 回答已命中该事实但当前已检查公网未见出处，建议补跑官网/外链体检或在官网公开固证。',
-            default => '请先完成一次官网技术体检、已公开链接复核或 AI 幻觉核查，再观察完整穿透链路。',
+            default => $aiHasCheckedRuns
+                ? ($cardAiStatus === 'needs_verification'
+                    ? '最新 AI 抽检命中相关表述（待人工复核）但缺少公网出处证据；建议在官网或权威平台公开固证后复核。'
+                    : '最新 AI 抽检未提及该事实且尚无官网或已登记外链证据；建议在官网或权威第三方平台公开写出该标准口径，并登记链接追踪。')
+                : '请先完成一次官网技术体检、已公开链接复核或 AI 幻觉核查，再观察完整穿透链路。',
         };
     }
 }

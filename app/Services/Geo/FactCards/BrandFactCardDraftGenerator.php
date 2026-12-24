@@ -279,6 +279,9 @@ final class BrandFactCardDraftGenerator
             if ($subject === '' || $predicate === '' || $factValue === '') {
                 continue;
             }
+            if (self::isNegativeObservationDraft($factValue)) {
+                continue;
+            }
 
             $fp = self::candidateFingerprint($subject, $predicate, $factValue);
             if (isset($seen[$fp])) {
@@ -466,9 +469,10 @@ final class BrandFactCardDraftGenerator
             '严格要求：',
             '1. 只能提取原文中明确出现的事实，严禁猜测、补全或编造原文没有的数字、价格、网址、资质、日期或适用范围。',
             '2. 优先提取高价值、易在 AI 回答中出现幻觉的核心事实：官网域名、价格与收费、关键参数/指标、产品/服务范围、资质认证、适用对象、品牌身份定位。',
-            '3. 每条事实必须附带 evidence_excerpt（直接摘录自原文的支撑句，不超过 240 字），方便人工复核。',
-            '4. 若原文没有可核验的明确事实，返回 {"cards": []}，绝不硬凑。',
-            '5. 仅输出合法 JSON 对象，不要包含 Markdown 解释性废话。',
+            '3. 严禁把「公网未检索到 / 暂未找到 / 暂无公开信息 / 待首访补采 / 缺失项」等否定或暂缺观测状态抽成事实卡。',
+            '4. 每条事实必须附带 evidence_excerpt（直接摘录自原文的支撑句，不超过 240 字），方便人工复核。',
+            '5. 若原文没有可核验的明确事实，返回 {"cards": []}，绝不硬凑。',
+            '6. 仅输出合法 JSON 对象，不要包含 Markdown 解释性废话。',
         ]);
     }
 
@@ -584,6 +588,14 @@ final class BrandFactCardDraftGenerator
         return mb_strlen($clean, 'UTF-8') > $maxLength
             ? mb_substr($clean, 0, $maxLength, 'UTF-8')
             : $clean;
+    }
+
+    private static function isNegativeObservationDraft(string $factValue): bool
+    {
+        return preg_match(
+            '/^(?:公网|网络|目前|当前)?(?:暂未|未|尚未)(?:检索到|查到|找到|发现|提供|披露|公开|确认)|^(?:暂无|缺少|缺失)(?:独立官网|官网|公开|官方|可核实)|待(?:首访|客户)?(?:补采|补充|确认)/u',
+            trim($factValue),
+        ) === 1;
     }
 
     private static function candidateFingerprint(string $subject, string $predicate, string $factValue): string

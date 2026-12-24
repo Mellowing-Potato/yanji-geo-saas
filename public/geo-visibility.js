@@ -652,10 +652,14 @@
     var configNotice = $('#monitoringConfigNotice');
     if (configNotice) configNotice.hidden = monitoringConfigured;
   }
-  var listState = { page: 1, perPage: 20 };
+  var listState = { page: 1, perPage: 20, scope: 'project' };
   var listSignature = '';
   var listRequestSeq = 0;
-  function listQuery() { return '/api/v1/visibility/runs?per_page=' + listState.perPage + '&page=' + listState.page; }
+  function listQuery() {
+    var base = '/api/v1/visibility/runs?per_page=' + listState.perPage + '&page=' + listState.page;
+    var pid = (listState.scope === 'project' && typeof currentProjectId === 'function') ? currentProjectId() : null;
+    return pid ? (base + '&project_id=' + encodeURIComponent(pid)) : base;
+  }
 
   function loadList(options) {
     options = options || {};
@@ -1365,6 +1369,11 @@
     }
     if ($('#cohortsSummaryHost')) {
       loadCohortsSummary(cohortState.projectId);
+    }
+    if (listState.scope === 'project') {
+      listState.page = 1;
+      listSignature = '';
+      if ($('#runListBody')) loadList();
     }
     if (window.GEO_VISIBILITY_SOV && typeof window.GEO_VISIBILITY_SOV.onProjectChange === 'function') {
       window.GEO_VISIBILITY_SOV.onProjectChange(cohortState.projectId);
@@ -2229,7 +2238,17 @@
     });
     var importBtn = $('#importSuggestionsToSetBtn');
     if (importBtn) importBtn.addEventListener('click', importSuggestionsIntoQuestionSet);
-    var prefillIntentBtn = $('#prefillFromIntentBtn');
+    var runListScopeSel = $('#runListScopeSelect');
+  if (runListScopeSel) {
+    runListScopeSel.addEventListener('change', function () {
+      listState.scope = runListScopeSel.value === 'all' ? 'all' : 'project';
+      listState.page = 1;
+      listSignature = '';
+      loadList();
+    });
+  }
+
+  var prefillIntentBtn = $('#prefillFromIntentBtn');
     if (prefillIntentBtn) prefillIntentBtn.addEventListener('click', loadIntentExecutionDraft);
     var intentDrawer = $('#intentPrefillDrawer');
     if (intentDrawer) {

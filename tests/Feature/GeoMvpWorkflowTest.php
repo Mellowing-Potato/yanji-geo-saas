@@ -378,7 +378,7 @@ class GeoMvpWorkflowTest extends TestCase
             ->get("/api/v1/projects/{$project->id}/analyses/{$execution->id}/download");
 
         $download->assertOk();
-        $this->assertStringContainsString('GEO Analysis Report', $download->getContent());
+        $this->assertStringContainsString('综合诊断报告', $download->getContent());
         $this->assertStringContainsString('Total tokens: 42', $download->getContent());
 
         $articleDownload = $this
@@ -386,7 +386,7 @@ class GeoMvpWorkflowTest extends TestCase
             ->get("/api/v1/articles/{$article->id}/download");
 
         $articleDownload->assertOk();
-        $this->assertStringContainsString('GEO Analysis Report', $articleDownload->getContent());
+        $this->assertStringContainsString('综合诊断报告', $articleDownload->getContent());
         $this->assertStringNotContainsString('qh_geo_article_secret_123456', $articleDownload->getContent());
         $this->assertStringNotContainsString('geo-model-call-article-secret', $articleDownload->getContent());
 

@@ -569,6 +569,46 @@ class BrandFactPenetrationFunnelTest extends TestCase
         }
     }
 
+    public function test_pending_evidence_hint_acknowledges_completed_ai_audit(): void
+    {
+        [$tenant, $admin] = $this->createTenantAdmin('funnel-ai-hint');
+        $project = $this->createProjectFor($tenant, $admin, '星海传媒', 'https://xinghai.example.com');
+        TenantContext::set($tenant);
+        $this->createActiveCard($tenant, $project, $admin, [
+            'predicate' => '所在地区',
+            'fact_value' => '示范园区',
+        ]);
+        $auditRun = ProjectFactAuditRun::query()->create([
+            'tenant_id' => $tenant->id,
+            'project_id' => $project->id,
+            'created_by' => $admin->id,
+            'audit_mode' => ProjectFactAuditRun::AUDIT_MODE_DETERMINISTIC,
+            'rule_version' => ProjectFactAuditRun::RULE_VERSION,
+            'checked_runs_count' => 2,
+            'skipped_runs_count' => 0,
+            'active_facts_count' => 1,
+            'expired_or_unapproved_facts_count' => 0,
+            'suspected_conflict_count' => 0,
+            'needs_verification_count' => 0,
+            'not_mentioned_count' => 1,
+            'consistent_count' => 0,
+            'facts_snapshot' => [],
+            'summary_payload' => [],
+            'audited_at' => $this->anchorTime,
+        ]);
+        TenantContext::forget();
+
+        Sanctum::actingAs($admin, ['*']);
+        $res = $this->forTenant($tenant)
+            ->getJson("/api/v1/projects/{$project->id}/fact-cards/penetration-funnel")
+            ->assertOk();
+
+        $hint = (string) $res->json('cards.0.next_action_hint');
+        $this->assertStringContainsString('最新 AI 抽检未提及该事实', $hint);
+        $this->assertStringNotContainsString('请先完成一次官网技术体检、已公开链接复核或 AI 幻觉核查', $hint);
+        $this->assertSame($auditRun->id, (int) $res->json('sources.fact_audit.audit_run_id'));
+    }
+
     /**
      * @param  array<string, mixed>  $overrides
      */

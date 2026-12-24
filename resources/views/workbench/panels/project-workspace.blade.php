@@ -774,7 +774,9 @@
                             </section>
                         </div>
                     </section>
-                    <section class="md-panel rm-panel" id="projectRemediationSection" aria-labelledby="projectRemediationTitle">
+                    <details class="ws-advanced-fold" data-advanced-section="remediation">
+                        <summary class="ws-advanced-fold__summary"><span>进阶运维 · 趋势纠偏与内容翻新闭环</span><span class="ws-advanced-fold__hint">点击展开</span></summary>
+                        <section class="md-panel rm-panel" id="projectRemediationSection" aria-labelledby="projectRemediationTitle">
                         <div class="md-panel-head">
                             <div class="rm-head-title">
                                 <h2 id="projectRemediationTitle">趋势纠偏与内容翻新闭环</h2>
@@ -836,7 +838,10 @@
                             </section>
                         </div>
                     </section>
-                    <section class="md-panel pc-panel" id="projectPublicationChecksSection" aria-labelledby="projectPublicationChecksTitle">
+                    </details>
+                    <details class="ws-advanced-fold" data-advanced-section="publication-checks">
+                        <summary class="ws-advanced-fold__summary"><span>进阶运维 · 发稿回链追踪与发布后事实漂移复核</span><span class="ws-advanced-fold__hint">点击展开</span></summary>
+                        <section class="md-panel pc-panel" id="projectPublicationChecksSection" aria-labelledby="projectPublicationChecksTitle">
                         <div class="md-panel-head">
                             <div class="pc-head-title">
                                 <h2 id="projectPublicationChecksTitle">发稿回链追踪与发布后事实漂移复核</h2>
@@ -918,7 +923,10 @@
                             </section>
                         </div>
                     </section>
-                    <section class="md-panel" id="projectMonitoringScheduleSection" aria-labelledby="projectMonitoringScheduleTitle">
+                    </details>
+                    <details class="ws-advanced-fold" data-advanced-section="monitoring-schedule">
+                        <summary class="ws-advanced-fold__summary"><span>进阶运维 · 定时周期巡检与异动告警</span><span class="ws-advanced-fold__hint">点击展开</span></summary>
+                        <section class="md-panel" id="projectMonitoringScheduleSection" aria-labelledby="projectMonitoringScheduleTitle">
                         <div class="md-panel-head">
                             <div class="sa-head-title">
                                 <h2 id="projectMonitoringScheduleTitle">定时周期巡检与异动告警</h2>
@@ -1005,6 +1013,7 @@
                             <div class="rm-list" id="msAlertsList"></div>
                         </div>
                     </section>
+                    </details>
                     <section class="md-panel" aria-labelledby="projectHomeActivityTitle">
                         <div class="md-panel-head"><h2 id="projectHomeActivityTitle">最近动态</h2><a class="md-link" href="#asset">全部报告与文章 →</a></div>
                         <ol class="timeline" id="projectHomeActivity" hidden></ol>

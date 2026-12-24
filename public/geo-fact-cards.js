@@ -313,7 +313,7 @@
       const currentAi = aiSelect.value;
       const readyDocs = readyKnowledgeDocuments();
       if (!readyDocs.length) {
-        aiSelect.innerHTML = `<option value="">暂无已就绪知识库文档（请先上传 PPTX / PDF / DOCX / XLSX）</option>`;
+        aiSelect.innerHTML = `<option value="">暂无已就绪知识库文档（请先上传 PDF / PPTX / DOCX / XLSX / CSV / Markdown / TXT）</option>`;
         aiSelect.value = "";
       } else {
         const aiOptions = readyDocs.map((doc) =>

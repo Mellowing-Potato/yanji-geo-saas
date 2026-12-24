@@ -221,13 +221,7 @@
         if (slot) slot.innerHTML = "";
         return;
       }
-      setMessage(
-        message,
-        body.grounded_from_visibility
-          ? `推荐 ${competitors.length} 个竞品（已结合本项目实测回答）。`
-          : `推荐 ${competitors.length} 个竞品。`,
-        "success",
-      );
+      setMessage(message, body.grounded_from_visibility ? `推荐 ${competitors.length} 个竞品（已结合本项目实测回答）。` : `推荐 ${competitors.length} 个竞品。`, "success");
       if (!slot) return;
       slot.innerHTML = `
         <div class="suggest-card">
@@ -634,9 +628,7 @@
     return analysis?.title || "综合诊断结果";
   }
 
-  function articleDisplayTitle(article) {
-    return article?.title || "未命名内容";
-  }
+  function articleDisplayTitle(article) { return String(article?.title || "").trim().replace(/^GEO Analysis Report #(\d+)$/i, "综合诊断报告 #$1") || "未命名内容"; }
 
   function selectSkill(skillId) {
     const selected = state.skills.find((skill) => skill.id === skillId) || null;

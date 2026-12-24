@@ -26,7 +26,7 @@ class ReportAssetService
 
         $article->fill([
             'title' => $this->titleFromMarkdown($markdown)
-                ?? 'GEO Analysis Report #'.$execution->id,
+                ?? '综合诊断报告 #'.$execution->id,
             'body_markdown' => $markdown,
             'summary' => $summary !== '' ? $summary : $this->summaryFromMarkdown($markdown),
             'content_type' => 'general',

@@ -196,4 +196,62 @@ PHP;
             @unlink($hold);
         }
     }
+
+    public function test_busy_worker_heartbeat_tracks_job_lifecycle_and_extends_portable_window(): void
+    {
+        $old = getenv('YANJI_SERVICE_GENERATION');
+        $generation = bin2hex(random_bytes(16));
+        putenv('YANJI_SERVICE_GENERATION='.$generation);
+
+        try {
+            $job = $this->createStub(\Illuminate\Contracts\Queue\Job::class);
+            $job->method('getQueue')->willReturn('default');
+            $job->method('resolveName')->willReturn('App\\Jobs\\ExecuteSkillJob');
+
+            $listener = app(RecordWorkerHeartbeat::class);
+            $listener->handleJobProcessing(new \Illuminate\Queue\Events\JobProcessing('database', $job));
+
+            $workerId = (string) (env('WORKER_ID') ?: gethostname());
+            $busyBeat = WorkerHeartbeat::query()->where('worker_id', $workerId)->sole();
+            $this->assertTrue($busyBeat->meta['busy'] ?? false);
+            $this->assertSame('App\\Jobs\\ExecuteSkillJob', $busyBeat->meta['current_job'] ?? null);
+
+            $listener->handleJobFinished(new \Illuminate\Queue\Events\JobProcessed('database', $job));
+            $idleBeat = $busyBeat->fresh();
+            $this->assertFalse($idleBeat->meta['busy'] ?? true);
+            $this->assertNull($idleBeat->meta['current_job'] ?? null);
+
+            // 直接验证便携版 Instance::heartbeat 对 busy 放宽至 600s、空闲仍严格 150s
+            $root = sys_get_temp_dir().'/yanji-hb-test-'.bin2hex(random_bytes(4));
+            @mkdir($root.'/database', 0700, true);
+            $dbPath = $root.'/database/database.sqlite';
+            $pdo = new \PDO('sqlite:'.$dbPath);
+            $pdo->exec('CREATE TABLE worker_heartbeats (worker_id TEXT PRIMARY KEY, status TEXT, last_seen_at TEXT, meta TEXT)');
+            $staleAt = gmdate('Y-m-d H:i:s', time() - 250);
+            $metaBusy = json_encode(['generation' => $generation, 'pid' => 4242, 'busy' => true]);
+            $metaIdle = json_encode(['generation' => $generation, 'pid' => 4242, 'busy' => false]);
+            $stmt = $pdo->prepare('INSERT INTO worker_heartbeats (worker_id, status, last_seen_at, meta) VALUES (?, ?, ?, ?)');
+            $stmt->execute(['portable-worker', 'running', $staleAt, $metaBusy]);
+            $pdo = null;
+
+            require_once base_path('portable/src/Instance.php');
+            $ref = new \ReflectionClass(\Yanji\Portable\Instance::class);
+            $inst = $ref->newInstanceWithoutConstructor();
+            $ref->getProperty('root')->setValue($inst, $root);
+
+            $this->assertSame($staleAt, $inst->heartbeat('worker', time() - 150, $generation, 4242, time() - 600));
+            $this->assertNull($inst->heartbeat('worker', time() - 150, $generation, 9999, time() - 600));
+
+            $pdo = new \PDO('sqlite:'.$dbPath);
+            $pdo->prepare('UPDATE worker_heartbeats SET meta = ? WHERE worker_id = ?')->execute([$metaIdle, 'portable-worker']);
+            $pdo = null;
+            $this->assertNull($inst->heartbeat('worker', time() - 150, $generation, 4242, time() - 600));
+
+            @unlink($dbPath);
+            @rmdir($root.'/database');
+            @rmdir($root);
+        } finally {
+            putenv($old === false ? 'YANJI_SERVICE_GENERATION' : 'YANJI_SERVICE_GENERATION='.$old);
+        }
+    }
 }

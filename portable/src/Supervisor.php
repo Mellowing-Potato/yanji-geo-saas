@@ -784,7 +784,7 @@ final class Supervisor
         foreach (['worker', 'scheduler'] as $role) {
             $child = $this->children[$role] ?? null;
             $heartbeat = $child === null ? null : $this->instance->heartbeat($role, max($child['since'], time() - 150),
-                $child['generation'], $child['pid']);
+                $child['generation'], $child['pid'], max($child['since'], time() - 600));
             $services[$role] = ['pid' => $this->children[$role]['pid'] ?? null, 'heartbeat' => $heartbeat, 'healthy' => $heartbeat !== null];
         }
         clearstatcache(true, $this->instance->root.'/run/upgrade-hold');

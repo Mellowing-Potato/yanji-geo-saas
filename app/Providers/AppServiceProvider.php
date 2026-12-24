@@ -78,16 +78,21 @@ class AppServiceProvider extends ServiceProvider
         Event::listen(JobProcessing::class, static function (JobProcessing $event): void {
             if ($event->connectionName !== 'sync') {
                 TenantContext::beginQueueJob();
+                app(\App\Listeners\RecordWorkerHeartbeat::class)->handleJobProcessing($event);
             }
         });
         Event::listen(JobProcessed::class, static function (JobProcessed $event): void {
             if ($event->connectionName !== 'sync') {
+                app(\App\Listeners\RecordWorkerHeartbeat::class)->handleJobFinished($event);
                 TenantContext::endQueueJob();
             }
         });
         foreach ([JobExceptionOccurred::class, JobFailed::class] as $event) {
             Event::listen($event, static function ($event): void {
                 if ($event->connectionName !== 'sync') {
+                    if ($event instanceof JobFailed) {
+                        app(\App\Listeners\RecordWorkerHeartbeat::class)->handleJobFinished($event);
+                    }
                     TenantContext::forget();
                 }
             });
