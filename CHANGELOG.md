@@ -1,5 +1,18 @@
 # 版本变化
 
+## v0.6.3（2026-12-24，目标版本准备中，尚未打标发布）— 首次全流程诊断 14 项实测修复、项目切换器与目录卡片重构及国产 4 大主流 AI 联网监测引擎接入
+
+> 本节为目标版本 `v0.6.3` 的发布前准备记录；正式版本标签、四平台免 Docker 便携包与双架构 Docker 镜像尚未发布，`portable/release-pin.json` 与文档下载入口仍保留在已发布的 **`v0.6.2`**，待 `v0.6.3` 正式发行流全绿并通过校验后再统一切换。
+
+- **首次客户全流程实战诊断 14 项缺陷与 3 项细节修复（PR #100 · `8e3136d`）**：修复草稿态意图挖掘报告问集预填、生效品牌事实卡计数与全库/16 题监测计数解耦及来源去重；小样本 SOV 警示同时覆盖导出战报与页内周期战报预览；过滤品牌词与竞品候选噪声并强化竞品建议有据可依；新增无独立官网客户支持（`no_independent_website`）并修正复选框排版对齐；同口径监测映射友好中文引擎名并保留完整短配置标识；新增招聘/征信信源分类（`recruitment_credit`）；多引擎固定问集保留完整名称并拆分非品牌泛搜词与品牌词命中率；清洗意图挖掘 `analysis_date` 占位符、中文化综合诊断标题、过滤非事实型草稿、补充穿透漏斗引导提示、按项目作用域隔离可见性历史、折叠次要高级面板，并在繁忙队列执行期间维持心跳健康度。
+- **项目切换器与「全部项目」目录卡片交互重构（PR #101 · `639cda6`）**：彻底移除左侧项目切换下拉底部指向模糊的单项「项目设置」，补充项目列表与底部操作区分隔线、当前选中项底色高亮与完整项目名悬停提示；新增 `public/geo-project-directory.js` 在「全部项目」每张项目卡片直接提供「设置」与管理员专属「删除」快捷入口，强化「项目设置」与「删除项目」面板中的完整目标项目名确认，并在离开目录路由时清理残留状态消息。
+- **国产 4 大主流 AI 官方联网搜索监测引擎接入（PR #102 · `4cf4729`）**：新增 `AbstractChatSearchVisibilityAdapter` 与腾讯混元（`hunyuan`）、百度千帆（`qianfan`）、智谱清言（`bigmodel`）、月之暗面 Kimi（`moonshot`）4 个官方联网搜索适配器，单批默认最大引擎数由 `4` 提升至 `7`（合法区间 `1..8`）；为每个供应商锁定严格 HTTPS 官方域名白名单（无通配符、无 IP 字面量）并保持未知结果绝不自动重发与 `composite_score === null` 原则，同时在 `/visibility` 表单接入 7 家引擎动态预设切换与校验。
+- **发版前代码评审两项阻断修复（本准备 PR）**：(1) 扩展 `SafeOutboundHttpClient::allowDesktopOfficialTargetFakeIp()`，新增 `isOfficialVisibilityHost()` 精确核对 `config('geo.visibility.provider_allowed_hosts')` 中非通配、非 IP 的官方监测主机（严格限定 `PortableDesktopAccess::enabled()`、HTTPS 443 且不含任何真实私网地址），修复便携单人桌面模式开启 TUN Fake-IP 代理时保存或调用混元/千帆/Kimi 报 HTTP 422 拦截的问题；(2) 为 `ClientDiagnosisReportRenderer::friendlyEngineName()` 与 `ClientPeriodicReportExporter::friendlyEngineLabel()` 补全混元、千帆、智谱与 Kimi 的友好中文名称映射，避免客户版 HTML 诊断报告与周期战报出现原始英文供应商代码。
+
+**本轮已跑（PR #100–#102 与准备 PR）：** PR #100（`8e3136d`）、PR #101（`639cda6`）与 PR #102（`4cf4729`）合入 `main` 前均通过全部 **6/6 云端检查**；本准备 PR 在本地实跑 `SafeOutboundHttpClient` 与报表引擎中文名两处修复的红绿回归验证（撤销修复时均精确报旧缺陷，恢复后 `OutboundSecurityChainTest`、`ClientPeriodicReportTest`、`AiVisibilityChineseEnginesTest`、`GeoMvpWorkflowTest` 共 72/72 通过、1,044 断言）、全量 `npm run test:js`、`node scripts/ui-component-audit.mjs`（0 违规）及 `python3 -m unittest scripts/checks/test_docs_craft.py`（3/3 通过）；macOS Apple Silicon 隔离桌面 Chrome（纯合成 `example.com` 数据，未触碰本机生产数据）已完成 PR #100 修复、PR #101 项目切换器与目录卡片设置/删除交互，以及 PR #102 4 家国产引擎表单预设切换的浏览器复验。
+
+**未跑 / 待验收：** `v0.6.3` 正式打标发行流（含双架构完整测试、四平台免 Docker 便携包、双架构 Docker 镜像与公开安装入口验收）；腾讯混元、百度千帆、智谱清言、月之暗面 Kimi 与 OpenAI 5 家监测引擎的真实付费联网 API 调用验收；发版后经公开入口从 `v0.6.2` 跨版本升级至 `v0.6.3` 现场复核；真实付费 LLM 重跑诊断提示词、真实公网客户官网与外链抓取及历史延续待验收项。
+
 ## v0.6.2（2026-12-24，已发布）— 客户版诊断与周期战报、多引擎推荐排位与问集健康度、官网盲区与事实穿透漏斗、出站解码加固及桌面实测阻断修复
 
 已通过 [GitHub Release v0.6.2](https://github.com/Mellowing-Potato/yanji-geo-saas/releases/tag/v0.6.2) 正式发布，对应构建源 `6c15c2de318392e85df7fd58982c3cb4eb4e8ed4`，统一 `SHA256SUMS` 摘要为 `1dc93e7a8217c9f07cb24d86dc72ec31ddf9c08ec49db4c81a4d62c86f34446e`（替代此前因 GitHub `macos-15` 公共池排队超时未完成资产发布的 `v0.6.1` `#51069508069`，累计包含 `v0.6.1` 筹备内容 PR #88 · `deaa6fa` 与 `release.yml` 原生双架构 Docker 构建 `84abcaa`）；`v0.6.0`、`v0.5.0`、`v0.4.3`、`v0.4.2`、`v0.4.1`、`v0.4.0`、`v0.3.1`、`v0.3.0`、`v0.2.0`、`v0.1.3`、`v0.1.2`、`v0.1.1` 与 `v0.1.0` 的历史标签与资产保持不变。
