@@ -104,6 +104,7 @@
     { category_key: 'encyclopedia_reference', category_label: '百科、词条与权威机构' },
     { category_key: 'news_portal', category_label: '综合新闻门户' },
     { category_key: 'ecommerce_marketplace', category_label: '电商与交易平台' },
+    { category_key: 'recruitment_credit', category_label: '招聘与企业征信' },
     { category_key: 'other_third_party', category_label: '其他第三方站点' }
   ];
 

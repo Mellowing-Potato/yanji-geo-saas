@@ -172,7 +172,13 @@
       `<option value="">自动识别本周期唯一同口径切片（无样本标监测缺数）</option>`,
       ...availableCohorts.map((cohort) => {
         const key = String(cohort.cohort_key || "");
-        const label = `${cohort.question_set_name || "固定问集"} · v${cohort.version_number ?? "?"} (#${cohort.question_set_version_id}) · 配置 ${cohort.config_version} · 合格 ${fmtNum(cohort.qualified_completed_count)}/${fmtNum(cohort.planned_count)}`;
+        const providerLabel = String(cohort.provider_label || cohort.provider || "").trim();
+        const modelLabel = String(cohort.model || "").trim();
+        const engineDesc = providerLabel && modelLabel
+          ? `${providerLabel}（${modelLabel}）`
+          : (providerLabel || modelLabel || `配置 ${cohort.config_version}`);
+        const cfgShort = cohort.config_version ? String(cohort.config_version).slice(0, 12) : "";
+        const label = `${cohort.question_set_name || "固定问集"} · v${cohort.version_number ?? "?"} · ${engineDesc} · 合格 ${fmtNum(cohort.qualified_completed_count)}/${fmtNum(cohort.planned_count)}${cfgShort ? ` [${cfgShort}]` : ""}`;
         return `<option value="${esc(key)}">${esc(label)}</option>`;
       }),
     ];

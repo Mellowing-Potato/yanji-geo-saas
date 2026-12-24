@@ -67,6 +67,22 @@ class SkillDeliveryAssembler
     /**
      * 将品牌信息注入到 JSON 数据中（渲染脚本可能需要）
      */
+    public static function sanitizeResultTextDates(string $content, string $skillId, ?string $today = null): string
+    {
+        if ($content === '' || ! str_contains($content, 'analysis_date')) {
+            return $content;
+        }
+        $replacement = $skillId === 'yao-geo-intent-miner'
+            ? ''
+            : ($today ?? now()->format('Y-m-d'));
+
+        return preg_replace(
+            '/("analysis_date"\s*:\s*)"[^"]*"/u',
+            '$1"'.$replacement.'"',
+            $content,
+        ) ?? $content;
+    }
+
     public function enrichWithBrandInfo(array $data, SkillBrief $brief): array
     {
         $brandName = $brief->field('brand_name', '');

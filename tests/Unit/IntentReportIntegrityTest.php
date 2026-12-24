@@ -56,6 +56,17 @@ final class IntentReportIntegrityTest extends TestCase
         $this->assertStringNotContainsString('18 条', $pending['summary']);
     }
 
+    public function test_sanitize_result_text_dates_clears_hallucinated_intent_date_and_sets_today_for_others(): void
+    {
+        $raw = "```json\n{\"title\":\"示例\",\"analysis_date\":\"2026-05-22\"}\n```";
+        $intentClean = SkillDeliveryAssembler::sanitizeResultTextDates($raw, 'yao-geo-intent-miner', '2026-12-24');
+        $this->assertStringContainsString('"analysis_date":""', $intentClean);
+        $this->assertStringNotContainsString('2026-05-22', $intentClean);
+
+        $otherClean = SkillDeliveryAssembler::sanitizeResultTextDates($raw, 'yao-geo-panorama-audit', '2026-12-24');
+        $this->assertStringContainsString('"analysis_date":"2026-12-24"', $otherClean);
+    }
+
     private function brief(): SkillBrief
     {
         return new SkillBrief('yao-geo-intent-miner', 1, 2, ['brand_name' => '言及']);

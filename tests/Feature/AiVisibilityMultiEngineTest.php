@@ -574,6 +574,11 @@ class AiVisibilityMultiEngineTest extends TestCase
         $comparison->assertJsonPath('data.composite_score', null)
             ->assertJsonCount(2, 'data.engines')
             ->assertJsonCount(2, 'data.questions');
+        $groupMeta = collect($comparison->json('data.available_groups'))->firstWhere('comparison_group_id', $comparisonGroupId);
+        $this->assertNotEmpty($groupMeta['question_set_name']);
+        $openAiEngine = collect($comparison->json('data.engines'))->firstWhere('provider', 'openai');
+        $this->assertSame(1, $openAiEngine['unbranded_qualified_count']);
+        $this->assertSame(1, $openAiEngine['branded_qualified_count']);
         $this->assertStringContainsString('供应商联网 API 采样', (string) $comparison->json('data.sampling_disclaimer'));
         $this->assertStringContainsString('无跨引擎综合评分', (string) $comparison->json('data.sampling_disclaimer'));
 

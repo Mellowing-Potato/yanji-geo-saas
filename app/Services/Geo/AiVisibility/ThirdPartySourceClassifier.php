@@ -24,6 +24,8 @@ final class ThirdPartySourceClassifier
 
     public const CAT_ECOMMERCE_MARKETPLACE = 'ecommerce_marketplace';
 
+    public const CAT_RECRUITMENT_CREDIT = 'recruitment_credit';
+
     public const CAT_COMPETITOR_OFFICIAL = 'competitor_official';
 
     public const CAT_OTHER_THIRD_PARTY = 'other_third_party';
@@ -60,15 +62,20 @@ final class ThirdPartySourceClassifier
             'is_third_party' => true,
             'order' => 6,
         ],
+        self::CAT_RECRUITMENT_CREDIT => [
+            'label' => '招聘与企业征信',
+            'is_third_party' => true,
+            'order' => 7,
+        ],
         self::CAT_COMPETITOR_OFFICIAL => [
             'label' => '竞品官网域名',
             'is_third_party' => false,
-            'order' => 7,
+            'order' => 8,
         ],
         self::CAT_OTHER_THIRD_PARTY => [
             'label' => '其他第三方站点',
             'is_third_party' => true,
-            'order' => 8,
+            'order' => 9,
         ],
     ];
 
@@ -83,6 +90,7 @@ final class ThirdPartySourceClassifier
         self::CAT_ENCYCLOPEDIA_REFERENCE,
         self::CAT_NEWS_PORTAL,
         self::CAT_ECOMMERCE_MARKETPLACE,
+        self::CAT_RECRUITMENT_CREDIT,
         self::CAT_OTHER_THIRD_PARTY,
     ];
 
@@ -211,11 +219,11 @@ final class ThirdPartySourceClassifier
         'stcn.com' => ['category' => self::CAT_VERTICAL_INDUSTRY_MEDIA, 'platform' => '证券时报'],
         'cnstock.com' => ['category' => self::CAT_VERTICAL_INDUSTRY_MEDIA, 'platform' => '上海证券报'],
         'cs.com.cn' => ['category' => self::CAT_VERTICAL_INDUSTRY_MEDIA, 'platform' => '中证网'],
-        // 企查与企业信用
-        'qcc.com' => ['category' => self::CAT_VERTICAL_INDUSTRY_MEDIA, 'platform' => '企查查'],
-        'tianyancha.com' => ['category' => self::CAT_VERTICAL_INDUSTRY_MEDIA, 'platform' => '天眼查'],
-        'qixin.com' => ['category' => self::CAT_VERTICAL_INDUSTRY_MEDIA, 'platform' => '启信宝'],
-        'aiqicha.baidu.com' => ['category' => self::CAT_VERTICAL_INDUSTRY_MEDIA, 'platform' => '爱企查'],
+        // 招聘与企业征信（独立成类，避免混入垂媒与行业评测）
+        'qcc.com' => ['category' => self::CAT_RECRUITMENT_CREDIT, 'platform' => '企查查'],
+        'tianyancha.com' => ['category' => self::CAT_RECRUITMENT_CREDIT, 'platform' => '天眼查'],
+        'qixin.com' => ['category' => self::CAT_RECRUITMENT_CREDIT, 'platform' => '启信宝'],
+        'aiqicha.baidu.com' => ['category' => self::CAT_RECRUITMENT_CREDIT, 'platform' => '爱企查'],
         // 工业制造、电子、大宗与供应链
         'gongkong.com' => ['category' => self::CAT_VERTICAL_INDUSTRY_MEDIA, 'platform' => '中国工控网'],
         'ofweek.com' => ['category' => self::CAT_VERTICAL_INDUSTRY_MEDIA, 'platform' => 'OFweek维科网'],
@@ -260,10 +268,14 @@ final class ThirdPartySourceClassifier
         'ly.com' => ['category' => self::CAT_VERTICAL_INDUSTRY_MEDIA, 'platform' => '同程旅行'],
         'mafengwo.cn' => ['category' => self::CAT_VERTICAL_INDUSTRY_MEDIA, 'platform' => '马蜂窝'],
         'qyer.com' => ['category' => self::CAT_VERTICAL_INDUSTRY_MEDIA, 'platform' => '穷游'],
-        'liepin.com' => ['category' => self::CAT_VERTICAL_INDUSTRY_MEDIA, 'platform' => '猎聘'],
-        'zhipin.com' => ['category' => self::CAT_VERTICAL_INDUSTRY_MEDIA, 'platform' => 'BOSS直聘'],
-        'maimai.cn' => ['category' => self::CAT_VERTICAL_INDUSTRY_MEDIA, 'platform' => '脉脉'],
-        'kanzhun.com' => ['category' => self::CAT_VERTICAL_INDUSTRY_MEDIA, 'platform' => '看准网'],
+        'liepin.com' => ['category' => self::CAT_RECRUITMENT_CREDIT, 'platform' => '猎聘'],
+        'zhipin.com' => ['category' => self::CAT_RECRUITMENT_CREDIT, 'platform' => 'BOSS直聘'],
+        'maimai.cn' => ['category' => self::CAT_RECRUITMENT_CREDIT, 'platform' => '脉脉'],
+        'kanzhun.com' => ['category' => self::CAT_RECRUITMENT_CREDIT, 'platform' => '看准网'],
+        'jobui.com' => ['category' => self::CAT_RECRUITMENT_CREDIT, 'platform' => '职友集'],
+        '51job.com' => ['category' => self::CAT_RECRUITMENT_CREDIT, 'platform' => '前程无忧'],
+        'zhaopin.com' => ['category' => self::CAT_RECRUITMENT_CREDIT, 'platform' => '智联招聘'],
+        'lagou.com' => ['category' => self::CAT_RECRUITMENT_CREDIT, 'platform' => '拉勾招聘'],
         'zcool.com.cn' => ['category' => self::CAT_VERTICAL_INDUSTRY_MEDIA, 'platform' => '站酷'],
         'digitaling.com' => ['category' => self::CAT_VERTICAL_INDUSTRY_MEDIA, 'platform' => '数英网'],
         'socialbeta.com' => ['category' => self::CAT_VERTICAL_INDUSTRY_MEDIA, 'platform' => 'SocialBeta'],
