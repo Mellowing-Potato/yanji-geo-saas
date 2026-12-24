@@ -9,7 +9,7 @@
 
 **言及（Yanji GEO-SaaS）** 是一款可自部署的开源 **GEO（Generative Engine Optimization，生成式引擎优化 / AI 搜索优化）项目管理与内容交付工作台**，面向 GEO 代运营个人、小团队与品牌市场人员。支持 **macOS Apple Silicon / Windows x64 / Linux 免 Docker 一键运行** 与 **Docker 自部署**，自带模型 Key（BYOK）、无订阅抽成，在独立隔离工作区中串联客户资料、1024 维向量知识库、11 项 GEO 技能报告与内容生成、AI 文生图配图、轻量官网技术体检、品牌事实卡与幻觉核查、中文平台草稿助手、多引擎 AI 搜索可见性监测、趋势纠偏与客户周期战报。
 
-> **最新版本 `v0.6.2` 已正式发布**：替代因 `macos-15` 公共池排队超时未完成资产发布的 `v0.6.1`，累计汇合 PR #88–#95 与 `84abcaa`（原生双架构 Docker 构建），落地便携真机修复与第三方直连模型自动发现、桌面单人模式 TUN Fake-IP 安全兼容、有界出站 gzip/deflate 解压与 `pypdf 7.2.0` 安全升级、多引擎推荐排位与问集健康度护栏、官网盲区与品牌事实公网穿透漏斗看板、客户版诊断与周期战报 HTML 导出、跨项目随机素材兜底移除，以及发版前桌面浏览器实测拦下的两项阻断修复。四平台免 Docker 便携安装包、原生双架构 Docker 镜像与在线一键入口均已切换至 `v0.6.2`。完整验收边界见 [已验证与待验证](#已验证与待验证) 与 [更新日志](CHANGELOG.md)。
+> **最新版本 `v0.6.2` 已正式发布（`v0.6.3` 准备中，尚未打标发布）**：`v0.6.2` 替代未完成资产发布的 `v0.6.1`，累计汇合 PR #88–#95 与 `84abcaa`（原生双架构 Docker 构建），落地便携真机修复、第三方直连模型自动发现、桌面单人模式 TUN Fake-IP 安全兼容、有界出站 gzip/deflate 解压与 `pypdf 7.2.0` 安全升级、多引擎推荐排位与问集健康度护栏、官网盲区与品牌事实公网穿透漏斗看板、客户版诊断与周期战报 HTML 导出、跨项目随机素材兜底移除及桌面实测阻断修复。四平台免 Docker 便携安装包、原生双架构 Docker 镜像与在线一键入口目前仍锁定在 `v0.6.2`，待 `v0.6.3` 正式打标发布后再统一切换。当前 `main` 正在准备 `v0.6.3`：汇合 PR #100（首次实战诊断 14 项修复与 3 项细节打磨）、PR #101（项目切换器与「全部项目」目录卡片交互重构）、PR #102（新增腾讯混元、百度千帆、智谱清言、月之暗面 Kimi 4 家国产官方联网监测引擎，合计 7 家官方 API 并排对比）及桌面 TUN Fake-IP 官方监测域名安全放行与客户版报告中文引擎名补齐。完整验收边界见 [已验证与待验证](#已验证与待验证) 与 [更新日志](CHANGELOG.md)。
 
 <details>
 <summary><strong>展开 v0.6.2 校验摘要与发行证据</strong></summary>
@@ -174,7 +174,7 @@ bash scripts/install.sh
 | 2. 策略诊断 | 评估品牌在生成式搜索中的现状并制定执行计划 | `yao-geo-panorama-audit`（全景诊断）、`yao-geo-execution-roadmap`（执行路线图）、`yao-geo-tracking`（追踪方案）、只读客户官网 GEO 技术体检 |
 | 3. 内容生产 | 生成并翻新适配 AI 检索引用的结构化内容与报告 | `yao-geo-explainer-builder`（科普解释文）、`yao-geo-ranking-article-builder`（榜单排名文）、`yao-geo-content-refiner`（内容翻新）、`yao-geo-title-optimizer`（标题优化）、`yao-geo-page-blueprint`（页面蓝图）、`yao-geo-brand-graph`（品牌图谱）、`yao-geo-knowledge-base-builder`（知识库构建） |
 | 4. 渠道发布 | 区分编辑稿、平台草稿与真实公开链接，防止误登记 | 按平台一键复制、专属实例浏览器草稿助手 `0.7.0`（知乎纯文本与稀土掘金链路已真机实测，其余国内渠道实验适配待真实账号验收）、用户确认公开链接回传与发布单流转 |
-| 5. 效果监测 | 追踪 AI 联网搜索回答、检索参考/正文引用与调用用量 | 多引擎 AI 可见性监测（豆包 + 百炼/OpenAI 官方 Responses 适配器并排对比）、固定问集可比采样、竞品 SOV 与双列信源挖掘 |
+| 5. 效果监测 | 追踪 AI 联网搜索回答、检索参考/正文引用与调用用量 | 多引擎 AI 可见性监测（豆包 + 阿里云百炼 + OpenAI；`v0.6.3` 准备中新增腾讯混元、百度千帆、智谱清言、月之暗面 Kimi 官方联网适配，合计 7 家并排对比）、固定问集可比采样、竞品 SOV 与双列信源挖掘 |
 | 6. 迭代优化 | 基于监测反馈与失败记录持续优化内容并交付周期战报 | 失败产物保留复核、内容翻新迭代、任务恢复、不可变客户周期战报（HTML/CSV/JSON） |
 
 ### 适用人群与场景
@@ -212,7 +212,7 @@ bash scripts/install.sh
 | GEO 技能与报告 | 意图研究、全景诊断、路线图规划及内容辅助生成；支持多格式报告下载，生成物需人工审核 |
 | GEO 内容实证体检与双模改写 | 支持零模型费确定性文章 GEO 就绪度体检（四维分值、段落作答就绪率封顶、8 大证据块与版本对照）、项目内容实体档案与生效品牌事实卡自动注入写作链路（不触碰监测口径哈希）、付费幂等认领保护的「轻改快改」（未知结果冻结不重发，保存新版本退回草稿不自动发布）与零费用预填「深改」、标题站内防蚕食查重及独立站 Schema.org JSON-LD `@graph` 导出（`v0.6.0` 双库 CI 已通过；macOS Apple Silicon 隔离实测已覆盖本机 Magpie 与 `v0.6.0` 后源码分支第三方直连文本模型轻改；Windows / Linux 桌面手工走查及其他延续项待实测） |
 | 1024 维向量知识库 | 材料入库、1024 维向量化与检索；`v0.2.0` 支持工作区级二次确认一键清空（`R6`）与更换向量模型代际影子重建（`R5`，原模型与材料保留至原子切换完成） |
-| AI 搜索可见性监测 | 支持火山方舟（豆包）联网搜索，及 `v0.2.0` 新增固定问集可比采样、竞品 SOV 与检索参考/正文引用双榜、阿里云百炼与 OpenAI 官方 Responses `web_search` 并排对比（新适配器与指标已过离线合同、双库 CI 与四平台打包，真实付费 API 调用待验收） |
+| AI 搜索可见性监测 | 支持火山方舟（豆包）、阿里云百炼（通义千问）与 OpenAI 官方 Responses `web_search` 并排对比，以及固定问集可比采样、竞品 SOV 与检索参考/正文引用双榜；`v0.6.3`（准备中）新增腾讯混元、百度千帆（文心）、智谱清言、月之暗面 Kimi 4 家官方联网适配器（合计 7 家、同问集并排对比且 `composite_score` 恒为 `null`；豆包与百炼已真实联网实测，其余 5 家目前仅过离线合同与自动化 CI，真实付费调用待验收） |
 | 官网体检与周期战报 | `v0.2.0` 新增零模型费只读客户官网 GEO 技术体检（`robots`/索引/JSON-LD/`llms.txt` 草案）与基于不可变快照的私有鉴权客户周期战报（HTML/CSV/JSON），真实公网抓取与桌面浏览器走查待验收 |
 | 渠道发布管理 | 严格区分编辑稿、平台草稿和真实公开链接；`v0.5.0` 新增按平台一键复制、浏览器草稿助手 `0.7.0`（多国内平台实验适配）与用户确认后公开链接回传（衔接 GEO-08/08B），未取得真实公开链接绝不登记为“已发布” |
 | 用量与任务容错 | 记录调用次数、tokens、耗时及成功/失败/结果未知状态；已发出但结果未知时不自动重发 |
@@ -280,7 +280,7 @@ bash scripts/install.sh
 
 ### 覆盖的 AI 平台与 AI 爬虫范围
 
-- **自动联网监测回答与引用（3 家官方 API，BYOK）**：**豆包（火山方舟）**与**通义千问（阿里云百炼）**均已完成真实联网监测实测；**ChatGPT / OpenAI** 已完成官方 Responses `web_search` 适配与自动化测试（真实付费调用待实测）。暂未自动接入 DeepSeek、腾讯元宝、Kimi、文心一言、Perplexity 的联网监测 API，这些平台可按同一固定问集人工抽检。
+- **自动联网监测回答与引用（当前已发布 `v0.6.2` 含 3 家，`v0.6.3` 准备中扩展至 7 家官方 API，BYOK）**：**豆包（火山方舟）**与**通义千问（阿里云百炼）**均已完成真实联网监测实测；**ChatGPT / OpenAI** 与 `v0.6.3` 准备中新增的**腾讯混元（`hunyuan`）**、**百度千帆 / 文心（`qianfan`）**、**智谱清言（`bigmodel`）**、**月之暗面 Kimi（`moonshot`）**均已完成官方联网搜索适配、离线合同夹具与自动化 CI 验证（上述 5 家真实付费 API 调用待实测）。暂未自动接入 DeepSeek、Perplexity 的联网监测 API，这些平台可按同一固定问集人工抽检。
 - **内容公开后的 AI 收录与引用范围**：通过言及产出的结构化文章、品牌事实卡口径与 FAQ 发布到客户官网及上述国内公开平台后，所有依赖联网检索公开网页的国内外 AI（豆包、通义千问、DeepSeek、腾讯元宝、Kimi、文心一言、ChatGPT Search、Perplexity、Google AI Overviews 等）均可抓取并引用；工具不承诺排名或必收。
 - **官网 GEO 体检与 AI 爬虫访问统计**：只读官网 `robots.txt` 体检区分搜索检索爬虫（`Bytespider`、`OAI-SearchBot`、`PerplexityBot`、`Googlebot`）与模型训练爬虫（`GPTBot`、`ClaudeBot`、`Google-Extended`）；AI 爬虫访问统计识别 `Bytespider`、`GPTBot / ChatGPT-User / OAI-SearchBot`、`ClaudeBot / Claude-SearchBot`、`PerplexityBot`、`Google-Extended / GoogleOther`、`Applebot-Extended`、`PetalBot`、`Meta-ExternalAgent`、`Amazonbot`、`Cohere`、`YouBot`、`DuckAssistBot` 等主流 AI 爬虫，并区分百度、搜狗、360、Bing、Google 传统搜索爬虫。
 
@@ -295,7 +295,7 @@ bash scripts/install.sh
 不需要必须安装 Docker。自 `v0.1.0` 起，言及提供免 Docker 便携安装包，支持 **macOS Apple Silicon（M1–M4）**、**Windows 10/11 x64**、**Linux x86_64** 与 **Linux ARM64**，内置独立 PHP、FrankenPHP、Python 3.12.16 与开源字体，一条命令即可安装启动。如果你使用 **Intel Mac** 或偏爱容器化与 PostgreSQL/pgvector，可继续使用 Docker 部署。
 
 ### 3. 支持哪些 AI 模型与 AI 搜索监测平台？
-文本、视觉、AI 生图与 1024 维向量模型均支持自由配置兼容接口的供应商直连；文本、视觉、生图与已发现的 1024 维向量还可选接同机运行的开源工具 [Magpie](https://github.com/yetone/magpie)。AI 搜索可见性监测支持多监测连接管理，涵盖**火山方舟（豆包）**、**阿里云百炼（通义千问）**与 **OpenAI** 官方 Responses `web_search` 适配器（均需自行在对应供应商控制台开通联网搜索权限；豆包与阿里云百炼已完成真实联网联调实测，OpenAI 适配器已通过离线合同与自动化 CI 验证，真实付费调用待验收）。
+文本、视觉、AI 生图与 1024 维向量模型均支持自由配置兼容接口的供应商直连；文本、视觉、生图与已发现的 1024 维向量还可选接同机运行的开源工具 [Magpie](https://github.com/yetone/magpie)。AI 搜索可见性监测支持多监测连接管理：当前已发布的 `v0.6.2` 涵盖**火山方舟（豆包）**、**阿里云百炼（通义千问）**与 **OpenAI** 官方 Responses `web_search` 适配器，`v0.6.3`（准备中）进一步新增**腾讯混元**、**百度千帆（文心）**、**智谱清言**与**月之暗面 Kimi** 4 家官方联网搜索适配器（共 7 家，均需自行在对应供应商控制台开通联网搜索权限；豆包与阿里云百炼已完成真实联网联调实测，其余 5 家已通过离线合同与自动化 CI 验证，真实付费调用待验收）。
 
 ### 4. 给多个客户做 GEO 代运营时，数据会互相串库吗？
 不会。一个账号对应一个独立工作区，可在其中按项目管理不同客户；不同账号工作区之间数据、知识库、模型 Key 与私有报告严格隔离，连平台管理员也无法查看其他用户工作区的内容，且私有报告路径具备静态 404 防护。
@@ -316,7 +316,8 @@ bash scripts/install.sh
 | --- | --- |
 | **自动化 CI 与四平台发布流** | [发行流 #51351791776](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/51351791776) 第 2 轮仅重跑失败任务后全部 14/14 任务全绿通过（第 1 轮中 8/8 实际执行任务一次通过，`macos-arm64` 因公共池排队 15 分钟超时取消），覆盖双架构 SQLite + PostgreSQL + 全量 `npm run test:js`、依赖安全审计、四平台便携冷装、原生双架构 Docker 镜像、17 项正式资产，以及 macOS/Windows 各两项公开标准安装入口验收（[Mac 全新](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/51351791776/job/159029205300)、[Mac 中断接续](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/51351791776/job/159029205335)、[Windows 全新](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/51351791776/job/159029205229)、[Windows 中断接续](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/51351791776/job/159029205160)） |
 | **已独立核对（正式发行资产与本机实测）** | 已独立下载核对线上 `SHA256SUMS`（14 项条目，1,511 字节）、纯 7-bit ASCII `get-yanji.ps1`（5,752 字节）、`get-yanji.sh`（1,316 字节）、`install-local.sh`（9,978 字节）、`install-local.ps1`（22,110 字节）及 17 项 `v0.6.2` 资产与 17 项 `v0.6.0` 历史资产保留；PR #88–#95 均在合入前过 6/6 CI；macOS Apple Silicon 隔离桌面 Chrome（`1440×900` 与 A4 `794×1123`，纯合成 `example.com` 数据）已完成 PR-1A/1B、PR-2A/2B、客户版诊断/周期战报导出及 PR #95 两处修复复验（0 报错、0 溢出、0 意外写入） |
-| **尚未跑 / 待验收边界** | 发版后经公开入口从 `v0.6.0` 跨版本升级至 `v0.6.2` 现场复核，真实付费 LLM 重跑新版诊断提示词、真实公网客户官网与外链抓取，以及延续待验收项（`PUB-02`/`PUB-03` 其余国内渠道真实账号现场验收、带杀毒软件 / WorkBuddy 沙箱 Windows 个人机跨版本升级、OpenAI 真实付费联网调用、真实飞书/钉钉/企业微信 Webhook 投递、跨天定时巡检、Linux amd64 Docker 手工流程、Windows 本机桌面浏览器手工点击、Apple Developer ID 公证与 Windows EV 代码签名） |
+| **`v0.6.2` 后源码分支实测（`v0.6.3` 准备中，未打包正式版）** | PR #100–#102 均在合入前通过 6/6 CI，本准备 PR 已补齐桌面 TUN Fake-IP 官方监测域名安全兼容与 4 家新引擎客户版报告中文名映射并通过本地红绿回归与全量 `npm run test:js`；macOS Apple Silicon 隔离桌面 Chrome（纯合成 `example.com` 数据）已完成 PR #100 14 项诊断修复、PR #101 项目切换器与目录卡片设置/删除、PR #102 4 家国产引擎预设表单复验；相关改动仍在源码分支待 `v0.6.3` 正式发布（混元/千帆/智谱/Kimi 真实付费联网调用尚未验收） |
+| **尚未跑 / 待验收边界** | `v0.6.3` 正式打标发行流，腾讯混元 / 百度千帆 / 智谱清言 / 月之暗面 Kimi 与 OpenAI 5 家引擎真实付费联网调用，发版后经公开入口从 `v0.6.0`/`v0.6.2` 跨版本升级现场复核，真实付费 LLM 重跑新版诊断提示词、真实公网客户官网与外链抓取，以及延续待验收项（`PUB-02`/`PUB-03` 其余国内渠道真实账号现场验收、带杀毒软件 / WorkBuddy 沙箱 Windows 个人机跨版本升级、真实飞书/钉钉/企业微信 Webhook 投递、跨天定时巡检、Linux amd64 Docker 手工流程、Windows 本机桌面浏览器手工点击、Apple Developer ID 公证与 Windows EV 代码签名） |
 
 <details>
 <summary><strong>展开历史版本（v0.6.0 至 v0.1.0）详细验收记录</strong></summary>
