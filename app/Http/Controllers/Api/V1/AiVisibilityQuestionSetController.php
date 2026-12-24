@@ -54,16 +54,27 @@ class AiVisibilityQuestionSetController extends Controller
         $intentExecutions = SkillExecution::query()
             ->where('project_id', $project->id)
             ->where('skill_id', 'yao-geo-intent-miner')
-            ->where('status', 'completed')
+            ->whereIn('status', ['completed', 'failed'])
             ->orderByDesc('id')
-            ->limit(10)
-            ->get(['id', 'skill_name', 'output_data', 'created_at'])
-            ->map(fn (SkillExecution $exec): array => [
-                'id' => $exec->id,
-                'skill_name' => $exec->skill_name ?: 'AI 搜索意图挖掘',
-                'created_at' => optional($exec->created_at)->toIso8601String(),
-                'question_count_hint' => $this->service->countIntentQuestionsHint($exec),
-            ])
+            ->limit(15)
+            ->get(['id', 'skill_name', 'status', 'output_data', 'created_at'])
+            ->map(function (SkillExecution $exec): ?array {
+                $hint = $this->service->countIntentQuestionsHint($exec);
+                if ($exec->status === 'failed' && ($hint === null || $hint <= 0)) {
+                    return null;
+                }
+
+                return [
+                    'id' => $exec->id,
+                    'skill_name' => $exec->skill_name ?: 'AI 搜索意图挖掘',
+                    'status' => (string) $exec->status,
+                    'is_draft' => $exec->status !== 'completed',
+                    'created_at' => optional($exec->created_at)->toIso8601String(),
+                    'question_count_hint' => $hint,
+                ];
+            })
+            ->filter()
+            ->take(10)
             ->values()
             ->all();
 
@@ -280,16 +291,23 @@ class AiVisibilityQuestionSetController extends Controller
             ->whereKey($executionId)
             ->firstOrFail();
 
-        if ($execution->status !== 'completed') {
+        if (! in_array($execution->status, ['completed', 'failed'], true)) {
             throw ValidationException::withMessages([
                 'execution_id' => '所选意图挖掘报告尚未完成，暂无法抽取题库草稿。',
+            ]);
+        }
+
+        $draft = $this->service->extractDraftFromIntentExecution($project, $execution);
+        if ($execution->status === 'failed' && ($draft['items'] ?? []) === []) {
+            throw ValidationException::withMessages([
+                'execution_id' => '所选意图挖掘报告未能生成可抽取的题库内容，暂无法预填。',
             ]);
         }
 
         return response()->json([
             'incurs_charge' => false,
             'requires_user_confirmation' => true,
-            'data' => $this->service->extractDraftFromIntentExecution($project, $execution),
+            'data' => $draft,
         ]);
     }
 

@@ -201,6 +201,12 @@ final class AiVisibilityComparisonService
                     'qualified_completed_count' => 0,
                     'brand_mentioned_count' => 0,
                     'brand_mention_rate' => null,
+                    'unbranded_qualified_count' => 0,
+                    'unbranded_brand_mentioned_count' => 0,
+                    'unbranded_brand_mention_rate' => null,
+                    'branded_qualified_count' => 0,
+                    'branded_brand_mentioned_count' => 0,
+                    'branded_brand_mention_rate' => null,
                     'retrieval_sourced_runs_count' => 0,
                     'answer_cited_runs_count' => 0,
                     'no_search_count' => 0,
@@ -232,6 +238,17 @@ final class AiVisibilityComparisonService
                 if ($evaluated['brand_mentioned'] === true) {
                     $enginesMap[$engineKey]['brand_mentioned_count']++;
                 }
+                if ($run->is_branded === false) {
+                    $enginesMap[$engineKey]['unbranded_qualified_count']++;
+                    if ($evaluated['brand_mentioned'] === true) {
+                        $enginesMap[$engineKey]['unbranded_brand_mentioned_count']++;
+                    }
+                } elseif ($run->is_branded === true) {
+                    $enginesMap[$engineKey]['branded_qualified_count']++;
+                    if ($evaluated['brand_mentioned'] === true) {
+                        $enginesMap[$engineKey]['branded_brand_mentioned_count']++;
+                    }
+                }
                 if ((int) ($evaluated['retrieval_source_count'] ?? 0) > 0) {
                     $enginesMap[$engineKey]['retrieval_sourced_runs_count']++;
                 }
@@ -262,6 +279,14 @@ final class AiVisibilityComparisonService
             $qualified = (int) $engineMeta['qualified_completed_count'];
             $enginesMap[$eKey]['brand_mention_rate'] = ($brandTerms !== [] && $qualified > 0)
                 ? round(((int) $engineMeta['brand_mentioned_count']) / $qualified, 4)
+                : null;
+            $unbQ = (int) $engineMeta['unbranded_qualified_count'];
+            $enginesMap[$eKey]['unbranded_brand_mention_rate'] = ($brandTerms !== [] && $unbQ > 0)
+                ? round(((int) $engineMeta['unbranded_brand_mentioned_count']) / $unbQ, 4)
+                : null;
+            $brdQ = (int) $engineMeta['branded_qualified_count'];
+            $enginesMap[$eKey]['branded_brand_mention_rate'] = ($brandTerms !== [] && $brdQ > 0)
+                ? round(((int) $engineMeta['branded_brand_mentioned_count']) / $brdQ, 4)
                 : null;
         }
 
@@ -748,12 +773,22 @@ final class AiVisibilityComparisonService
                 ->get()
                 ->keyBy('id')
             : collect();
+        $setIds = $versions->pluck('question_set_id')->filter()->unique()->values()->all();
+        $sets = $setIds !== []
+            ? AiVisibilityQuestionSet::query()
+                ->where('tenant_id', $project->tenant_id)
+                ->where('project_id', $project->id)
+                ->whereIn('id', $setIds)
+                ->get(['id', 'name'])
+                ->keyBy('id')
+            : collect();
 
         $out = [];
         foreach ($grouped->take(15) as $groupId => $groupRuns) {
             /** @var Collection<int, AiVisibilityRun> $groupRuns */
             $first = $groupRuns->first();
             $version = $first->question_set_version_id ? $versions->get($first->question_set_version_id) : null;
+            $set = $version ? $sets->get($version->question_set_id) : null;
             $engines = $groupRuns
                 ->map(fn (AiVisibilityRun $r): string => $r->engine_label ?: ($this->config->providerLabel((string) $r->provider).' · '.$r->model))
                 ->unique()
@@ -764,6 +799,8 @@ final class AiVisibilityComparisonService
                 'comparison_group_id' => (string) $groupId,
                 'batch_id' => (string) $first->batch_id,
                 'created_at' => optional($first->created_at)?->toIso8601String(),
+                'question_set_id' => $version?->question_set_id,
+                'question_set_name' => $version ? ($set?->name ?? ('固定问集 #'.$version->question_set_id)) : null,
                 'question_set_version_id' => $first->question_set_version_id,
                 'version_number' => $version?->version_number,
                 'engine_count' => count($engines),

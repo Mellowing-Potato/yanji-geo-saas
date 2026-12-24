@@ -3,6 +3,9 @@
 namespace App\Listeners;
 
 use App\Models\WorkerHeartbeat;
+use Illuminate\Queue\Events\JobFailed;
+use Illuminate\Queue\Events\JobProcessed;
+use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Queue\Events\Looping;
 use Illuminate\Queue\Events\WorkerStopping;
 use Illuminate\Support\Facades\Log;
@@ -51,6 +54,35 @@ class RecordWorkerHeartbeat
     }
 
     /**
+     * 长任务开始执行时立即标记 busy=true 并刷新 last_seen_at（不节流），
+     * 供便携版 Supervisor 在单线程 worker 执行 3–5 分钟技能期间不误报不健康。
+     */
+    public function handleJobProcessing(JobProcessing $event): void
+    {
+        if (! config('geo.worker_heartbeat.enabled') || $event->connectionName === 'sync') {
+            return;
+        }
+        $jobName = '';
+        try {
+            $jobName = method_exists($event->job, 'resolveName') ? (string) $event->job->resolveName() : '';
+        } catch (\Throwable) {
+            $jobName = '';
+        }
+        $this->write($event->connectionName, $event->job->getQueue() ?? '', 'running', true, $jobName);
+    }
+
+    /**
+     * 长任务结束（成功或失败）时清除 busy 标记并立即刷新 last_seen_at。
+     */
+    public function handleJobFinished(JobProcessed|JobFailed $event): void
+    {
+        if (! config('geo.worker_heartbeat.enabled') || $event->connectionName === 'sync') {
+            return;
+        }
+        $this->write($event->connectionName, $event->job->getQueue() ?? '', 'running', false, null);
+    }
+
+    /**
      * 监听 WorkerStopping：--max-time 正常回收时把 status 写成 stopping，
      * 看板显示「回收中」而非和真崩溃长一个样（执行书 §3.2）。
      * 不传 meta（updateOrCreate 只动给定列），meta.queues 保留最后存活心跳的值。
@@ -72,7 +104,7 @@ class RecordWorkerHeartbeat
         }
     }
 
-    private function write(string $connection, string $queue, string $status): void
+    private function write(string $connection, string $queue, string $status, bool $busy = false, ?string $currentJob = null): void
     {
         $workerId = $this->workerId();
         $queues = array_values(array_filter(array_map('trim', explode(',', (string) $queue)), fn ($q) => $q !== ''));
@@ -83,6 +115,9 @@ class RecordWorkerHeartbeat
             'pid' => getmypid(),
             'memory_mb' => round(memory_get_usage(true) / 1024 / 1024, 1),
             'max_time_started_at' => env('WORKER_MAX_TIME_STARTED_AT'),
+            'busy' => $busy,
+            'current_job' => $busy && $currentJob !== null && $currentJob !== '' ? $currentJob : null,
+            'busy_started_at' => $busy ? gmdate('c') : null,
         ];
         $generation = getenv('YANJI_SERVICE_GENERATION');
         if (is_string($generation) && preg_match('/^[a-f0-9]{32}$/D', $generation)) {

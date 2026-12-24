@@ -24,6 +24,8 @@ final class AiVisibilityAnswerRankingExtractor
 
     private const EXCLUDED_SECTION_PATTERN = '/^(?:参考来源|参考文献|引用来源|数据来源|信息来源|扩展阅读|references?|sources?)(?:\s|$|[：:（(])/iu';
 
+    private const ADVICE_SECTION_PATTERN = '/(?:避坑|选购建议|选型建议|挑选指南|如何挑选|如何选择|注意事项|合作模式|收费模式|常见问题|选择标准|挑选标准|评估维度|选型要点|签约注意|怎么选|如何避坑)/iu';
+
     /**
      * @var list<string>
      */
@@ -35,12 +37,17 @@ final class AiVisibilityAnswerRankingExtractor
         '推荐结论', '选型要点', '选购要点', '选购指南', '挑选指南', '挑选建议', '挑选方法',
         '评测标准', '评测维度', '评价维度', '行业趋势', '市场现状', '参考来源', '参考文献',
         '数据来源', '官方渠道', '其他品牌', '其他推荐', '补充说明', '温馨提示', '免责声明',
+        '实地考察', '对照数据', '慎重选择', '谨慎选择', '签订合同', '合同条款', '报价透明',
+        '需求梳理', '效果复盘', '全案代运营', '半托管', '服务流程', '交付标准', '验收标准',
+        '核心能力', '真实案例', '合作模式', '收费标准', '沟通效率', '团队规模', '风险提示',
         '优势', '劣势', '缺点', '优点', '特点', '简介', '概述', '背景', '说明', '结论',
         '建议', '提示', '备注',
         'summary', 'conclusion', 'tips', 'recommendation', 'overview', 'faq',
     ];
 
-    private const ADVICE_PREFIX_PATTERN = '/^(?:建议|优先|注意|如果|如何|为什么|什么|是否|可以|需要|应该|选择|对比|查看|了解|避免|重点|明确|确认|核实|评估|测试|看|查|问|比|第[一二三四五六七八九十]+步|步骤)/u';
+    private const ADVICE_PREFIX_PATTERN = '/^(?:建议|优先|注意|如果|如何|为什么|什么|是否|可以|需要|应该|选择|对比|查看|了解|避免|重点|明确|确认|核实|评估|测试|实地|对照|慎重|谨慎|签订|警惕|区分|切勿|不要|谨防|核验|考察|验证|关注|查验|规避|拒绝|合理|综合|按需|根据|结合|看|查|问|比|第[一二三四五六七八九十]+步|步骤)/u';
+
+    private const NON_ENTITY_PHRASE_PATTERN = '/["“”\'‘’][^"“”\'‘’]*(?:保证|承诺|交付|运营|涨粉|播放量|对比|爆款|保量|免费)/u';
 
     private const CLOSING_PARAGRAPH_PATTERN = '/^(?:总结|结语|综上|总体而言|补充说明|温馨提示|免责声明|备注|建议)(?:[：:，,。]|\s)/u';
 
@@ -64,6 +71,7 @@ final class AiVisibilityAnswerRankingExtractor
         $currentKind = null;
         $sawBlankLine = false;
         $inExcludedSection = false;
+        $inAdviceSection = false;
         $globalRank = 0;
 
         foreach ($lines as $rawLine) {
@@ -101,6 +109,7 @@ final class AiVisibilityAnswerRankingExtractor
                         'rank' => $globalRank,
                         'marker_number' => $parsedNumbered['number'],
                         'heading_text' => $parsedNumbered['rest'],
+                        'in_advice_section' => $inAdviceSection,
                         'body_lines' => [],
                     ];
                     $currentIndex = count($items) - 1;
@@ -114,6 +123,7 @@ final class AiVisibilityAnswerRankingExtractor
                 $sawBlankLine = false;
                 $cleanSectionTitle = $this->stripMarkdownFormatting($headingContent);
                 $inExcludedSection = preg_match(self::EXCLUDED_SECTION_PATTERN, $cleanSectionTitle) === 1;
+                $inAdviceSection = ! $inExcludedSection && preg_match(self::ADVICE_SECTION_PATTERN, $cleanSectionTitle) === 1;
                 continue;
             }
 
@@ -124,6 +134,7 @@ final class AiVisibilityAnswerRankingExtractor
                 $sawBlankLine = false;
                 $cleanSectionTitle = $this->stripMarkdownFormatting($cnSectionMatch[1]);
                 $inExcludedSection = preg_match(self::EXCLUDED_SECTION_PATTERN, $cleanSectionTitle) === 1;
+                $inAdviceSection = ! $inExcludedSection && preg_match(self::ADVICE_SECTION_PATTERN, $cleanSectionTitle) === 1;
                 continue;
             }
 
@@ -143,6 +154,7 @@ final class AiVisibilityAnswerRankingExtractor
                         'rank' => $globalRank,
                         'marker_number' => $parsedItem['number'],
                         'heading_text' => $parsedItem['rest'],
+                        'in_advice_section' => $inAdviceSection,
                         'body_lines' => [],
                     ];
                     $currentIndex = count($items) - 1;
@@ -185,6 +197,7 @@ final class AiVisibilityAnswerRankingExtractor
                 'rank' => $item['rank'],
                 'marker_number' => $item['marker_number'],
                 'heading_text' => $item['heading_text'],
+                'in_advice_section' => (bool) ($item['in_advice_section'] ?? false),
                 'body_span' => $bodyText,
             ];
         }, $items);
@@ -406,6 +419,9 @@ final class AiVisibilityAnswerRankingExtractor
         $candidates = [];
 
         foreach ($orderedItems as $item) {
+            if (! empty($item['in_advice_section'])) {
+                continue;
+            }
             $rawName = $this->extractCandidateNameFromHeading($item['heading_text']);
             if ($rawName === null) {
                 continue;
@@ -485,8 +501,11 @@ final class AiVisibilityAnswerRankingExtractor
             return null;
         }
 
-        // 拒绝明显的操作建议或问句短语
+        // 拒绝明显的操作建议、避坑引号长短语或问句短语
         if (preg_match(self::ADVICE_PREFIX_PATTERN, $clean) === 1) {
+            return null;
+        }
+        if (preg_match(self::NON_ENTITY_PHRASE_PATTERN, $clean) === 1) {
             return null;
         }
         if (str_contains($clean, '？') || str_contains($clean, '?')) {

@@ -494,7 +494,7 @@ class SkillSingleCallRunner
         if ($brief->skillId === 'yao-geo-title-optimizer') {
             $titleIssues = $this->deliveryAssembler->titleDeliveryIssues($intermediateData['structured'] ?? [], $renderResult);
             if ($titleIssues !== []) {
-                $outputPaths['result_text'] ??= $llmResult->content;
+                $outputPaths['result_text'] ??= \App\Services\SkillAgent\SkillDeliveryAssembler::sanitizeResultTextDates((string) $llmResult->content, $brief->skillId);
 
                 return new SkillExecutionResult(
                     executionId: 0, skillId: $brief->skillId, success: false,
@@ -533,7 +533,7 @@ class SkillSingleCallRunner
 
         // 降级：保存原始 Markdown 输出
         if (! $renderResult || ! $renderResult->success) {
-            $outputPaths['result_text'] = $llmResult->content;
+            $outputPaths['result_text'] = \App\Services\SkillAgent\SkillDeliveryAssembler::sanitizeResultTextDates((string) $llmResult->content, $brief->skillId);
 
             // 尝试提取 JSON 结构化数据（即使没有渲染脚本）
             if (! $jsonParsed) {
@@ -566,7 +566,7 @@ class SkillSingleCallRunner
                 $hasRenderPipeline ? null : $markdownContent,
             );
             if (! $coreCheck['passed']) {
-                $outputPaths['result_text'] ??= $llmResult->content;
+                $outputPaths['result_text'] ??= \App\Services\SkillAgent\SkillDeliveryAssembler::sanitizeResultTextDates((string) $llmResult->content, $brief->skillId);
 
                 return new SkillExecutionResult(
                     executionId: 0, skillId: $brief->skillId, success: false,
@@ -588,7 +588,7 @@ class SkillSingleCallRunner
                 ));
             if ($skill->id === 'yao-geo-content-refiner' && $articleContent === '') {
                 $intermediateData['delivery_incomplete'] = 'refined_article_missing_or_invalid';
-                $outputPaths['result_text'] ??= $llmResult->content;
+                $outputPaths['result_text'] ??= \App\Services\SkillAgent\SkillDeliveryAssembler::sanitizeResultTextDates((string) $llmResult->content, $brief->skillId);
 
                 return new SkillExecutionResult(
                     executionId: 0,
@@ -627,7 +627,7 @@ class SkillSingleCallRunner
                 );
                 $qualityReport['passed'] = false;
                 $qualityReport['blocking'] = true;
-                $outputPaths['result_text'] ??= $llmResult->content;
+                $outputPaths['result_text'] ??= \App\Services\SkillAgent\SkillDeliveryAssembler::sanitizeResultTextDates((string) $llmResult->content, $brief->skillId);
                 if (! isset($outputPaths['quality-report'])) {
                     $renderExecutionId = $brief->executionId ?? time();
                     $outputPaths['quality-report'] = "executions/{$renderExecutionId}/quality-report.json";

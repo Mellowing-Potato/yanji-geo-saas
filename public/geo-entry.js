@@ -1568,16 +1568,38 @@
 
   function formPayload(form) {
     const data = new FormData(form);
-    return {
+    const noWebsiteCheckbox = form?.querySelector?.('[name="no_independent_website"]');
+    const noWebsite = Boolean(noWebsiteCheckbox?.checked);
+    const payload = {
       name: String(data.get("name") || "").trim(),
       brand_name: String(data.get("brand_name") || "").trim() || null,
-      brand_url: String(data.get("brand_url") || "").trim() || null,
+      brand_url: noWebsite ? null : (String(data.get("brand_url") || "").trim() || null),
       product_description: String(data.get("product_description") || "").trim() || null,
       target_market: String(data.get("target_market") || "").trim() || null,
       target_keywords: lineList(data.get("target_keywords")),
       competitors: lineList(data.get("competitors")),
       goals: String(data.get("goals") || "").trim() || null,
     };
+    if (noWebsiteCheckbox) payload.no_independent_website = noWebsite;
+    return payload;
+  }
+
+  function syncNoWebsiteField(form, checked) {
+    if (!form) return;
+    const cb = form.querySelector?.('[name="no_independent_website"]');
+    const urlInput = form.querySelector?.('[name="brand_url"]');
+    if (cb) cb.checked = Boolean(checked);
+    if (urlInput) {
+      if (checked) urlInput.value = "";
+      urlInput.disabled = Boolean(checked);
+    }
+  }
+
+  function bindNoWebsiteToggle(form) {
+    const cb = form?.querySelector?.('[name="no_independent_website"]');
+    if (!cb) return;
+    cb.addEventListener("change", () => syncNoWebsiteField(form, cb.checked));
+    syncNoWebsiteField(form, cb.checked);
   }
 
   function displayUser(payload) {
@@ -5243,6 +5265,7 @@
     openWorkspaceView,
     // 2026-09-21 §7：第三块（企业知识库）用到的几个主文件辅助函数 / 加载器。
     clToast,
+    syncNoWebsiteField,
     clDebounce,
     fillErrorNo,
     loadAiKeys,
@@ -5278,5 +5301,7 @@
   };
   window.GEO = GEO;
 
+  bindNoWebsiteToggle(elements.createProjectForm);
+  bindNoWebsiteToggle(elements.settingsForm);
   bootstrap();
 })();

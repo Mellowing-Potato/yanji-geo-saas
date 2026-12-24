@@ -773,6 +773,15 @@ class GeoAnalysisController extends Controller
         ], fn (string $v): bool => $v !== '')));
 
         $visibilityEvidence = [];
+        $visibilitySummary = [
+            'total_runs' => 0,
+            'unbranded_runs' => 0,
+            'unbranded_mentioned' => 0,
+            'branded_runs' => 0,
+            'branded_mentioned' => 0,
+            'distinct_questions' => 0,
+            'sampled_evidence_count' => 0,
+        ];
         if (Schema::hasTable('ai_visibility_runs')) {
             $query = AiVisibilityRun::query()
                 ->where('tenant_id', $project->tenant_id)
@@ -782,14 +791,19 @@ class GeoAnalysisController extends Controller
                 ->whereNotNull('answer_text')
                 ->where('answer_text', '!=', '')
                 ->orderByDesc('completed_at')
-                ->orderByDesc('id')
-                ->limit(8);
+                ->orderByDesc('id');
 
             if (Schema::hasTable('ai_visibility_sources')) {
                 $query->with(['sources' => fn ($q) => $q->orderBy('rank')->limit(3)]);
             }
 
-            foreach ($query->get() as $run) {
+            $allRuns = $query->get();
+            $distinctQuestionKeys = [];
+            $selectedRuns = [];
+            $unbrandedPool = [];
+            $brandedPool = [];
+
+            foreach ($allRuns as $run) {
                 $answer = (string) $run->answer_text;
                 $mentioned = false;
                 foreach ($brandTerms as $term) {
@@ -798,6 +812,75 @@ class GeoAnalysisController extends Controller
                         break;
                     }
                 }
+                $qKey = mb_strtolower(trim((string) $run->question), 'UTF-8');
+                if ($qKey !== '') {
+                    $distinctQuestionKeys[$qKey] = true;
+                }
+                $visibilitySummary['total_runs']++;
+                if ($run->is_branded) {
+                    $visibilitySummary['branded_runs']++;
+                    if ($mentioned) {
+                        $visibilitySummary['branded_mentioned']++;
+                    }
+                    $brandedPool[] = ['run' => $run, 'mentioned' => $mentioned, 'qKey' => $qKey];
+                } else {
+                    $visibilitySummary['unbranded_runs']++;
+                    if ($mentioned) {
+                        $visibilitySummary['unbranded_mentioned']++;
+                    }
+                    $unbrandedPool[] = ['run' => $run, 'mentioned' => $mentioned, 'qKey' => $qKey];
+                }
+            }
+            $visibilitySummary['distinct_questions'] = count($distinctQuestionKeys);
+
+            // 均衡选取最多 20 条代表性样本：优先覆盖所有不同非品牌题，再补非品牌其他引擎及品牌题。
+            $maxEvidence = 20;
+            $pickedIds = [];
+            $seenUnbrandedQ = [];
+            foreach ($unbrandedPool as $entry) {
+                if (count($selectedRuns) >= $maxEvidence) {
+                    break;
+                }
+                if (! isset($seenUnbrandedQ[$entry['qKey']])) {
+                    $seenUnbrandedQ[$entry['qKey']] = true;
+                    $pickedIds[$entry['run']->id] = true;
+                    $selectedRuns[] = $entry;
+                }
+            }
+            foreach ($unbrandedPool as $entry) {
+                if (count($selectedRuns) >= $maxEvidence) {
+                    break;
+                }
+                if (! isset($pickedIds[$entry['run']->id])) {
+                    $pickedIds[$entry['run']->id] = true;
+                    $selectedRuns[] = $entry;
+                }
+            }
+            $seenBrandedQ = [];
+            foreach ($brandedPool as $entry) {
+                if (count($selectedRuns) >= $maxEvidence) {
+                    break;
+                }
+                if (! isset($seenBrandedQ[$entry['qKey']])) {
+                    $seenBrandedQ[$entry['qKey']] = true;
+                    $pickedIds[$entry['run']->id] = true;
+                    $selectedRuns[] = $entry;
+                }
+            }
+            foreach ($brandedPool as $entry) {
+                if (count($selectedRuns) >= $maxEvidence) {
+                    break;
+                }
+                if (! isset($pickedIds[$entry['run']->id])) {
+                    $pickedIds[$entry['run']->id] = true;
+                    $selectedRuns[] = $entry;
+                }
+            }
+
+            foreach ($selectedRuns as $entry) {
+                $run = $entry['run'];
+                $mentioned = $entry['mentioned'];
+                $answer = (string) $run->answer_text;
                 $sources = $run->relationLoaded('sources')
                     ? $run->sources->map(fn ($s): string => trim((string) ($s->site_name ?: $s->domain ?: '')))
                         ->filter(fn (string $v): bool => $v !== '')
@@ -815,6 +898,7 @@ class GeoAnalysisController extends Controller
                     'answer_excerpt' => mb_substr($excerpt, 0, 200),
                 ];
             }
+            $visibilitySummary['sampled_evidence_count'] = count($visibilityEvidence);
         }
 
         $factSummary = [
@@ -873,6 +957,7 @@ class GeoAnalysisController extends Controller
         }
 
         return [
+            'visibility_summary' => $visibilitySummary,
             'live_visibility_evidence' => $visibilityEvidence,
             'brand_fact_cards_summary' => $factSummary,
             'site_audit_summary' => $siteAuditSummary,
@@ -927,7 +1012,7 @@ class GeoAnalysisController extends Controller
 
 写作要求（务必严格遵守）：
 - 全程使用通俗、直接、老板能一眼看懂的中文业务语言；绝对不要出现任何研发代号、内部试点字样、英文指标缩写或底层技术术语（如涉及技术优化动作，请用“完善网站结构化名片信息”“补充方便 AI 引用的问答页面”“建立常态化复测机制”“统计推荐露出占比”等业务表达）。
-- 严格基于上方提供的企业资料、live_visibility_evidence（真实 AI 提问回答）、brand_fact_cards_summary（品牌标准口径）和 site_audit_summary（官网情况）进行分析。
+- 严格基于上方提供的企业资料、visibility_summary（全量实测统计口径）、live_visibility_evidence（均衡抽取的真实 AI 提问回答）、brand_fact_cards_summary（品牌标准口径）和 site_audit_summary（官网情况）进行分析。提及率与总数请优先引用 visibility_summary 的全量口径，避免仅凭局部抽样概括。
 - 如果 live_visibility_evidence 中有真实回答，请在 key_findings 中结合具体事实（例如是否被提到、AI 引用了哪些网站、竞品露出情况、是否把公司业务介绍偏了）说明问题。
 - 严禁编造企业未提供的独立官网、客户案例、效果数字、价格、资质或联系方式；缺失信息请明确提示“建议企业补充”。
 - 输出严格 JSON，必须包含：summary、key_findings、recommendations、next_actions、overall_score（0-100 整数）。
@@ -1274,8 +1359,12 @@ JSON;
 
         $report = $this->reportPayload($execution);
         $usage = $report['model_usage'];
+        $brandLabel = trim((string) ($execution->project?->brand_name ?: $execution->project?->name ?: ''));
+        $heading = $brandLabel !== ''
+            ? "# {$brandLabel} · 综合诊断报告 #{$execution->id}"
+            : "# 综合诊断报告 #{$execution->id}";
         $lines = [
-            "# GEO Analysis Report #{$execution->id}",
+            $heading,
             '',
             '## 综合结论',
             $report['summary'] !== '' ? $report['summary'] : '暂无综合结论。',

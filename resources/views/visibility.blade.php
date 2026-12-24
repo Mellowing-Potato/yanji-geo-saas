@@ -187,6 +187,10 @@
 
         <div class="panel">
             <div class="panel-head"><h2 tabindex="-1">监测历史</h2><div class="spacer"></div>
+                <select class="select" id="runListScopeSelect" aria-label="监测历史筛选范围">
+                    <option value="project" selected>仅看当前项目</option>
+                    <option value="all">工作区全部项目</option>
+                </select>
                 <button class="btn ghost" id="refreshBtn">刷新</button>
             </div>
             <div class="panel-body">

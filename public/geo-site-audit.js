@@ -26,8 +26,10 @@
   let panelExpanded = false;
   let userToggledPanel = false;
 
-  function normalizePriority(raw) {
-    return raw === "reference" ? "reference" : "core";
+  function normalizePriority(raw, project = null) {
+    if (raw === "reference" || raw === "core") return raw;
+    const hasUrl = Boolean(String(project?.brand_url || "").trim());
+    return hasUrl ? "core" : "reference";
   }
 
   function hostLabelOf(rawUrl) {
@@ -670,7 +672,7 @@
     llmsBusy = false;
     exportBusy = false;
     preferenceBusy = false;
-    siteAuditPriority = normalizePriority(project?.settings?.site_audit_priority);
+    siteAuditPriority = normalizePriority(project?.settings?.site_audit_priority, project);
     auditHistory = [];
     selectedAudit = null;
     panelExpanded = false;
@@ -712,7 +714,7 @@
       }
       auditHistory = Array.isArray(response?.data) ? response.data : [];
       const latest = response?.latest || null;
-      siteAuditPriority = normalizePriority(response?.project?.site_audit_priority ?? project?.settings?.site_audit_priority);
+      siteAuditPriority = normalizePriority(response?.project?.site_audit_priority ?? project?.settings?.site_audit_priority, project);
       if (!userToggledPanel) {
         panelExpanded = siteAuditPriority !== "reference" && (auditHistory.length > 0 || Boolean(latest));
       }

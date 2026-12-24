@@ -78,7 +78,11 @@
                             </div>
                             <div class="pj-field">
                                 <label class="md-field-label" for="createProject-brand_url">官网地址（选填）</label>
-                                <div class="md-field"><input id="createProject-brand_url" aria-describedby="createProject-brand_url-help" class="md-input" name="brand_url" type="url" maxlength="500" autocomplete="off" placeholder="https://example.com"><div class="md-field-hint" id="createProject-brand_url-help">填写公开可访问的官网链接后，可用于官网可抓取性体检和页面分析；暂时没有可留空。</div></div>
+                                <div class="md-field">
+                                    <input id="createProject-brand_url" aria-describedby="createProject-brand_url-help" class="md-input" name="brand_url" type="url" maxlength="500" autocomplete="off" placeholder="https://example.com">
+                                    <label class="pj-checkbox-row"><input id="createProject-no_independent_website" name="no_independent_website" type="checkbox" value="1"> <span>暂无独立官网（以平台官号与第三方信源为主）</span></label>
+                                    <div class="md-field-hint" id="createProject-brand_url-help">填写公开可访问的官网链接后，可用于官网可抓取性体检和页面分析；暂时没有可勾选上方选项，系统将自动弱化官网待办。</div>
+                                </div>
                             </div>
                             <div class="pj-field">
                                 <label class="md-field-label" for="createProject-target_market">目标客户 / 行业</label>
@@ -770,7 +774,9 @@
                             </section>
                         </div>
                     </section>
-                    <section class="md-panel rm-panel" id="projectRemediationSection" aria-labelledby="projectRemediationTitle">
+                    <details class="ws-advanced-fold" data-advanced-section="remediation">
+                        <summary class="ws-advanced-fold__summary"><span>进阶运维 · 趋势纠偏与内容翻新闭环</span><span class="ws-advanced-fold__hint">点击展开</span></summary>
+                        <section class="md-panel rm-panel" id="projectRemediationSection" aria-labelledby="projectRemediationTitle">
                         <div class="md-panel-head">
                             <div class="rm-head-title">
                                 <h2 id="projectRemediationTitle">趋势纠偏与内容翻新闭环</h2>
@@ -832,7 +838,10 @@
                             </section>
                         </div>
                     </section>
-                    <section class="md-panel pc-panel" id="projectPublicationChecksSection" aria-labelledby="projectPublicationChecksTitle">
+                    </details>
+                    <details class="ws-advanced-fold" data-advanced-section="publication-checks">
+                        <summary class="ws-advanced-fold__summary"><span>进阶运维 · 发稿回链追踪与发布后事实漂移复核</span><span class="ws-advanced-fold__hint">点击展开</span></summary>
+                        <section class="md-panel pc-panel" id="projectPublicationChecksSection" aria-labelledby="projectPublicationChecksTitle">
                         <div class="md-panel-head">
                             <div class="pc-head-title">
                                 <h2 id="projectPublicationChecksTitle">发稿回链追踪与发布后事实漂移复核</h2>
@@ -914,7 +923,10 @@
                             </section>
                         </div>
                     </section>
-                    <section class="md-panel" id="projectMonitoringScheduleSection" aria-labelledby="projectMonitoringScheduleTitle">
+                    </details>
+                    <details class="ws-advanced-fold" data-advanced-section="monitoring-schedule">
+                        <summary class="ws-advanced-fold__summary"><span>进阶运维 · 定时周期巡检与异动告警</span><span class="ws-advanced-fold__hint">点击展开</span></summary>
+                        <section class="md-panel" id="projectMonitoringScheduleSection" aria-labelledby="projectMonitoringScheduleTitle">
                         <div class="md-panel-head">
                             <div class="sa-head-title">
                                 <h2 id="projectMonitoringScheduleTitle">定时周期巡检与异动告警</h2>
@@ -1001,6 +1013,7 @@
                             <div class="rm-list" id="msAlertsList"></div>
                         </div>
                     </section>
+                    </details>
                     <section class="md-panel" aria-labelledby="projectHomeActivityTitle">
                         <div class="md-panel-head"><h2 id="projectHomeActivityTitle">最近动态</h2><a class="md-link" href="#asset">全部报告与文章 →</a></div>
                         <ol class="timeline" id="projectHomeActivity" hidden></ol>
@@ -1028,7 +1041,11 @@
                                     </div>
                                     <div class="pj-field">
                                         <label class="md-field-label" for="settingsProject-brand_url">官网地址（选填）</label>
-                                        <div class="md-field"><input id="settingsProject-brand_url" aria-describedby="settingsProject-brand_url-help" class="md-input" name="brand_url" type="url" maxlength="500" autocomplete="off" placeholder="https://example.com"><div class="md-field-hint" id="settingsProject-brand_url-help">填写公开可访问的官网链接，用于官网技术体检与页面分析；暂时没有可留空。</div></div>
+                                        <div class="md-field">
+                                            <input id="settingsProject-brand_url" aria-describedby="settingsProject-brand_url-help" class="md-input" name="brand_url" type="url" maxlength="500" autocomplete="off" placeholder="https://example.com">
+                                            <label class="pj-checkbox-row"><input id="settingsProject-no_independent_website" name="no_independent_website" type="checkbox" value="1"> <span>暂无独立官网（以平台官号与第三方信源为主）</span></label>
+                                            <div class="md-field-hint" id="settingsProject-brand_url-help">填写公开可访问的官网链接，用于官网技术体检与页面分析；暂时没有可勾选上方选项，不再提示缺失官网。</div>
+                                        </div>
                                     </div>
                                     <div class="pj-field">
                                         <label class="md-field-label" for="settingsProject-target_market">目标客户 / 行业</label>

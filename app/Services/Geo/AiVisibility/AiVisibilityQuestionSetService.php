@@ -323,6 +323,14 @@ final class AiVisibilityQuestionSetService
         $extractionSource = 'structured_question_bank';
         $questionBank = data_get($output, 'structured.question_bank', []);
 
+        if (! is_array($questionBank) || $questionBank === []) {
+            $fallbackBank = $this->extractQuestionBankFromResultText($this->extractExecutionResultText($output));
+            if ($fallbackBank !== []) {
+                $questionBank = $fallbackBank;
+                $extractionSource = 'result_text_json';
+            }
+        }
+
         if (is_array($questionBank)) {
             foreach ($questionBank as $row) {
                 if (is_string($row)) {
@@ -358,6 +366,9 @@ final class AiVisibilityQuestionSetService
         if ($rawEntries === []) {
             $extractionSource = 'markdown_q_pattern';
             $markdown = $this->extractExecutionMarkdown($output);
+            if ($markdown === '') {
+                $markdown = $this->extractExecutionResultText($output);
+            }
             if ($markdown !== '') {
                 $rawEntries = $this->parseIntentQuestionsFromMarkdown($markdown);
             }
@@ -419,9 +430,16 @@ final class AiVisibilityQuestionSetService
         ));
         $healthTarget = $defaultSelectedItems !== [] ? $defaultSelectedItems : $items;
 
+        $isDraftSource = $execution->status !== 'completed';
+
         return [
             'execution_id' => $execution->id,
             'project_id' => $project->id,
+            'source_status' => (string) $execution->status,
+            'is_draft_source' => $isDraftSource,
+            'draft_notice' => $isDraftSource
+                ? '该意图挖掘报告为未达正式交付标准的编辑稿，以下候选题目仅供人工复核筛选，导入前请逐条确认。'
+                : null,
             'extraction_source' => $extractionSource,
             'total_extracted' => count($items),
             'unbranded_count' => $unbrandedCount,
@@ -442,7 +460,14 @@ final class AiVisibilityQuestionSetService
         if (is_array($questionBank) && $questionBank !== []) {
             return count($questionBank);
         }
+        $fallbackBank = $this->extractQuestionBankFromResultText($this->extractExecutionResultText($output));
+        if ($fallbackBank !== []) {
+            return count($fallbackBank);
+        }
         $markdown = $this->extractExecutionMarkdown($output);
+        if ($markdown === '') {
+            $markdown = $this->extractExecutionResultText($output);
+        }
         if ($markdown !== '') {
             $parsed = $this->parseIntentQuestionsFromMarkdown($markdown);
 
@@ -450,6 +475,57 @@ final class AiVisibilityQuestionSetService
         }
 
         return null;
+    }
+
+    private function extractExecutionResultText(array $output): string
+    {
+        foreach (['result_text', 'markdown_content'] as $key) {
+            if (is_string($output[$key] ?? null) && trim($output[$key]) !== '') {
+                return trim($output[$key]);
+            }
+        }
+
+        return '';
+    }
+
+    /**
+     * 从 result_text（```json 代码块或裸 JSON）确定性兜底提取 question_bank。
+     *
+     * @return list<mixed>
+     */
+    private function extractQuestionBankFromResultText(string $resultText): array
+    {
+        $trimmed = trim($resultText);
+        if ($trimmed === '') {
+            return [];
+        }
+
+        $candidates = [];
+        if (preg_match_all('/```(?:json)?\s*([\s\S]*?)```/iu', $trimmed, $matches) > 0) {
+            foreach ($matches[1] as $block) {
+                $candidates[] = trim($block);
+            }
+        }
+        $candidates[] = $trimmed;
+
+        foreach ($candidates as $candidate) {
+            if ($candidate === '') {
+                continue;
+            }
+            $decoded = json_decode($candidate, true);
+            if (! is_array($decoded)) {
+                $firstBrace = strpos($candidate, '{');
+                $lastBrace = strrpos($candidate, '}');
+                if ($firstBrace !== false && $lastBrace !== false && $lastBrace > $firstBrace) {
+                    $decoded = json_decode(substr($candidate, $firstBrace, $lastBrace - $firstBrace + 1), true);
+                }
+            }
+            if (is_array($decoded) && is_array($decoded['question_bank'] ?? null) && $decoded['question_bank'] !== []) {
+                return array_values($decoded['question_bank']);
+            }
+        }
+
+        return [];
     }
 
     /**

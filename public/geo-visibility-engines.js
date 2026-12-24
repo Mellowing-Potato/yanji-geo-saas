@@ -994,12 +994,27 @@
     }
 
     var engineSummaryHtml = engines.map(function (eng) {
-      var rateLine = eng.brand_mention_rate != null
-        ? ('<div class="gv-meta-line">单引擎品牌提及率：<strong>' + esc(fmtRate(eng.brand_mention_rate)) + '</strong>（' +
-          fmtInt(eng.brand_mentioned_count || 0) + ' / ' + fmtInt(eng.qualified_completed_count || 0) + ' 合格回答）</div>')
-        : (data && data.brand_evaluated === false
-          ? '<div class="gv-meta-line muted">单引擎品牌提及率：未配置本品牌词</div>'
-          : '<div class="gv-meta-line muted">单引擎品牌提及率：无合格样本</div>');
+      var hasSplit = Number(eng.unbranded_qualified_count || 0) > 0 || Number(eng.branded_qualified_count || 0) > 0;
+      var rateLine;
+      if (hasSplit && data && data.brand_evaluated !== false) {
+        var parts = [];
+        if (Number(eng.unbranded_qualified_count || 0) > 0) {
+          parts.push('非品牌泛搜 <strong>' + esc(fmtRate(eng.unbranded_brand_mention_rate)) + '</strong>（' +
+            fmtInt(eng.unbranded_brand_mentioned_count || 0) + '/' + fmtInt(eng.unbranded_qualified_count || 0) + '）');
+        }
+        if (Number(eng.branded_qualified_count || 0) > 0) {
+          parts.push('含品牌直查 <strong>' + esc(fmtRate(eng.branded_brand_mention_rate)) + '</strong>（' +
+            fmtInt(eng.branded_brand_mentioned_count || 0) + '/' + fmtInt(eng.branded_qualified_count || 0) + '）');
+        }
+        rateLine = '<div class="gv-meta-line">分层提及率：' + parts.join(' · ') + '</div>';
+      } else {
+        rateLine = eng.brand_mention_rate != null
+          ? ('<div class="gv-meta-line">单引擎品牌提及率：<strong>' + esc(fmtRate(eng.brand_mention_rate)) + '</strong>（' +
+            fmtInt(eng.brand_mentioned_count || 0) + ' / ' + fmtInt(eng.qualified_completed_count || 0) + ' 合格回答）</div>')
+          : (data && data.brand_evaluated === false
+            ? '<div class="gv-meta-line muted">单引擎品牌提及率：未配置本品牌词</div>'
+            : '<div class="gv-meta-line muted">单引擎品牌提及率：无合格样本</div>');
+      }
       var citationCoverageLine = (eng.retrieval_sourced_runs_count != null || eng.answer_cited_runs_count != null)
         ? ('<div class="muted">含检索参考回答 ' + fmtInt(eng.retrieval_sourced_runs_count || 0) +
           ' 条 · 含正文引用回答 ' + fmtInt(eng.answer_cited_runs_count || 0) + ' 条</div>')

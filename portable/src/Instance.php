@@ -519,7 +519,7 @@ final class Instance
         return $dir.'/'.substr(hash('sha256', $this->root), 0, 40).'.sock';
     }
 
-    public function heartbeat(string $role, int $since, string $generation, int $pid): ?string
+    public function heartbeat(string $role, int $since, string $generation, int $pid, ?int $busySince = null): ?string
     {
         $db = null;
         try {
@@ -530,8 +530,11 @@ final class Instance
             $row = $db->querySingle("SELECT status,last_seen_at,meta FROM worker_heartbeats WHERE worker_id = '".$id."'", true);
             $meta = json_decode($row['meta'] ?? '', true);
             $time = strtotime(($row['last_seen_at'] ?? '').' UTC');
+            $effectiveSince = ($role === 'worker' && ($meta['busy'] ?? false) === true && $busySince !== null)
+                ? min($since, $busySince)
+                : $since;
             if (($row['status'] ?? null) !== 'running' || ($meta['generation'] ?? null) !== $generation
-                || ($role === 'worker' && ($meta['pid'] ?? null) !== $pid) || !$time || $time < $since || $time > time()) {
+                || ($role === 'worker' && ($meta['pid'] ?? null) !== $pid) || !$time || $time < $effectiveSince || $time > time()) {
                 return null;
             }
             return $row['last_seen_at'];

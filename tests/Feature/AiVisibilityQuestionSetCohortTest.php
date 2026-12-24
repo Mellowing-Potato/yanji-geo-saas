@@ -1219,9 +1219,47 @@ MD,
             'status' => 'running',
             'output_data' => [],
         ]);
+        $draftWithJsonExec = \App\Models\SkillExecution::query()->create([
+            'project_id' => $this->projectA->id,
+            'user_id' => $this->adminA->id,
+            'skill_id' => 'yao-geo-intent-miner',
+            'skill_name' => '编辑稿意图挖掘',
+            'category' => 'research',
+            'status' => 'failed',
+            'output_data' => [
+                'result_text' => "```json\n".json_encode([
+                    'question_bank' => [
+                        [
+                            'question_id' => 'Q001',
+                            'question' => '区域短视频代运营哪家靠谱？',
+                            'cluster' => '选型推荐',
+                            'intent_type' => '推荐型',
+                            'priority' => 'P0',
+                        ],
+                        [
+                            'question_id' => 'Q002',
+                            'question' => '星海工业视觉和同行比有什么优势？',
+                            'cluster' => '品牌对比',
+                            'intent_type' => '比较型',
+                            'priority' => 'P1',
+                        ],
+                    ],
+                ], JSON_UNESCAPED_UNICODE)."\n```",
+            ],
+            'error_message' => '报告已经生成，但尚未达到正式交付标准，当前作为编辑稿保留。',
+        ]);
+        $emptyFailedExec = \App\Models\SkillExecution::query()->create([
+            'project_id' => $this->projectA->id,
+            'user_id' => $this->adminA->id,
+            'skill_id' => 'yao-geo-intent-miner',
+            'skill_name' => '空失败意图挖掘',
+            'category' => 'research',
+            'status' => 'failed',
+            'output_data' => [],
+        ]);
         TenantContext::forget();
 
-        // index() 返回 intent_executions 列表
+        // index() 返回 intent_executions 列表（含可抽题编辑稿，不含空失败与 running）
         $listResp = $this->forTenant($this->tenantA)
             ->getJson('/api/v1/visibility/question-sets?project_id='.$this->projectA->id)
             ->assertOk();
@@ -1229,9 +1267,33 @@ MD,
         $execIds = array_column($listResp->json('intent_executions'), 'id');
         $this->assertContains($structuredExec->id, $execIds);
         $this->assertContains($markdownOnlyExec->id, $execIds);
+        $this->assertContains($draftWithJsonExec->id, $execIds);
+        $this->assertNotContains($emptyFailedExec->id, $execIds);
         $this->assertNotContains($otherProjectExec->id, $execIds);
         $this->assertNotContains($wrongSkillExec->id, $execIds);
         $this->assertNotContains($runningExec->id, $execIds);
+
+        $draftMeta = collect($listResp->json('intent_executions'))->firstWhere('id', $draftWithJsonExec->id);
+        $this->assertTrue($draftMeta['is_draft']);
+        $this->assertSame('failed', $draftMeta['status']);
+        $this->assertSame(2, $draftMeta['question_count_hint']);
+
+        // 编辑稿 result_text JSON 题库兜底抽取
+        $extractedDraft = $this->forTenant($this->tenantA)
+            ->getJson('/api/v1/projects/'.$this->projectA->id.'/visibility/question-sets/from-intent-execution/'.$draftWithJsonExec->id)
+            ->assertOk()
+            ->assertJsonPath('incurs_charge', false)
+            ->assertJsonPath('requires_user_confirmation', true)
+            ->assertJsonPath('data.is_draft_source', true)
+            ->assertJsonPath('data.source_status', 'failed')
+            ->assertJsonPath('data.extraction_source', 'result_text_json')
+            ->assertJsonPath('data.total_extracted', 2);
+        $this->assertNotEmpty($extractedDraft->json('data.draft_notice'));
+
+        // 空失败编辑稿仍 422 拒绝
+        $this->forTenant($this->tenantA)
+            ->getJson('/api/v1/projects/'.$this->projectA->id.'/visibility/question-sets/from-intent-execution/'.$emptyFailedExec->id)
+            ->assertStatus(422);
 
         // 结构化 question_bank 抽取
         $beforeCount = AiVisibilityQuestionSet::withoutGlobalScopes()->count();

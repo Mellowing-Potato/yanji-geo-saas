@@ -299,6 +299,31 @@ MD;
         $this->assertSame(0.20, $this->extractor->weightForRank(null, true));
     }
 
+    public function test_filters_action_verbs_advice_sections_and_promise_phrases_while_keeping_real_peers(): void
+    {
+        $answer = <<<'MD'
+## 区域代表服务商
+1. **星海文化传媒有限公司**：本地短视频与新媒体服务。
+2. **云帆数字科技有限公司**：电商直播代运营。
+
+## 如何选择与避坑建议
+1. **实地考察**：核查办公场地与团队规模。
+2. **对照数据**：要求查看近 3 个月真实后台。
+3. **慎重选择**：警惕"保证播放量/涨粉"承诺。
+4. **区分"一次性交付"与"持续运营"**：签清服务边界。
+5. **签订合同**：明确考核指标与退出机制。
+6. **低价诱惑**：避免隐藏投流费用。
+MD;
+
+        $result = $this->extractor->analyze($answer, $this->entities, [
+            'brand' => ['mentioned' => false],
+            'comp_yunshan' => ['mentioned' => false],
+            'comp_baihua' => ['mentioned' => false],
+        ]);
+        $names = array_column($result['unconfigured_candidates'], 'name');
+        $this->assertSame(['星海文化传媒有限公司', '云帆数字科技有限公司'], $names);
+    }
+
     /**
      * @return array<string, array{mentioned: bool}>
      */

@@ -412,7 +412,7 @@
 
     setFormValue(elements.settingsForm, "name", project.name);
     setFormValue(elements.settingsForm, "brand_name", project.brand_name || "");
-    setFormValue(elements.settingsForm, "brand_url", project.brand_url || "");
+    setFormValue(elements.settingsForm, "brand_url", project.brand_url || ""); globalThis.GEO?.syncNoWebsiteField?.(elements.settingsForm, settings.no_independent_website === true);
     setFormValue(elements.settingsForm, "target_market", settings.target_market || "");
     setFormValue(elements.settingsForm, "product_description", settings.product_description || "");
     setFormValue(elements.settingsForm, "target_keywords", listText(settings.target_keywords));
@@ -511,7 +511,7 @@
     const s = project.settings || {};
     const rows = [
       ["品牌", project.brand_name],
-      ["官网", project.brand_url],
+      ["官网", project.brand_url || (s.no_independent_website === true ? "已确认暂无独立官网（平台生态优先）" : "")],
       ["目标市场", s.target_market],
       ["产品说明", s.product_description],
       ["目标关键词", s.target_keywords],

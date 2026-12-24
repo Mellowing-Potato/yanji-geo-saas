@@ -215,8 +215,9 @@
 .fc-submit-slot { display: flex; align-items: flex-end; }
 .fc-more-details { margin-top: 0; }
 .fc-more-body { display: grid; gap: var(--md-space-3); padding-top: var(--md-space-3); }
-.fc-checkbox-row { display: flex; align-items: flex-start; gap: var(--md-space-2); font-size: var(--md-fs-compact); color: var(--md-text-secondary); cursor: pointer; }
-.fc-checkbox-row input[type="checkbox"], .sa-checkbox-row input[type="checkbox"] { width: var(--md-space-4); height: var(--md-space-4); min-height: 0; margin: var(--md-space-1) 0 0; padding: 0; flex: 0 0 auto; }
+.fc-checkbox-row, .pj-checkbox-row { display: flex; align-items: flex-start; gap: var(--md-space-2); font-size: var(--md-fs-compact); color: var(--md-text-secondary); cursor: pointer; }
+.pj-checkbox-row { margin-top: var(--md-space-2); }
+.fc-checkbox-row input[type="checkbox"], .sa-checkbox-row input[type="checkbox"], .pj-checkbox-row input[type="checkbox"] { width: var(--md-space-4); height: var(--md-space-4); min-height: 0; margin: var(--md-space-1) 0 0; padding: 0; flex: 0 0 auto; }
 .fc-filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--md-space-3); padding-top: var(--md-space-2); border-top: 1px solid var(--md-border-subtle); }
 .fc-filter-select { max-width: 260px; }
 .fc-cards-list, .fc-conflicts-list, .fc-audit-result { display: grid; gap: var(--md-space-3); }
@@ -296,6 +297,11 @@
 .ep-quote-card { display: grid; gap: var(--md-space-2); padding: var(--md-space-3); border: 1px solid var(--md-border); border-radius: var(--md-radius-sm); background: var(--md-surface-soft); }
 .ep-quote-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--md-space-2); }
 .ep-actions-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--md-space-3); padding-top: var(--md-space-2); border-top: 1px solid var(--md-border-subtle); }
+.ws-advanced-fold { border: 1px solid var(--md-border); border-radius: var(--md-radius-md); background: var(--md-surface); }
+.ws-advanced-fold > summary.ws-advanced-fold__summary { display: flex; align-items: center; justify-content: space-between; gap: var(--md-space-3); padding: var(--md-space-3) var(--md-space-4); cursor: pointer; font: var(--md-type-subheading); color: var(--md-text-strong); list-style: none; }
+.ws-advanced-fold > summary.ws-advanced-fold__summary::-webkit-details-marker { display: none; }
+.ws-advanced-fold__hint { font: var(--md-type-caption); color: var(--md-text-muted); }
+.ws-advanced-fold[open] > summary.ws-advanced-fold__summary { border-bottom: 1px solid var(--md-border-subtle); }
 
 @media (max-width: 640px) {
   .onboarding-guide { padding: 16px; }
