@@ -1312,6 +1312,136 @@ class GeoMvpWorkflowTest extends TestCase
             ->assertNotFound();
     }
 
+    public function test_comprehensive_diagnosis_uses_full_visibility_counts_and_deduplicates_sources(): void
+    {
+        [$tenant, $admin] = $this->createTenantAdmin('diag-full-counts');
+        TenantContext::set($tenant);
+        $project = Project::query()->create([
+            'tenant_id' => $tenant->id,
+            'name' => '星海文化传媒测试',
+            'brand_name' => '星海传媒',
+            'brand_url' => null,
+            'owner_id' => $admin->id,
+            'current_stage' => 0,
+            'status' => 'active',
+            'settings' => ['target_market' => '短视频代运营'],
+        ]);
+
+        $baseTime = \Carbon\CarbonImmutable::now('UTC')->startOfSecond();
+        $unbrandedQuestions = [
+            '短视频代运营公司推荐',
+            '新媒体运营多少钱',
+            '文化传媒公司哪家好',
+            '账号矩阵代运营服务',
+            '直播运营公司排名',
+        ];
+        $brandedQuestions = [
+            '星海传媒是做什么的？',
+            '星海传媒有什么特点？',
+        ];
+
+        $seq = 0;
+        foreach ($unbrandedQuestions as $q) {
+            foreach (['volces', 'dashscope'] as $provider) {
+                $run = AiVisibilityRun::query()->create([
+                    'tenant_id' => $tenant->id,
+                    'project_id' => $project->id,
+                    'user_id' => $admin->id,
+                    'batch_id' => 'batch-full-counts',
+                    'question' => $q,
+                    'question_index' => $seq,
+                    'is_branded' => false,
+                    'provider' => $provider,
+                    'engine_label' => $provider === 'volces' ? '火山方舟（豆包）' : '阿里云百炼（通义）',
+                    'status' => AiVisibilityRun::STATUS_COMPLETED,
+                    'answer_text' => '这里介绍了若干当地服务商，未提及目标公司。',
+                    'completed_at' => $baseTime->subSeconds(100 - $seq),
+                ]);
+                for ($s = 1; $s <= 3; $s++) {
+                    \App\Models\AiVisibilitySource::query()->create([
+                        'tenant_id' => $tenant->id,
+                        'run_id' => $run->id,
+                        'rank' => $s,
+                        'site_name' => '招聘参考站',
+                        'domain' => 'jobs.example.com',
+                        'url' => 'https://jobs.example.com/item-'.$s,
+                        'title' => '参考页 '.$s,
+                    ]);
+                }
+                $seq++;
+            }
+        }
+        foreach ($brandedQuestions as $q) {
+            foreach (['volces', 'dashscope'] as $provider) {
+                AiVisibilityRun::query()->create([
+                    'tenant_id' => $tenant->id,
+                    'project_id' => $project->id,
+                    'user_id' => $admin->id,
+                    'batch_id' => 'batch-full-counts',
+                    'question' => $q,
+                    'question_index' => $seq,
+                    'is_branded' => true,
+                    'provider' => $provider,
+                    'engine_label' => $provider === 'volces' ? '火山方舟（豆包）' : '阿里云百炼（通义）',
+                    'status' => AiVisibilityRun::STATUS_COMPLETED,
+                    'answer_text' => '星海传媒提供短视频运营服务。',
+                    'completed_at' => $baseTime->subSeconds(100 - $seq),
+                ]);
+                $seq++;
+            }
+        }
+        TenantContext::forget();
+
+        $this->useWorkspaceModels($tenant);
+        $capturedPrompt = '';
+        Sanctum::actingAs($admin, ['*']);
+        Http::fake([
+            'https://models.example.test/v1/chat/completions' => function ($request) use (&$capturedPrompt) {
+                $messages = $request['messages'] ?? [];
+                foreach ($messages as $msg) {
+                    if (($msg['role'] ?? '') === 'user') {
+                        $capturedPrompt = (string) ($msg['content'] ?? '');
+                    }
+                }
+
+                return Http::response([
+                    'choices' => [[
+                        'message' => ['content' => json_encode([
+                            'summary' => '全量统计显示非品牌 10 次均未提及。',
+                            'key_findings' => ['非品牌 10 次实测均未提及。'],
+                            'recommendations' => ['补齐官方资料。'],
+                            'next_actions' => ['编写三篇核心问答。'],
+                            'overall_score' => 58,
+                        ], JSON_UNESCAPED_UNICODE)],
+                        'finish_reason' => 'stop',
+                    ]],
+                    'usage' => ['prompt_tokens' => 50, 'completion_tokens' => 50, 'total_tokens' => 100],
+                ]);
+            },
+        ]);
+
+        $res = $this->forTenant($tenant)
+            ->postJson("/api/v1/projects/{$project->id}/analyses")
+            ->assertStatus(201);
+
+        $execId = (int) $res->json('analysis.id');
+        $this->assertStringContainsString('"total_runs": 14', $capturedPrompt);
+        $this->assertStringContainsString('"unbranded_runs": 10', $capturedPrompt);
+        $this->assertStringContainsString('"branded_runs": 4', $capturedPrompt);
+        foreach ($unbrandedQuestions as $q) {
+            $this->assertStringContainsString($q, $capturedPrompt);
+        }
+
+        $html = (string) $this->forTenant($tenant)
+            ->get("/api/v1/projects/{$project->id}/analyses/{$execId}/download/client-html")
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString('0 / 10 题提及', $html);
+        $this->assertStringContainsString('4 题已实测', $html);
+        $this->assertStringNotContainsString('招聘参考站</a> · <a', $html);
+    }
+
     private function createTenantAdmin(string $subdomain): array
     {
         $tenant = Tenant::query()->create([

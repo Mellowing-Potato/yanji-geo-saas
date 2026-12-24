@@ -809,6 +809,14 @@ final class ClientPeriodicReportExporter
         $entities = is_array($stratum['sov']['entities'] ?? null) ? $stratum['sov']['entities'] : [];
         $qualified = (int) ($denom['qualified_completed_count'] ?? 0);
 
+        $totalMentions = isset($stratum['sov']['total_entity_mentions']) && is_numeric($stratum['sov']['total_entity_mentions'])
+            ? (int) $stratum['sov']['total_entity_mentions']
+            : array_sum(array_map(
+                static fn (array $e): int => (int) ($e['mentioned_runs_count'] ?? $e['mention_count'] ?? 0),
+                $entities,
+            ));
+        $isSmallSample = $totalMentions > 0 && $totalMentions < 3;
+
         $out = ['<div class="subcard">'];
         $out[] = '<div class="section-head"><h3>'.$this->esc($heading).'</h3><span class="muted">有效问答样本 '.$this->esc($qualified).' 条</span></div>';
         if ($entities === []) {
@@ -817,17 +825,26 @@ final class ClientPeriodicReportExporter
             return implode("\n", $out);
         }
 
+        if ($isSmallSample) {
+            $out[] = '<p class="hint">本组测试样本仅检出 '.$this->esc($totalMentions).' 次实体提及（小样本），推荐露出占比波动较大，请结合“被提到占比”综合判断。</p>';
+        }
+
         $out[] = '<div class="table-wrap"><table><thead><tr>';
         $out[] = '<th>品牌 / 同行</th><th>角色</th><th>被提到占比</th><th>推荐露出占比（测试样本）</th><th>回答附带官方链接比例</th>';
         $out[] = '</tr></thead><tbody>';
         foreach ($entities as $entity) {
             $isBrand = ($entity['entity_type'] ?? '') === 'brand';
             $role = $isBrand ? '<span class="badge badge-ok">我们</span>' : '<span class="badge badge-muted">同行</span>';
+            $sovText = $this->formatRateText($entity['sov'] ?? null, '暂无样本');
+            $hits = (int) ($entity['mentioned_runs_count'] ?? $entity['mention_count'] ?? 0);
+            if ($isSmallSample && $hits > 0 && is_numeric($entity['sov'] ?? null) && (float) $entity['sov'] > 0) {
+                $sovText .= '（'.$hits.'/'.$totalMentions.' 次命中 · 小样本）';
+            }
             $out[] = '<tr>'
                 .'<td><strong>'.$this->esc($entity['name'] ?? '—').'</strong></td>'
                 .'<td>'.$role.'</td>'
                 .'<td>'.$this->esc($this->formatRateText($entity['mention_rate'] ?? null, '暂无样本')).'</td>'
-                .'<td>'.$this->esc($this->formatRateText($entity['sov'] ?? null, '暂无样本')).'</td>'
+                .'<td>'.$this->esc($sovText).'</td>'
                 .'<td>'.$this->esc($this->formatRateText($entity['answer_citation_rate'] ?? null, '未登记域名')).'</td>'
                 .'</tr>';
         }
@@ -948,7 +965,7 @@ final class ClientPeriodicReportExporter
         if ($factGov === null) {
             $out[] = '<p class="hint">尚未录入品牌标准口径卡片。</p>';
         } else {
-            $activeCards = (int) ($factGov['active_cards_count'] ?? 0);
+            $activeCards = (int) ($factGov['active_ground_truth_count'] ?? $factGov['active_cards_count'] ?? 0);
             $suspected = (int) ($factGov['latest_audit']['suspected_conflict_count'] ?? 0);
             $out[] = '<ul>'
                 .'<li>已生效品牌标准口径：<strong>'.$this->esc($activeCards).'</strong> 条</li>'

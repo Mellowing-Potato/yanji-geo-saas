@@ -1939,6 +1939,83 @@ class ClientPeriodicReportTest extends TestCase
         $this->assertStringContainsString('<span class="muted">暂未登记独立官网</span>', $noUrlHtml);
     }
 
+    public function test_client_periodic_report_shows_active_fact_cards_count_and_small_sample_sov_label(): void
+    {
+        [$tenant, $admin] = $this->createTenantAdmin('periodic-fact-sov');
+        $project = $this->createProjectFor($tenant, $admin, '星海传媒示例', '');
+
+        $periodStart = $this->anchorTime->subDays(7)->format('Y-m-d');
+        $periodEnd = $this->anchorTime->format('Y-m-d');
+
+        TenantContext::set($tenant);
+        for ($i = 1; $i <= 3; $i++) {
+            \App\Models\ProjectBrandFactCard::query()->create([
+                'tenant_id' => $tenant->id,
+                'project_id' => $project->id,
+                'fact_type' => 'brand_identity',
+                'subject' => '星海传媒示例',
+                'predicate' => '标准口径项'.$i,
+                'fact_value' => '已核实内容'.$i,
+                'evidence_tier' => \App\Models\ProjectBrandFactCard::EVIDENCE_TIER_SELF_REPORTED,
+                'evidence_url' => 'https://example.com/fact-'.$i,
+                'review_status' => \App\Models\ProjectBrandFactCard::REVIEW_APPROVED,
+                'approved_by' => $admin->id,
+                'approved_at' => $this->anchorTime->subDay(),
+            ]);
+        }
+        \App\Models\ProjectBrandFactCard::query()->create([
+            'tenant_id' => $tenant->id,
+            'project_id' => $project->id,
+            'fact_type' => 'custom',
+            'subject' => '星海传媒示例',
+            'predicate' => '草稿口径项',
+            'fact_value' => '尚未审批内容',
+            'evidence_tier' => \App\Models\ProjectBrandFactCard::EVIDENCE_TIER_SELF_REPORTED,
+            'review_status' => \App\Models\ProjectBrandFactCard::REVIEW_DRAFT,
+        ]);
+        TenantContext::forget();
+
+        Sanctum::actingAs($admin, ['*']);
+
+        $reportId = (int) $this->forTenant($tenant)->postJson(
+            "/api/v1/projects/{$project->id}/periodic-reports",
+            ['period_start' => $periodStart, 'period_end' => $periodEnd],
+        )->assertCreated()->json('data.id');
+
+        $html = (string) $this->forTenant($tenant)
+            ->get("/api/v1/projects/{$project->id}/periodic-reports/{$reportId}/export/html?audience=client")
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString('已生效品牌标准口径：<strong>3</strong> 条', $html);
+
+        // 直接通过 exporter 验证小样本（total_entity_mentions=1）与正常样本（>=3）双边界
+        $report = \App\Models\ProjectPeriodicReport::withoutGlobalScopes()->findOrFail($reportId);
+        $smallPayload = $report->snapshot_payload;
+        $smallPayload['monitoring']['monitoring_status'] = 'ready';
+        $smallPayload['monitoring']['strata']['unbranded'] = [
+            'denominator' => ['qualified_completed_count' => 5],
+            'sov' => [
+                'total_entity_mentions' => 1,
+                'entities' => [
+                    ['entity_type' => 'brand', 'name' => '星海传媒示例', 'mentioned_runs_count' => 0, 'mention_rate' => 0.0, 'sov' => 0.0, 'answer_citation_rate' => null],
+                    ['entity_type' => 'competitor', 'name' => '同行甲', 'mentioned_runs_count' => 1, 'mention_rate' => 0.2, 'sov' => 1.0, 'answer_citation_rate' => null],
+                ],
+            ],
+        ];
+        $report->snapshot_payload = $smallPayload;
+        $smallHtml = app(\App\Services\Reports\ClientPeriodicReportExporter::class)->toClientHtml($report);
+        $this->assertStringContainsString('仅检出 1 次实体提及（小样本）', $smallHtml);
+        $this->assertStringContainsString('100.0%（1/1 次命中 · 小样本）', $smallHtml);
+
+        $normalPayload = $smallPayload;
+        $normalPayload['monitoring']['strata']['unbranded']['sov']['total_entity_mentions'] = 4;
+        $normalPayload['monitoring']['strata']['unbranded']['sov']['entities'][1]['mentioned_runs_count'] = 4;
+        $report->snapshot_payload = $normalPayload;
+        $normalHtml = app(\App\Services\Reports\ClientPeriodicReportExporter::class)->toClientHtml($report);
+        $this->assertStringNotContainsString('小样本）', $normalHtml);
+    }
+
     private function forTenant(Tenant $tenant): self
     {
         return $this

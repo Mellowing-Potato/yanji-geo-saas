@@ -1600,7 +1600,8 @@
     if (sel) {
       sel.innerHTML = list.map(function (ex) {
         var cnt = ex.question_count_hint ? (' · 约 ' + ex.question_count_hint + ' 题') : '';
-        return '<option value="' + esc(ex.id) + '">意图报告 #' + esc(ex.id) + cnt + '</option>';
+        var draftSuffix = ex.is_draft ? '（编辑稿 · 需人工复核）' : '';
+        return '<option value="' + esc(ex.id) + '">意图报告 #' + esc(ex.id) + cnt + draftSuffix + '</option>';
       }).join('');
       sel.value = String(list[0].id);
       sel.hidden = false;
@@ -1639,7 +1640,12 @@
         '<span>' + qid + badge + ' ' + esc(it.question) + '<span class="muted">' + clusterText + ' · ' + esc(it.priority || 'P1') + '</span></span>' +
       '</label>';
     }).join('');
-    var sourceNote = data.extraction_source === 'markdown_q_pattern' ? '正文 Q 编号解析' : '结构化题库';
+    var sourceNote = data.extraction_source === 'markdown_q_pattern'
+      ? '正文 Q 编号解析'
+      : (data.extraction_source === 'result_text_json' ? '编辑稿结构化题库' : '结构化题库');
+    var draftBanner = data.is_draft_source
+      ? ('<div class="form-msg warn" role="note">' + esc(data.draft_notice || '该意图挖掘报告为未达正式交付标准的编辑稿，以下候选题目仅供人工复核筛选，导入前请逐条确认。') + '</div>')
+      : '';
     drawer.hidden = false;
     drawer.innerHTML = '<div class="gv-subhead-bar">' +
       '<strong>意图挖掘报告预填清单（' + esc(sourceNote) + ' · 共 ' + fmtInt(items.length) + ' 题，默认优先勾选非品牌泛搜题）</strong>' +
@@ -1648,6 +1654,7 @@
         '<button type="button" class="btn ghost" id="closeIntentPrefillBtn">取消</button>' +
       '</div>' +
     '</div>' +
+    draftBanner +
     '<div class="gv-items-list">' + rowsHtml + '</div>' +
     '<div class="fld-help">导入仅填充当前编辑器草稿（不调用模型、不自动保存）；请逐条复核品牌词标记并勾选确认后再保存版本。</div>';
   }

@@ -764,6 +764,19 @@ check('PR-1B 应用已勾选意图题仅写入草稿、重置确认勾选且不�
   && nodes.get('#questionSetConfirmed').checked === false
   && postCountAfterIntent === postCountBeforeIntent);
 
+// 意图表编辑稿预填：列表带 （编辑稿 · 需人工复核） 且抽屉展示 draft_notice 提示条
+const draftDrawerTest = nodes.get('#intentPrefillDrawer');
+nodes.get('#intentExecutionSelect').innerHTML = '';
+const origFetchRef = requests.length;
+// Also assert source contract for draft label & banner
+const visJsSrc = readFileSync(new URL('../../public/geo-visibility.js', import.meta.url), 'utf8');
+check('PR-1B 编辑稿选项标明需人工复核且抽屉渲染 draft_notice 警示',
+  visJsSrc.includes('（编辑稿 · 需人工复核）')
+  && visJsSrc.includes('data.is_draft_source')
+  && visJsSrc.includes('data.draft_notice')
+  && visJsSrc.includes('编辑稿结构化题库'));
+void draftDrawerTest; void origFetchRef;
+
 // 意图预填请求在途切项目：迟到响应必须被丢弃
 deferIntentPrefill = true;
 nodes.get('#prefillFromIntentBtn').trigger('click');

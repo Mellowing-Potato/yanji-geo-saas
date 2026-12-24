@@ -39,18 +39,24 @@ final class ClientDiagnosisReportRenderer
         $recommendations = $this->plainClientList($report['recommendations'] ?? []);
         $nextActions = $this->plainClientList($report['next_actions'] ?? []);
 
-        $visibilityRuns = $this->loadCompletedVisibilityRuns($project);
+        $allVisibilityRuns = $this->loadCompletedVisibilityRuns($project);
+        $totalVisibilityCount = $allVisibilityRuns->count();
         $brandTerms = $this->brandTerms($project);
-        $unbrandedRuns = $visibilityRuns->filter(fn (AiVisibilityRun $r): bool => ! $r->is_branded)->values();
-        $brandedRuns = $visibilityRuns->filter(fn (AiVisibilityRun $r): bool => (bool) $r->is_branded)->values();
+        $allUnbrandedRuns = $allVisibilityRuns->filter(fn (AiVisibilityRun $r): bool => ! $r->is_branded)->values();
+        $allBrandedRuns = $allVisibilityRuns->filter(fn (AiVisibilityRun $r): bool => (bool) $r->is_branded)->values();
+
+        // 展示卡片与全量 KPI 解耦：KPI 统计全部已完成实测回答，卡片均衡展示最多 16 条（优先覆盖不同问题）。
+        $displayRuns = $this->selectBalancedDisplayRuns($allUnbrandedRuns, $allBrandedRuns, 16);
+        $unbrandedRuns = $displayRuns->filter(fn (AiVisibilityRun $r): bool => ! $r->is_branded)->values();
+        $brandedRuns = $displayRuns->filter(fn (AiVisibilityRun $r): bool => (bool) $r->is_branded)->values();
 
         $siteAudit = $this->loadLatestSiteAudit($project);
         $factSummary = $this->loadFactCardSummary($project);
 
         [$scoreBand, $scoreDesc, $scoreBadgeClass] = $this->scoreBandMeta($score);
 
-        $unbrandedCard = $this->buildUnbrandedStatusCard($unbrandedRuns, $brandTerms);
-        $brandedCard = $this->buildBrandedStatusCard($brandedRuns, $brandTerms, $factSummary);
+        $unbrandedCard = $this->buildUnbrandedStatusCard($allUnbrandedRuns, $brandTerms);
+        $brandedCard = $this->buildBrandedStatusCard($allBrandedRuns, $brandTerms, $factSummary);
         $foundationCard = $this->buildFoundationStatusCard($project, $siteAudit, $factSummary);
 
         $title = "{$brandName} · AI 搜索现状诊断报告";
@@ -106,10 +112,14 @@ final class ClientDiagnosisReportRenderer
         // 第二屏：AI 真实回答现场还原
         $html[] = '<section class="card">';
         $html[] = '<h2>二、AI 真实回答现场还原</h2>';
-        if ($visibilityRuns->isEmpty()) {
+        if ($allVisibilityRuns->isEmpty()) {
             $html[] = '<p class="empty-box">本项目尚未开展 AI 真实提问摸底。建议先用 5–10 个客户最常问的问题跑一轮摸底采样，补齐真实回答与引用来源证据。</p>';
         } else {
-            $html[] = '<p class="hint">以下内容直接来自本项目已完成的 AI 联网回答实测记录，帮助决策者直观看到“客户今天这样问 AI 时，AI 实际怎么说”。</p>';
+            $shownCount = $displayRuns->count();
+            $hintText = $shownCount < $totalVisibilityCount
+                ? "展示最近 {$shownCount} 条代表性实测回答（本项目累计完成 {$totalVisibilityCount} 条实测），帮助决策者直观看到“客户今天这样问 AI 时，AI 实际怎么说”。"
+                : '以下内容直接来自本项目已完成的 AI 联网回答实测记录，帮助决策者直观看到“客户今天这样问 AI 时，AI 实际怎么说”。';
+            $html[] = '<p class="hint">'.$this->esc($hintText).'</p>';
             if ($unbrandedRuns->isNotEmpty()) {
                 $html[] = '<h3 class="sub-heading">2.1 潜在客户按需求找服务商时</h3>';
                 $html[] = $this->renderVisibilityCards($unbrandedRuns, $brandTerms);
@@ -227,14 +237,71 @@ final class ClientDiagnosisReportRenderer
             ->whereNotNull('answer_text')
             ->where('answer_text', '!=', '')
             ->orderByDesc('completed_at')
-            ->orderByDesc('id')
-            ->limit(10);
+            ->orderByDesc('id');
 
         if (Schema::hasTable('ai_visibility_sources')) {
-            $query->with(['sources' => fn ($q) => $q->orderBy('rank')->limit(5)]);
+            $query->with(['sources' => fn ($q) => $q->orderBy('rank')->limit(8)]);
         }
 
         return $query->get();
+    }
+
+    /**
+     * 均衡选取代表性展示回答：优先覆盖所有不同非品牌问题，再补齐同题多引擎与品牌问题。
+     *
+     * @param  Collection<int, AiVisibilityRun>  $unbrandedRuns
+     * @param  Collection<int, AiVisibilityRun>  $brandedRuns
+     * @return Collection<int, AiVisibilityRun>
+     */
+    private function selectBalancedDisplayRuns(Collection $unbrandedRuns, Collection $brandedRuns, int $limit): Collection
+    {
+        $selected = [];
+        $pickedIds = [];
+        $seenUnbrandedQ = [];
+        $seenBrandedQ = [];
+
+        $pick = function (AiVisibilityRun $run) use (&$selected, &$pickedIds, $limit): bool {
+            if (count($selected) >= $limit) {
+                return false;
+            }
+            if (! isset($pickedIds[$run->id])) {
+                $pickedIds[$run->id] = true;
+                $selected[] = $run;
+            }
+
+            return true;
+        };
+
+        foreach ($unbrandedRuns as $run) {
+            $qKey = mb_strtolower(trim((string) $run->question), 'UTF-8');
+            if (! isset($seenUnbrandedQ[$qKey])) {
+                $seenUnbrandedQ[$qKey] = true;
+                if (! $pick($run)) {
+                    return collect($selected);
+                }
+            }
+        }
+        foreach ($brandedRuns as $run) {
+            $qKey = mb_strtolower(trim((string) $run->question), 'UTF-8');
+            if (! isset($seenBrandedQ[$qKey])) {
+                $seenBrandedQ[$qKey] = true;
+                if (! $pick($run)) {
+                    return collect($selected);
+                }
+            }
+        }
+        foreach ($unbrandedRuns as $run) {
+            if (! $pick($run)) {
+                return collect($selected);
+            }
+        }
+        foreach ($brandedRuns as $run) {
+            if (! $pick($run)) {
+                return collect($selected);
+            }
+        }
+
+        return collect($selected);
     }
 
     private function loadLatestSiteAudit(Project $project): ?ProjectSiteAudit
@@ -459,16 +526,27 @@ final class ClientDiagnosisReportRenderer
             $sources = $run->relationLoaded('sources') ? $run->sources : collect();
             if ($sources->isNotEmpty()) {
                 $links = [];
-                foreach ($sources->take(4) as $src) {
+                $seenSourceLabels = [];
+                foreach ($sources as $src) {
                     $label = trim((string) ($src->site_name ?: $src->domain ?: $src->title ?: '参考页面'));
+                    $dedupKey = mb_strtolower($label, 'UTF-8');
+                    if (isset($seenSourceLabels[$dedupKey])) {
+                        continue;
+                    }
+                    $seenSourceLabels[$dedupKey] = true;
                     $safeUrl = ClientPeriodicReportService::sanitizeHttpUrl($src->url ?? null);
                     if ($safeUrl !== null) {
                         $links[] = '<a href="'.$this->esc($safeUrl).'" target="_blank" rel="noopener noreferrer">'.$this->esc($label).'</a>';
                     } else {
                         $links[] = '<span>'.$this->esc($label).'</span>';
                     }
+                    if (count($links) >= 4) {
+                        break;
+                    }
                 }
-                $out[] = '<div class="qa-sources">AI 查资料参考了：'.implode(' · ', $links).'</div>';
+                if ($links !== []) {
+                    $out[] = '<div class="qa-sources">AI 查资料参考了：'.implode(' · ', $links).'</div>';
+                }
             }
             $out[] = '</article>';
         }
