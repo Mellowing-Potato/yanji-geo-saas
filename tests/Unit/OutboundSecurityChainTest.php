@@ -750,4 +750,48 @@ class OutboundSecurityChainTest extends TestCase
         $this->assertBlockedWithReason('encoded_response_forbidden', fn () => $invoke('gzip, deflate', $gz, 4096));
         $this->assertBlockedWithReason('encoded_response_forbidden', fn () => $invoke('gzip', $gz, 4096, true));
     }
+
+    public function test_desktop_mode_allows_official_visibility_hosts_under_proxy_fake_ip_and_blocks_non_desktop_or_mixed_private(): void
+    {
+        $urls = [
+            'https://api.hunyuan.cloud.tencent.com/v1/chat/completions',
+            'https://qianfan.baidubce.com/v2/chat/completions',
+            'https://open.bigmodel.cn/api/paas/v4/chat/completions',
+            'https://api.moonshot.ai/v1/chat/completions',
+        ];
+
+        $this->withPortableDesktopMode(true, function () use ($urls): void {
+            foreach ($urls as $url) {
+                $resolved = $this->client(true, ['198.18.6.72', 'fdfe:dcba:9876::5d8'])->resolveTarget($url);
+                $this->assertSame('198.18.6.72', $resolved->selectedIp);
+            }
+
+            // Mixed real private IP must STILL be blocked even in desktop mode.
+            $this->assertBlockedWithReason(
+                'unsafe_address',
+                fn () => $this->client(true, ['198.18.6.72', '10.0.0.8'])->resolveTarget('https://api.hunyuan.cloud.tencent.com/v1/chat/completions'),
+            );
+
+            // Non-443 port or non-HTTPS scheme must STILL be blocked even for official visibility hosts.
+            $this->assertBlockedWithReason(
+                'unsafe_address',
+                fn () => $this->client(true, ['198.18.6.72'])->resolveTarget('https://api.hunyuan.cloud.tencent.com:8443/v1/chat/completions'),
+            );
+            $this->assertBlockedWithReason(
+                'unsafe_address',
+                fn () => $this->client(true, ['198.18.6.72'])->resolveTarget('http://api.hunyuan.cloud.tencent.com/v1/chat/completions'),
+            );
+        });
+
+        // Non-desktop (multi-tenant / Docker) must STILL block Fake-IP.
+        $this->withPortableDesktopMode(false, function (): void {
+            try {
+                $this->client(true, ['198.18.6.72'])->resolveTarget('https://api.hunyuan.cloud.tencent.com/v1/chat/completions');
+                $this->fail('非桌面单人模式下官方监测域名解析到 Fake-IP 必须继续拦截。');
+            } catch (OutboundRequestBlockedException $e) {
+                $this->assertSame('unsafe_address', $e->reasonCode);
+                $this->assertTrue($e->proxyFakeIp);
+            }
+        });
+    }
 }

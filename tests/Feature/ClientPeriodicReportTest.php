@@ -2092,6 +2092,21 @@ class ClientPeriodicReportTest extends TestCase
         $this->assertSame('通义千问', $qwenCohort['provider_label']);
         $this->assertNull($doubaoCohort['engine_label']);
         $this->assertSame('豆包', $doubaoCohort['provider_label']);
+
+        // Exporter & diagnosis renderer must map all 4 newly added Chinese providers to friendly Chinese labels.
+        $exporter = app(\App\Services\Reports\ClientPeriodicReportExporter::class);
+        $expMethod = new \ReflectionMethod($exporter, 'friendlyEngineLabel');
+        $this->assertSame('腾讯混元联网搜索', $expMethod->invoke($exporter, 'hunyuan'));
+        $this->assertSame('百度千帆联网搜索', $expMethod->invoke($exporter, 'qianfan'));
+        $this->assertSame('智谱清言联网搜索', $expMethod->invoke($exporter, 'bigmodel'));
+        $this->assertSame('Kimi 联网搜索', $expMethod->invoke($exporter, 'moonshot'));
+
+        $diag = app(\App\Services\Reports\ClientDiagnosisReportRenderer::class);
+        $diagMethod = new \ReflectionMethod($diag, 'friendlyEngineName');
+        $this->assertSame('腾讯混元联网回答', $diagMethod->invoke($diag, 'hunyuan'));
+        $this->assertSame('百度千帆联网回答', $diagMethod->invoke($diag, 'qianfan'));
+        $this->assertSame('智谱清言联网回答', $diagMethod->invoke($diag, 'bigmodel'));
+        $this->assertSame('Kimi 联网回答', $diagMethod->invoke($diag, 'moonshot'));
     }
 
     private function forTenant(Tenant $tenant): self

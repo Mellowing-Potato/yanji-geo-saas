@@ -595,6 +595,18 @@ final class ClientDiagnosisReportRenderer
         if (str_contains($lower, 'dashscope') || str_contains($raw, '百炼') || str_contains($raw, '通义')) {
             return '通义联网回答';
         }
+        if (str_contains($lower, 'hunyuan') || str_contains($raw, '混元') || str_contains($raw, '元宝')) {
+            return '腾讯混元联网回答';
+        }
+        if (str_contains($lower, 'qianfan') || str_contains($lower, 'ernie') || str_contains($raw, '千帆') || str_contains($raw, '文心')) {
+            return '百度千帆联网回答';
+        }
+        if (str_contains($lower, 'bigmodel') || str_contains($lower, 'zhipu') || str_contains($lower, 'glm') || str_contains($raw, '智谱')) {
+            return '智谱清言联网回答';
+        }
+        if (str_contains($lower, 'moonshot') || str_contains($lower, 'kimi') || str_contains($raw, '月之暗面')) {
+            return 'Kimi 联网回答';
+        }
         if (str_contains($lower, 'openai')) {
             return 'OpenAI 联网回答';
         }

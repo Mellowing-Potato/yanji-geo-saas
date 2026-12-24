@@ -526,7 +526,33 @@ final class SafeOutboundHttpClient
             && ! $ipLiteral
             && PortableDesktopAccess::enabled()
             && ($this->isOfficialModelPresetEndpoint($scheme, $host, $port)
+                || ($port === 443 && $this->isOfficialVisibilityHost($host))
                 || ($port === 443 && PublicationPlatform::isOfficialDomain($host)));
+    }
+
+    private function isOfficialVisibilityHost(string $host): bool
+    {
+        $groups = config('geo.visibility.provider_allowed_hosts', []);
+        if (! is_array($groups)) {
+            return false;
+        }
+
+        foreach ($groups as $hosts) {
+            if (! is_array($hosts)) {
+                continue;
+            }
+            foreach ($hosts as $entry) {
+                $candidate = rtrim(strtolower(trim((string) $entry)), '.');
+                if ($candidate === '' || str_contains($candidate, '*') || filter_var($candidate, FILTER_VALIDATE_IP) !== false) {
+                    continue;
+                }
+                if ($candidate === $host) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private function isOfficialModelPresetEndpoint(string $scheme, string $host, int $port): bool
