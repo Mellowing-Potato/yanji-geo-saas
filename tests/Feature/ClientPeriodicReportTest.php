@@ -2016,6 +2016,84 @@ class ClientPeriodicReportTest extends TestCase
         $this->assertStringNotContainsString('小样本）', $normalHtml);
     }
 
+    public function test_available_cohorts_prefer_engine_label_and_map_friendly_provider_names(): void
+    {
+        [$tenant, $admin] = $this->createTenantAdmin('cohort-label');
+        $project = $this->createProjectFor($tenant, $admin, '星河传媒测试', '');
+        [$qSet, $qVer] = $this->createQuestionSetVersion($tenant, $project, $admin, '核心题库', 1, [
+            ['key' => 'k1', 'question' => '区域短视频服务怎么选', 'is_branded' => false, 'intent_tier' => 'research'],
+        ]);
+
+        TenantContext::set($tenant);
+        \App\Models\AiVisibilityRun::query()->create([
+            'tenant_id' => $tenant->id,
+            'project_id' => $project->id,
+            'user_id' => $admin->id,
+            'batch_id' => 'batch_label_qwen',
+            'question_index' => 1,
+            'question' => '区域短视频服务怎么选',
+            'question_set_id' => $qSet->id,
+            'question_set_version_id' => $qVer->id,
+            'question_item_key' => 'k1',
+            'intent_tier' => 'research',
+            'is_branded' => false,
+            'sample_no' => 1,
+            'planned_samples' => 1,
+            'locale' => 'zh-CN',
+            'config_version' => 'cfg-qwen-qa-01',
+            'engine_key' => 'qwen',
+            'engine_label' => '通义千问',
+            'protocol_version' => 'v1',
+            'search_performed' => true,
+            'status' => \App\Models\AiVisibilityRun::STATUS_COMPLETED,
+            'provider' => 'qwen',
+            'model' => 'qwen-plus',
+            'answer_text' => '测试回答',
+            'completed_at' => now(),
+        ]);
+        \App\Models\AiVisibilityRun::query()->create([
+            'tenant_id' => $tenant->id,
+            'project_id' => $project->id,
+            'user_id' => $admin->id,
+            'batch_id' => 'batch_label_doubao',
+            'question_index' => 1,
+            'question' => '区域短视频服务怎么选',
+            'question_set_id' => $qSet->id,
+            'question_set_version_id' => $qVer->id,
+            'question_item_key' => 'k1',
+            'intent_tier' => 'research',
+            'is_branded' => false,
+            'sample_no' => 1,
+            'planned_samples' => 1,
+            'locale' => 'zh-CN',
+            'config_version' => 'cfg-doubao-qa-01',
+            'engine_key' => 'doubao',
+            'engine_label' => null,
+            'protocol_version' => 'v1',
+            'search_performed' => true,
+            'status' => \App\Models\AiVisibilityRun::STATUS_COMPLETED,
+            'provider' => 'doubao',
+            'model' => 'doubao-1-5-pro',
+            'answer_text' => '测试回答',
+            'completed_at' => now(),
+        ]);
+        TenantContext::forget();
+
+        Sanctum::actingAs($admin, ['*']);
+        $cohorts = collect($this->forTenant($tenant)
+            ->getJson("/api/v1/projects/{$project->id}/periodic-reports")
+            ->assertOk()
+            ->json('available_cohorts'));
+
+        $qwenCohort = $cohorts->firstWhere('config_version', 'cfg-qwen-qa-01');
+        $doubaoCohort = $cohorts->firstWhere('config_version', 'cfg-doubao-qa-01');
+
+        $this->assertSame('通义千问', $qwenCohort['engine_label']);
+        $this->assertSame('通义千问', $qwenCohort['provider_label']);
+        $this->assertNull($doubaoCohort['engine_label']);
+        $this->assertSame('豆包', $doubaoCohort['provider_label']);
+    }
+
     private function forTenant(Tenant $tenant): self
     {
         return $this

@@ -1025,3 +1025,97 @@ test('client-facing periodic report HTML button requests ?audience=client, guard
   assert.equal(hNoBlob.nodes.periodicReportExportMessage.dataset.variant, 'danger');
   assert.doesNotMatch(hNoBlob.nodes.periodicReportExportMessage.textContent, /已导出/);
 });
+
+test('cohort dropdown prefers engine_label without truncating short slugs and stratum preview flags small samples', async () => {
+  const longHash = 'abcdef1234567890fedcba';
+  const h = createHarness();
+  h.setResponder(async () => ({
+    data: [],
+    latest: null,
+    available_cohorts: [
+      {
+        cohort_key: '1:cfg-doubao-qa-01',
+        question_set_name: '核心题库',
+        version_number: 1,
+        config_version: 'cfg-doubao-qa-01',
+        provider: 'doubao',
+        engine_label: '豆包',
+        provider_label: '豆包',
+        model: 'doubao-1-5-pro',
+        qualified_completed_count: 3,
+        planned_count: 3,
+      },
+      {
+        cohort_key: `1:${longHash}`,
+        question_set_name: '长哈希题库',
+        version_number: 1,
+        config_version: longHash,
+        provider: 'qwen',
+        engine_label: null,
+        provider_label: '通义千问',
+        model: 'qwen-plus',
+        qualified_completed_count: 2,
+        planned_count: 2,
+      },
+    ],
+    available_batches: [],
+  }));
+
+  h.state.selectedProject = { id: 11, name: '星海测试' };
+  await h.GEO.loadProjectPeriodicReports(h.state.selectedProject);
+
+  const selectHtml = h.nodes.periodicReportCohortSelect.innerHTML;
+  assert.match(selectHtml, /豆包（doubao-1-5-pro） · 合格 3\/3 \[cfg-doubao-qa-01\]/);
+  assert.match(selectHtml, /通义千问（qwen-plus） · 合格 2\/2 \[abcdef12\]/);
+  assert.doesNotMatch(selectHtml, /\[cfg-doubao-q\]/);
+
+  // 小样本（total_entity_mentions = 1 < 3）必须提示并标注命中次数
+  const smallReport = sampleReport({ id: 901 });
+  smallReport.snapshot_payload.monitoring.strata.branded = {
+    denominator: { planned_count: 1, qualified_completed_count: 1 },
+    sov: {
+      total_entity_mentions: 1,
+      entities: [
+        {
+          entity_key: 'brand',
+          entity_type: 'brand',
+          name: '青岚协作',
+          configured: true,
+          domains: [],
+          mentioned_runs_count: 1,
+          mention_rate: 1.0,
+          sov: 1.0,
+          answer_citation_rate: null,
+        },
+      ],
+    },
+  };
+  h.GEO.renderSelectedPeriodicReport(smallReport);
+  assert.match(h.nodes.periodicReportSovWrap.innerHTML, /小样本提示：本组仅检出 1 次实体提及/);
+  assert.match(h.nodes.periodicReportSovWrap.innerHTML, /100\.0%（1\/1 次命中 · 小样本）/);
+
+  // 正常样本（>= 3）不得误报小样本
+  const normalReport = sampleReport({ id: 902 });
+  normalReport.snapshot_payload.monitoring.strata.branded = {
+    denominator: { planned_count: 3, qualified_completed_count: 3 },
+    sov: {
+      total_entity_mentions: 4,
+      entities: [
+        {
+          entity_key: 'brand',
+          entity_type: 'brand',
+          name: '青岚协作',
+          configured: true,
+          domains: [],
+          mentioned_runs_count: 4,
+          mention_rate: 1.0,
+          sov: 1.0,
+          answer_citation_rate: null,
+        },
+      ],
+    },
+  };
+  h.GEO.renderSelectedPeriodicReport(normalReport);
+  assert.doesNotMatch(h.nodes.periodicReportSovWrap.innerHTML, /小样本提示/);
+  assert.doesNotMatch(h.nodes.periodicReportSovWrap.innerHTML, /次命中 · 小样本/);
+});

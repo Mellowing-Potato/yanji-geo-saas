@@ -172,12 +172,13 @@
       `<option value="">自动识别本周期唯一同口径切片（无样本标监测缺数）</option>`,
       ...availableCohorts.map((cohort) => {
         const key = String(cohort.cohort_key || "");
-        const providerLabel = String(cohort.provider_label || cohort.provider || "").trim();
+        const providerLabel = String(cohort.engine_label || cohort.provider_label || cohort.provider || "").trim();
         const modelLabel = String(cohort.model || "").trim();
         const engineDesc = providerLabel && modelLabel
           ? `${providerLabel}（${modelLabel}）`
           : (providerLabel || modelLabel || `配置 ${cohort.config_version}`);
-        const cfgShort = cohort.config_version ? String(cohort.config_version).slice(0, 12) : "";
+        const cfgRaw = cohort.config_version ? String(cohort.config_version).trim() : "";
+        const cfgShort = cfgRaw.length <= 16 ? cfgRaw : cfgRaw.slice(0, 8);
         const label = `${cohort.question_set_name || "固定问集"} · v${cohort.version_number ?? "?"} · ${engineDesc} · 合格 ${fmtNum(cohort.qualified_completed_count)}/${fmtNum(cohort.planned_count)}${cfgShort ? ` [${cfgShort}]` : ""}`;
         return `<option value="${esc(key)}">${esc(label)}</option>`;
       }),
@@ -457,14 +458,27 @@
       return `<div class="pr-subbox"><h4>${esc(title)}</h4><p class="pr-hint">缺数 / 无样本。</p></div>`;
     }
 
+    const totalMentionsRaw = stratum?.sov?.total_entity_mentions;
+    const totalMentions = Number.isFinite(Number(totalMentionsRaw)) && totalMentionsRaw !== null && totalMentionsRaw !== ""
+      ? Number(totalMentionsRaw)
+      : entities.reduce((sum, ent) => sum + Number(ent?.mentioned_runs_count ?? ent?.mention_count ?? 0), 0);
+    const isSmallSample = totalMentions > 0 && totalMentions < 3;
+    const smallSampleHint = isSmallSample
+      ? `<p class="pr-hint">小样本提示：本组仅检出 ${esc(fmtNum(totalMentions))} 次实体提及，样本 SOV 波动较大，请结合提及率综合判断。</p>`
+      : "";
+
     const rows = entities.map((ent) => {
       const role = ent.entity_type === "brand" ? "本品牌" : "竞品";
       const mentionText = ent.configured
         ? fmtRate(ent.mention_rate, "无样本")
         : "未配置";
-      const sovText = ent.configured
+      const hits = Number(ent?.mentioned_runs_count ?? ent?.mention_count ?? 0);
+      let sovText = ent.configured
         ? fmtRate(ent.sov, "无样本")
         : "未配置";
+      if (ent.configured && isSmallSample && hits > 0 && Number(ent.sov) > 0) {
+        sovText += `（${hits}/${totalMentions} 次命中 · 小样本）`;
+      }
       const citText = Array.isArray(ent.domains) && ent.domains.length > 0
         ? fmtRate(ent.answer_citation_rate, "无样本")
         : "未确认域名";
@@ -480,6 +494,7 @@
     return `<div class="pr-subbox">
       <h4>${esc(title)}</h4>
       <p class="pr-hint">计划 ${esc(fmtNum(planned))} · 合格联网回答 ${esc(fmtNum(qualified))}（样本回答声量，非市场份额）</p>
+      ${smallSampleHint}
       <div class="md-tablewrap">
         <table class="md-table">
           <thead><tr><th>实体</th><th>提及率</th><th>样本 SOV</th><th>正文引用率</th></tr></thead>

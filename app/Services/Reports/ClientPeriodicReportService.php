@@ -71,13 +71,23 @@ final class ClientPeriodicReportService
         $cohortsSummary = $this->analyticsService->cohortsSummary($project);
         $availableCohorts = array_map(static function (array $cohort): array {
             $denom = is_array($cohort['denominator'] ?? null) ? $cohort['denominator'] : [];
-            $provider = (string) ($cohort['provider'] ?? '');
-            $providerLabel = match (strtolower(trim($provider))) {
-                'volces' => '火山方舟（豆包）',
-                'dashscope' => '阿里云百炼（通义）',
-                'openai' => 'OpenAI',
-                default => $provider,
-            };
+            $engineLabel = trim((string) ($cohort['engine_label'] ?? ''));
+            $provider = trim((string) ($cohort['provider'] ?? ''));
+            $providerLabel = $engineLabel !== ''
+                ? $engineLabel
+                : match (strtolower($provider)) {
+                    'volces' => '火山方舟（豆包）',
+                    'volcengine', 'ark', 'doubao' => '豆包',
+                    'dashscope' => '阿里云百炼（通义）',
+                    'alibaba', 'qwen', 'tongyi' => '通义千问',
+                    'deepseek' => 'DeepSeek',
+                    'moonshot', 'kimi' => 'Kimi',
+                    'zhipu', 'glm' => '智谱清言',
+                    'openai' => 'OpenAI',
+                    'gemini', 'google' => 'Gemini',
+                    'anthropic', 'claude' => 'Claude',
+                    default => $provider,
+                };
 
             return [
                 'cohort_key' => (string) ($cohort['cohort_key'] ?? ''),
@@ -88,6 +98,7 @@ final class ClientPeriodicReportService
                 'locale' => $cohort['locale'] ?? 'zh-CN',
                 'config_version' => $cohort['config_version'] ?? null,
                 'provider' => $cohort['provider'] ?? null,
+                'engine_label' => $engineLabel !== '' ? $engineLabel : null,
                 'provider_label' => $providerLabel !== '' ? $providerLabel : null,
                 'model' => $cohort['model'] ?? null,
                 'batch_count' => (int) ($cohort['batch_count'] ?? 0),
