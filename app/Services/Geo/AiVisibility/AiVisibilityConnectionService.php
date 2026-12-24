@@ -675,8 +675,10 @@ final class AiVisibilityConnectionService
             ]);
         }
 
+        $endpointPath = $this->config->endpointPathForProvider($provider);
+
         try {
-            $this->config->policyForProvider($provider)->assertAllowed($baseUrl.'/responses');
+            $this->config->policyForProvider($provider)->assertAllowed($baseUrl.$endpointPath);
         } catch (\InvalidArgumentException) {
             throw ValidationException::withMessages([
                 'base_url' => '监测地址必须使用 HTTPS，且严格匹配所选供应商（'.$this->config->providerLabel($provider).'）的官方主机白名单。',
@@ -684,7 +686,7 @@ final class AiVisibilityConnectionService
         }
 
         try {
-            $this->outbound->withEnforcement()->resolveTarget($baseUrl.'/responses');
+            $this->outbound->withEnforcement()->resolveTarget($baseUrl.$endpointPath);
         } catch (OutboundRequestBlockedException $e) {
             throw ValidationException::withMessages([
                 'base_url' => $e->proxyFakeIp

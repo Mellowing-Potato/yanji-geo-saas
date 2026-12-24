@@ -69,7 +69,7 @@
 <main class="wrap">
     <div class="view-title">
         <h1>智能回答可见性</h1>
-        <span class="vt-sub" id="gvSub">当前接入豆包（支持配置阿里云百炼与 OpenAI 官方联网引擎），监测品牌在 AI 回答里的曝光与信源</span>
+        <span class="vt-sub" id="gvSub">当前接入豆包（支持配置阿里云百炼、腾讯混元、百度千帆、智谱清言、月之暗面 Kimi 与 OpenAI 官方联网引擎），监测品牌在 AI 回答里的曝光与信源</span>
     </div>
     <p class="monitoring-scope">这里观察品牌是否出现在智能回答及其信源中；结果与站点的爬虫访问量分别统计。</p>
 
@@ -240,6 +240,10 @@
                             <select id="engineConnProvider">
                                 <option value="volces">火山方舟（豆包 Responses）</option>
                                 <option value="dashscope">阿里云百炼（通义 Responses）</option>
+                                <option value="hunyuan">腾讯混元（元宝联网增强）</option>
+                                <option value="qianfan">百度千帆（文心联网搜索）</option>
+                                <option value="bigmodel">智谱清言（GLM 联网搜索）</option>
+                                <option value="moonshot">月之暗面（Kimi 内置联网）</option>
                                 <option value="openai">OpenAI（Responses）</option>
                             </select>
                         </label>

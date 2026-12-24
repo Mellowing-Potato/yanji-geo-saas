@@ -14,7 +14,7 @@ use App\Services\Outbound\SecureHttpFactory;
  */
 final class VisibilityAdapterRegistry
 {
-    public const SUPPORTED_PROVIDERS = ['volces', 'dashscope', 'openai'];
+    public const SUPPORTED_PROVIDERS = ['volces', 'dashscope', 'hunyuan', 'qianfan', 'bigmodel', 'moonshot', 'openai'];
 
     public function __construct(
         private readonly AiVisibilityConfigurationResolver $config,
@@ -46,6 +46,34 @@ final class VisibilityAdapterRegistry
                 normalizer: app(AiVisibilityResultNormalizer::class),
             ),
             'dashscope' => new DashScopeResponsesVisibilityAdapter(
+                outbound: $outbound,
+                http: $http,
+                config: $this->config,
+                endpointPolicy: $policy,
+                publishTimeParser: app(ArkPublishTimeParser::class),
+            ),
+            'hunyuan' => new HunyuanVisibilityAdapter(
+                outbound: $outbound,
+                http: $http,
+                config: $this->config,
+                endpointPolicy: $policy,
+                publishTimeParser: app(ArkPublishTimeParser::class),
+            ),
+            'qianfan' => new QianfanVisibilityAdapter(
+                outbound: $outbound,
+                http: $http,
+                config: $this->config,
+                endpointPolicy: $policy,
+                publishTimeParser: app(ArkPublishTimeParser::class),
+            ),
+            'bigmodel' => new BigModelVisibilityAdapter(
+                outbound: $outbound,
+                http: $http,
+                config: $this->config,
+                endpointPolicy: $policy,
+                publishTimeParser: app(ArkPublishTimeParser::class),
+            ),
+            'moonshot' => new MoonshotVisibilityAdapter(
                 outbound: $outbound,
                 http: $http,
                 config: $this->config,
