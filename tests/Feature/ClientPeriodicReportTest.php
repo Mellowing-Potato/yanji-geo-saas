@@ -1814,7 +1814,7 @@ class ClientPeriodicReportTest extends TestCase
 
         // 注入一条遗留 skill_name = 'GEO MVP Analysis' 的已完成执行记录，验证归一化。
         TenantContext::set($tenantA);
-        SkillExecution::query()->create([
+        SkillExecution::forceCreate([
             'tenant_id' => $tenantA->id,
             'project_id' => $projectA->id,
             'user_id' => $adminA->id,
@@ -1822,8 +1822,10 @@ class ClientPeriodicReportTest extends TestCase
             'skill_name' => 'GEO MVP Analysis',
             'category' => 'geo-strategy',
             'status' => 'completed',
+            'input_data' => [],
+            'output_data' => [],
             'created_at' => $inPeriodAt,
-            'completed_at' => $inPeriodAt->addMinutes(2),
+            'updated_at' => $inPeriodAt,
         ]);
         TenantContext::forget();
 
