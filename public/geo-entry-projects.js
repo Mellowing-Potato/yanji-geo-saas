@@ -277,7 +277,10 @@
     if (!host) return;
     const query = document.getElementById("directoryProjectSearch")?.value || "";
     const projects = matchingProjects(query);
-    host.replaceChildren(...projects.map(project => projectChoiceButton(project)));
+    host.replaceChildren(...projects.map(project => {
+      const btn = projectChoiceButton(project);
+      return globalThis.GEO?.wrapDirectoryProjectCard ? globalThis.GEO.wrapDirectoryProjectCard(project, btn) : btn;
+    }));
     if (!projects.length) {
       const empty = document.createElement("p");
       empty.className = "muted";
@@ -539,19 +542,18 @@
     const p = state.selectedProject;
     const contextName = document.getElementById("pcName");
     const contextMeta = document.getElementById("pcMeta");
-    const settingsName = document.getElementById("projectSettingsName");
-    if (settingsName) settingsName.textContent = p?.name || "";
-    if (contextName) contextName.textContent = p?.name || (p ? "未命名项目" : "还没有项目");
+    const displayName = p ? (p.name || "未命名项目") : "";
+    globalThis.GEO?.syncProjectTargetLabels?.(p);
+    if (contextName) contextName.textContent = displayName || "还没有项目";
     if (contextMeta) contextMeta.textContent = p ? computeStageBadge(p) : "创建第一个项目开始";
     if (!nameEl || !metaEl) return;
-    const settingsButton = document.getElementById("projectCardSettings");
-    if (settingsButton) settingsButton.disabled = !p;
+    nameEl.title = displayName;
     if (!p) {
       nameEl.textContent = "还没有项目";
       metaEl.textContent = "创建第一个项目开始";
       return;
     }
-    nameEl.textContent = p.name || "未命名项目";
+    nameEl.textContent = displayName;
     const stage = Number(p.current_stage);
     metaEl.textContent = Number.isInteger(stage) && stage >= 0 && stage <= 5
       ? `阶段 ${stage + 1}/6 · ${STAGE_FULL_LABELS[stage]}` : "阶段 —";
@@ -572,13 +574,11 @@
   document.getElementById("pcContext")?.addEventListener("click", event => {
     if (event.target.closest("#projectNavList [data-project-id], #newProjectButton, #projectCardAllProjects")) closeProjectSwitcher();
   });
-  ["projectCardSettings", "projectSettingsButton"].forEach(id => document.getElementById(id)?.addEventListener("click", () => {
+  document.getElementById("projectSettingsButton")?.addEventListener("click", () => {
     if (!state.selectedProject) return;
-    cancelProjectNavigation();
-    closeProjectSwitcher();
-    openWorkspaceView("projects/settings");
+    cancelProjectNavigation(); closeProjectSwitcher(); openWorkspaceView("projects/settings");
     document.getElementById("projectSettingsTitle")?.focus();
-  }));
+  });
   document.getElementById("projectSettingsBackButton")?.addEventListener("click", () => openWorkspaceView("projects"));
   document.addEventListener("pointerdown", event => {
     if (!document.getElementById("pcContext")?.contains(event.target)) closeProjectSwitcher();
@@ -1044,6 +1044,7 @@
     startAnalysisFromProject,
     saveSettings,
     deleteSelectedProject,
+    ensureTrashRetention,
     loadProjectTrash,
     trashRetentionDays,
   });

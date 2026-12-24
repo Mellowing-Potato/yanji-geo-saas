@@ -88,9 +88,10 @@
                                 <input id="projectNavSearch" type="search" placeholder="搜索项目名称" autocomplete="off">
                                 <div id="projectNavList" aria-label="所有项目"></div>
                                 <p id="projectNavMessage" class="project-nav-message" role="status"></p>
-                                <button class="project-nav-action" id="projectCardAllProjects" type="button" data-shell-view="projects/list">全部项目</button>
-                                <button class="project-nav-action" id="newProjectButton" type="button">＋ 新建项目</button>
-                                <button class="project-nav-action" id="projectCardSettings" type="button">项目设置</button>
+                                <div class="project-nav-footer">
+                                    <button class="project-nav-action" id="projectCardAllProjects" type="button" data-shell-view="projects/list">全部项目</button>
+                                    <button class="project-nav-action" id="newProjectButton" type="button">＋ 新建项目</button>
+                                </div>
                             </div>
                         </div>
                     @include('partials.workspace-nav', ['mode' => 'spa'])
@@ -307,6 +308,7 @@
             在**自己加载时**解构这三个名字（解构发生在加载期，不是调用期）。
             以后再有"A 块加载时解构 B 块提供的名字"的依赖，就把提供方排到前面来。 --}}
     <script src="/geo-entry-projects.js?v={{ \App\Support\PublicAssetVersion::for('geo-entry-projects.js') }}" defer></script>
+    <script src="/geo-project-directory.js?v={{ \App\Support\PublicAssetVersion::for('geo-project-directory.js') }}" defer></script>
     <script src="/geo-entry-project-home.js?v={{ \App\Support\PublicAssetVersion::for('geo-entry-project-home.js') }}" defer></script>
     <script src="/geo-entry-reports.js?v={{ \App\Support\PublicAssetVersion::for('geo-entry-reports.js') }}" defer></script>
     <script src="/geo-entry-skills.js?v={{ \App\Support\PublicAssetVersion::for('geo-entry-skills.js') }}" defer></script>
