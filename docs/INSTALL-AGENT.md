@@ -4,7 +4,7 @@
 
 “本机”指用户指定的目标电脑。智能体在云端容器或远程沙箱中能运行命令，不代表已连接用户的电脑；未连接目标环境时，按“无本机执行能力”交付步骤，不能把沙箱里的安装或服务状态当作用户电脑已安装成功。用户明确选择服务器自部署时，以该服务器为目标环境，并保留账号登录流程。
 
-**适用范围：当前线上已发布正式包为 `v0.6.0`（构建源 `e7b7786717fb9379a90630cb8cfce9e179c0b5cc`，清单 SHA-256 `9b74a442557740cc176b9816abdbec09b6b9894355e3200cfca27300fa9dbc7d`）。仓库根目录提供 `install.ps1` / `install.cmd`（Windows）与 `install.sh`（macOS/Linux），与标准一行在线命令一样支持首次安装、同版本免重复下载秒开以及已有旧版实例自动停写备份+跨版本平滑升级（失败自动回滚），后台托管进程在 macOS/Linux（双 `fork` + 抗 `SIGHUP` + 关闭继承 FD）与 Windows（三级脱离宿主 Job Object）均与智能体单步命令解耦，并采用无壳层 `yanji:scheduler` 即时写入心跳（避免 Windows `cmd.exe` 二次套壳）。在 `v0.1.2+` 本机单人模式下，人类可直接通过系统浏览器打开 `http://127.0.0.1:<端口>` 进入工作台，或双击本机快捷入口 / 运行 `open` 自动拉起服务并打开浏览器。本轮 `v0.6.0` 已通过 macOS/Windows 各两项（全新与中断接续）全部四项标准公开入口一次全绿验收；未实测国内发布渠道真实账号、带杀软/沙箱的 Windows 个人机实机升级、Windows/Linux 实机 GUI、特定智能体产品、非 Magpie 第三方直连模型轻改、OpenAI 真实付费 API 与线上 Webhook 投递仍未跑。** 当前正式安装命令、摘要及验收范围见官方在线 [PORTABLE.md](https://github.com/Mellowing-Potato/yanji-geo-saas/blob/main/PORTABLE.md) 与 [CHANGELOG.md](https://github.com/Mellowing-Potato/yanji-geo-saas/blob/main/CHANGELOG.md)。包内说明可能停留在构建时状态，以在线说明及精确发行证据为准。
+**适用范围：当前线上已发布正式包为 `v0.6.2`（构建源 `6c15c2de318392e85df7fd58982c3cb4eb4e8ed4`，清单 SHA-256 `1dc93e7a8217c9f07cb24d86dc72ec31ddf9c08ec49db4c81a4d62c86f34446e`）。仓库根目录提供 `install.ps1` / `install.cmd`（Windows）与 `install.sh`（macOS/Linux），与标准一行在线命令一样支持首次安装、同版本免重复下载秒开以及已有旧版实例自动停写备份+跨版本平滑升级（失败自动回滚），后台托管进程在 macOS/Linux（双 `fork` + 抗 `SIGHUP` + 关闭继承 FD）与 Windows（三级脱离宿主 Job Object）均与智能体单步命令解耦，并采用无壳层 `yanji:scheduler` 即时写入心跳（避免 Windows `cmd.exe` 二次套壳）。在 `v0.1.2+` 本机单人模式下，人类可直接通过系统浏览器打开 `http://127.0.0.1:<端口>` 进入工作台，或双击本机快捷入口 / 运行 `open` 自动拉起服务并打开浏览器。本轮 `v0.6.2` 已通过 macOS/Windows 各两项（全新与中断接续）全部四项标准公开入口验收；未实测国内发布渠道真实账号、带杀软/沙箱的 Windows 个人机实机升级、Windows/Linux 实机 GUI、特定智能体产品、真实付费 LLM 重跑诊断提示词、公网客户官网/外链实抓、OpenAI 真实付费 API 与线上 Webhook 投递仍未跑。** 当前正式安装命令、摘要及验收范围见官方在线 [PORTABLE.md](https://github.com/Mellowing-Potato/yanji-geo-saas/blob/main/PORTABLE.md) 与 [CHANGELOG.md](https://github.com/Mellowing-Potato/yanji-geo-saas/blob/main/CHANGELOG.md)。包内说明可能停留在构建时状态，以在线说明及精确发行证据为准。
 
 ## 安装与使用入口
 
@@ -20,29 +20,29 @@
 3. 服务启动就绪后：在 `v0.1.2+` 本机单人模式下，人类可直接在本机系统浏览器打开 `http://127.0.0.1:<端口>` 进入工作台，或双击“言及工作台”快捷入口 / 运行 `open` 自动拉起服务并打开浏览器（若用户开启了本地代理，提醒将 `127.0.0.1` 设为直连绕过代理）；若目标环境仍运行旧版 `v0.1.1` 包，则通过本机入口或 `open` 打开系统默认浏览器。
 4. 确认服务状态，并提示用户在系统浏览器确认进入工作台后，完成使用交付。
 
-普通使用者和智能体共用以下 `v0.6.0` 标准便携安装入口。在线和先下载再安装均使用同一正式发行及已核对的清单摘要。
+普通使用者和智能体共用以下 `v0.6.2` 标准便携安装入口。在线和先下载再安装均使用同一正式发行及已核对的清单摘要。
 
 ```sh
 # macOS Apple Silicon / Linux x86_64、ARM64
-curl -fsSL https://github.com/Mellowing-Potato/yanji-geo-saas/releases/download/v0.6.0/get-yanji.sh | sh
+curl -fsSL https://github.com/Mellowing-Potato/yanji-geo-saas/releases/download/v0.6.2/get-yanji.sh | sh
 ```
 
 ```powershell
 # Windows x64 普通 PowerShell 5.1 / 7（不要用管理员模式或 cmd.exe）
-irm https://github.com/Mellowing-Potato/yanji-geo-saas/releases/download/v0.6.0/get-yanji.ps1 | iex
+irm https://github.com/Mellowing-Potato/yanji-geo-saas/releases/download/v0.6.2/get-yanji.ps1 | iex
 ```
 
-也可先下载再安装：从同一正式 Release（或用户已下载的可信离线渠道）取得 `SHA256SUMS`、本系统的 `install-local.sh` / `install-local.ps1` 和对应平台安装包（Windows 为 `yanji-windows-x86_64.zip`，macOS Apple Silicon 为 `yanji-macos-arm64.tar.gz`，Linux 为 `yanji-linux-x86_64.tar.gz` 或 `yanji-linux-aarch64.tar.gz`），三者保留原名放在同一目录，无需手动解压。安装器可按本地清单使用同目录的平台包，不会重复下载该大包；仓库 **Code → Download ZIP** 只是源码。具体文件与当前可信摘要见 [标准本地安装步骤](../PORTABLE.md#安装)。**先 `cd` 进入存放这 3 个文件的目录**（切勿停留在 `C:\Windows\system32`），再直接执行对应 `v0.6.0` 命令（或将自定义版本路径与摘要赋值给 `YANJI_RELEASE_MANIFEST` / `YANJI_RELEASE_SHA256` 后传入）：
+也可先下载再安装：从同一正式 Release（或用户已下载的可信离线渠道）取得 `SHA256SUMS`、本系统的 `install-local.sh` / `install-local.ps1` 和对应平台安装包（Windows 为 `yanji-windows-x86_64.zip`，macOS Apple Silicon 为 `yanji-macos-arm64.tar.gz`，Linux 为 `yanji-linux-x86_64.tar.gz` 或 `yanji-linux-aarch64.tar.gz`），三者保留原名放在同一目录，无需手动解压。安装器可按本地清单使用同目录的平台包，不会重复下载该大包；仓库 **Code → Download ZIP** 只是源码。具体文件与当前可信摘要见 [标准本地安装步骤](../PORTABLE.md#安装)。**先 `cd` 进入存放这 3 个文件的目录**（切勿停留在 `C:\Windows\system32`），再直接执行对应 `v0.6.2` 命令（或将自定义版本路径与摘要赋值给 `YANJI_RELEASE_MANIFEST` / `YANJI_RELEASE_SHA256` 后传入）：
 
 ```sh
 # macOS Apple Silicon（若文件经浏览器手动下载，先清隔离属性）与 Linux
 # xattr -dr com.apple.quarantine ./SHA256SUMS ./install-local.sh ./yanji-macos-arm64.tar.gz 2>/dev/null || true
-sh ./install-local.sh --manifest ./SHA256SUMS --manifest-sha256 9b74a442557740cc176b9816abdbec09b6b9894355e3200cfca27300fa9dbc7d
+sh ./install-local.sh --manifest ./SHA256SUMS --manifest-sha256 1dc93e7a8217c9f07cb24d86dc72ec31ddf9c08ec49db4c81a4d62c86f34446e
 ```
 
 ```powershell
 # Windows x64 普通 PowerShell（先 cd 到存放 3 个文件的目录，如 cd "$HOME\Downloads"）
-powershell -NoProfile -ExecutionPolicy Bypass -File .\install-local.ps1 -Manifest .\SHA256SUMS -ManifestSha256 9b74a442557740cc176b9816abdbec09b6b9894355e3200cfca27300fa9dbc7d
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install-local.ps1 -Manifest .\SHA256SUMS -ManifestSha256 1dc93e7a8217c9f07cb24d86dc72ec31ddf9c08ec49db4c81a4d62c86f34446e
 ```
 
 在线和先下载后安装都使用同一正式发行及其配套清单，不另设智能体专用下载渠道；不能混用重发前后的文件或摘要。Docker 安装则在已安装并运行 Docker 的本机，依次执行 `git clone https://github.com/Mellowing-Potato/yanji-geo-saas.git yanji`、`cd yanji`、`bash scripts/install.sh`，由使用者完成管理员登录设置。
