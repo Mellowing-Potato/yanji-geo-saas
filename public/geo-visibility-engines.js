@@ -1,7 +1,7 @@
 /* ============================================================================
    GEO-01：多引擎 AI 可见性监测连接管理、实时预算冻结与同问题并排对比模块（geo-visibility-engines.js）
    红线遵守：
-     - 仅允许官方 Responses 联网搜索连接（volces / dashscope / openai）；
+     - 仅允许官方联网搜索连接（volces / dashscope / hunyuan / qianfan / bigmodel / moonshot / openai）；
      - 界面仅展示脱敏密钥（如 sk-...xxxx），新增或编辑绝不自动启用、绝不自动发起付费探针；
      - 未知状态（503 / reconciliation_required）绝不自动重试，计入今日已用预算；
      - 实时冻结公式「问题数 × 引擎数 × 重复采样次数 = 总计划调用数」，超当日剩余硬上限禁用提交；
@@ -26,6 +26,30 @@
       baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
       model: 'qwen3.7-plus',
       hostHint: '允许主机：dashscope.aliyuncs.com、dashscope-intl.aliyuncs.com、*.maas.aliyuncs.com（HTTPS）'
+    },
+    hunyuan: {
+      name: '腾讯混元（元宝）',
+      baseUrl: 'https://api.hunyuan.cloud.tencent.com/v1',
+      model: 'hunyuan-turbos-latest',
+      hostHint: '允许主机：api.hunyuan.cloud.tencent.com（官方 HTTPS 联网增强 + citation + search_info）'
+    },
+    qianfan: {
+      name: '百度千帆（文心）',
+      baseUrl: 'https://qianfan.baidubce.com/v2',
+      model: 'ernie-4.5-turbo-128k',
+      hostHint: '允许主机：qianfan.baidubce.com（官方 HTTPS V2 联网搜索）'
+    },
+    bigmodel: {
+      name: '智谱清言（GLM）',
+      baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
+      model: 'glm-4-plus',
+      hostHint: '允许主机：open.bigmodel.cn（官方 HTTPS tools.web_search）'
+    },
+    moonshot: {
+      name: '月之暗面（Kimi）',
+      baseUrl: 'https://api.moonshot.cn/v1',
+      model: 'moonshot-v1-auto',
+      hostHint: '允许主机：api.moonshot.cn、api.moonshot.ai（官方 HTTPS 内置 $web_search 多轮闭环）'
     },
     openai: {
       name: 'OpenAI Responses',
@@ -102,7 +126,7 @@
       used_today: 0,
       remaining_today: Math.max(1, Number(CFG.dailyMaxCalls) || 200),
       unknown_today: 0,
-      max_engines_per_batch: Math.max(1, Math.min(8, Number(CFG.maxEnginesPerBatch) || 4))
+      max_engines_per_batch: Math.max(1, Math.min(8, Number(CFG.maxEnginesPerBatch) || 7))
     },
     selectedIds: [],
     hasInitializedSelection: false,
@@ -311,7 +335,7 @@
     if (!host) return;
     if (!state.connections.length) {
       host.innerHTML = '<div class="state-tpl"><div class="st-icon">○</div><h3>当前工作区暂无多引擎监测连接</h3>' +
-        '<p>点击右上角「新增监测连接」配置豆包、阿里云百炼或 OpenAI 官方联网搜索连接（密钥加密保存，不会自动发起付费探针）。</p></div>';
+        '<p>点击右上角「新增监测连接」配置豆包、阿里云百炼、腾讯混元、百度千帆、智谱清言、月之暗面 Kimi 或 OpenAI 官方联网搜索连接（密钥加密保存，不会自动发起付费探针）。</p></div>';
       return;
     }
 
@@ -988,7 +1012,7 @@
         '<div class="gv-sov-stack">' +
           '<div class="gv-cmp-disclaimer"><strong>采样边界声明：</strong>' + esc(disclaimer) + '。</div>' +
           '<div class="state-tpl"><div class="st-icon">○</div><h3>当前项目暂无多引擎对比记录</h3>' +
-          '<p>前往「发起监测」勾选 1–4 个已启用的官方联网引擎（豆包 / 阿里云百炼 / OpenAI）执行采样，这里将按同一问题并排对照各引擎证据。</p></div>' +
+          '<p>前往「发起监测」勾选已启用的官方联网引擎（豆包 / 百炼 / 混元 / 千帆 / 智谱 / Kimi / OpenAI）执行采样，这里将按同一问题并排对照各引擎证据。</p></div>' +
         '</div>';
       return;
     }

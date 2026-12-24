@@ -34,6 +34,11 @@ final readonly class VisibilityConnectionTarget
         return rtrim($this->baseUrl, '/').'/responses';
     }
 
+    public function chatCompletionsEndpoint(): string
+    {
+        return rtrim($this->baseUrl, '/').'/chat/completions';
+    }
+
     /**
      * @return array<string, mixed>
      */

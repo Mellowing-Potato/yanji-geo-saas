@@ -16,7 +16,7 @@ class AiVisibilityConnection extends Model
 
     protected $table = 'ai_visibility_connections';
 
-    public const PROVIDERS = ['volces', 'dashscope', 'openai'];
+    public const PROVIDERS = ['volces', 'dashscope', 'hunyuan', 'qianfan', 'bigmodel', 'moonshot', 'openai'];
 
     public const TEST_STATUS_PASSED = 'passed';
 

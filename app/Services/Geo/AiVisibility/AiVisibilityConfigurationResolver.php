@@ -34,6 +34,23 @@ final class AiVisibilityConfigurationResolver
         'api.openai.com',
     ];
 
+    private const DEFAULT_HUNYUAN_HOSTS = [
+        'api.hunyuan.cloud.tencent.com',
+    ];
+
+    private const DEFAULT_QIANFAN_HOSTS = [
+        'qianfan.baidubce.com',
+    ];
+
+    private const DEFAULT_BIGMODEL_HOSTS = [
+        'open.bigmodel.cn',
+    ];
+
+    private const DEFAULT_MOONSHOT_HOSTS = [
+        'api.moonshot.cn',
+        'api.moonshot.ai',
+    ];
+
     public function enabled(): bool
     {
         return (bool) config('geo.visibility_panel_enabled', false);
@@ -315,7 +332,7 @@ final class AiVisibilityConfigurationResolver
 
     public function maxEnginesPerBatch(): int
     {
-        return max(1, min(8, (int) config('geo.visibility.max_engines_per_batch', 4)));
+        return max(1, min(8, (int) config('geo.visibility.max_engines_per_batch', 7)));
     }
 
     public function dailyMaxCalls(): int
@@ -432,8 +449,36 @@ final class AiVisibilityConfigurationResolver
                 config('geo.visibility.provider_allowed_hosts.openai', self::DEFAULT_OPENAI_HOSTS),
             );
         }
+        if ($provider === 'hunyuan') {
+            return $this->normalizeHostList(
+                config('geo.visibility.provider_allowed_hosts.hunyuan', self::DEFAULT_HUNYUAN_HOSTS),
+            );
+        }
+        if ($provider === 'qianfan') {
+            return $this->normalizeHostList(
+                config('geo.visibility.provider_allowed_hosts.qianfan', self::DEFAULT_QIANFAN_HOSTS),
+            );
+        }
+        if ($provider === 'bigmodel') {
+            return $this->normalizeHostList(
+                config('geo.visibility.provider_allowed_hosts.bigmodel', self::DEFAULT_BIGMODEL_HOSTS),
+            );
+        }
+        if ($provider === 'moonshot') {
+            return $this->normalizeHostList(
+                config('geo.visibility.provider_allowed_hosts.moonshot', self::DEFAULT_MOONSHOT_HOSTS),
+            );
+        }
 
         return [];
+    }
+
+    public function endpointPathForProvider(string $provider): string
+    {
+        return match (strtolower(trim($provider))) {
+            'hunyuan', 'qianfan', 'bigmodel', 'moonshot' => '/chat/completions',
+            default => '/responses',
+        };
     }
 
     public function policyForProvider(string $provider): AiProviderEndpointPolicy
@@ -446,6 +491,10 @@ final class AiVisibilityConfigurationResolver
         return match (strtolower(trim($provider))) {
             'volces' => 'ark_responses_v1',
             'dashscope' => 'dashscope_responses_v1',
+            'hunyuan' => 'hunyuan_chat_search_v1',
+            'qianfan' => 'qianfan_chat_search_v1',
+            'bigmodel' => 'bigmodel_chat_search_v1',
+            'moonshot' => 'moonshot_builtin_search_v1',
             'openai' => 'openai_responses_v1',
             default => 'responses_v1',
         };
@@ -456,6 +505,10 @@ final class AiVisibilityConfigurationResolver
         return match (strtolower(trim($provider))) {
             'volces' => '火山方舟（豆包）',
             'dashscope' => '阿里云百炼（通义）',
+            'hunyuan' => '腾讯混元（元宝）',
+            'qianfan' => '百度千帆（文心）',
+            'bigmodel' => '智谱清言（GLM）',
+            'moonshot' => '月之暗面（Kimi）',
             'openai' => 'OpenAI',
             default => $provider,
         };
@@ -466,6 +519,10 @@ final class AiVisibilityConfigurationResolver
         return match (strtolower(trim($provider))) {
             'volces' => rtrim((string) config('ai-providers.volces.base_url', 'https://ark.cn-beijing.volces.com/api/v3'), '/'),
             'dashscope' => rtrim((string) config('ai-providers.dashscope.base_url', 'https://dashscope.aliyuncs.com/compatible-mode/v1'), '/'),
+            'hunyuan' => rtrim((string) config('ai-providers.hunyuan.base_url', 'https://api.hunyuan.cloud.tencent.com/v1'), '/'),
+            'qianfan' => rtrim((string) config('ai-providers.qianfan.base_url', 'https://qianfan.baidubce.com/v2'), '/'),
+            'bigmodel' => rtrim((string) config('ai-providers.bigmodel.base_url', 'https://open.bigmodel.cn/api/paas/v4'), '/'),
+            'moonshot' => rtrim((string) config('ai-providers.moonshot.base_url', 'https://api.moonshot.cn/v1'), '/'),
             'openai' => rtrim((string) config('ai-providers.openai.base_url', 'https://api.openai.com/v1'), '/'),
             default => '',
         };
@@ -482,6 +539,10 @@ final class AiVisibilityConfigurationResolver
         return match ($normalized) {
             'volces' => 'doubao-seed-2-0-lite-260428',
             'dashscope' => 'qwen3.7-plus',
+            'hunyuan' => 'hunyuan-turbos-latest',
+            'qianfan' => 'ernie-4.5-turbo-128k',
+            'bigmodel' => 'glm-4-plus',
+            'moonshot' => 'moonshot-v1-auto',
             'openai' => 'gpt-4.1-mini',
             default => '',
         };
@@ -510,6 +571,42 @@ final class AiVisibilityConfigurationResolver
                 'protocol_version' => $this->defaultProtocolVersion('dashscope'),
                 'allowed_hosts' => $this->allowedHostsForProvider('dashscope'),
                 'protocol_note' => '阿里云百炼 OpenAI 兼容 Responses API + web_search 工具（分离 web_search_call.action.sources 与正文引用）',
+            ],
+            [
+                'provider' => 'hunyuan',
+                'name' => $this->providerLabel('hunyuan'),
+                'default_base_url' => $this->defaultBaseUrl('hunyuan'),
+                'default_model' => $this->defaultModel('hunyuan'),
+                'protocol_version' => $this->defaultProtocolVersion('hunyuan'),
+                'allowed_hosts' => $this->allowedHostsForProvider('hunyuan'),
+                'protocol_note' => '腾讯混元 OpenAI 兼容联网增强（enable_enhancement + force_search_enhancement + citation + search_info）',
+            ],
+            [
+                'provider' => 'qianfan',
+                'name' => $this->providerLabel('qianfan'),
+                'default_base_url' => $this->defaultBaseUrl('qianfan'),
+                'default_model' => $this->defaultModel('qianfan'),
+                'protocol_version' => $this->defaultProtocolVersion('qianfan'),
+                'allowed_hosts' => $this->allowedHostsForProvider('qianfan'),
+                'protocol_note' => '百度千帆 V2 联网搜索（ERNIE 使用 web_search，其他托管模型使用 web_search_options）',
+            ],
+            [
+                'provider' => 'bigmodel',
+                'name' => $this->providerLabel('bigmodel'),
+                'default_base_url' => $this->defaultBaseUrl('bigmodel'),
+                'default_model' => $this->defaultModel('bigmodel'),
+                'protocol_version' => $this->defaultProtocolVersion('bigmodel'),
+                'allowed_hosts' => $this->allowedHostsForProvider('bigmodel'),
+                'protocol_note' => '智谱清言 GLM 官方 tools.web_search（search_pro + search_result=true）',
+            ],
+            [
+                'provider' => 'moonshot',
+                'name' => $this->providerLabel('moonshot'),
+                'default_base_url' => $this->defaultBaseUrl('moonshot'),
+                'default_model' => $this->defaultModel('moonshot'),
+                'protocol_version' => $this->defaultProtocolVersion('moonshot'),
+                'allowed_hosts' => $this->allowedHostsForProvider('moonshot'),
+                'protocol_note' => '月之暗面 Kimi 官方内置 $web_search 多轮工具闭环（未触发搜索拒入合格样本）',
             ],
             [
                 'provider' => 'openai',

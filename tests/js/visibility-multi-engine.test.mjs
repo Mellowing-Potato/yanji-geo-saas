@@ -43,6 +43,14 @@ check('保留兼容标题文案且三份前端模板/脚本零内联 style',
 check('模型名称与接入地址输入框不再标记 HTML required，用户只需填厂商 Key 即可保存',
   !/<input[^>]*id="engineConnModel"[^>]*\brequired\b/.test(blade)
   && !/<input[^>]*id="engineConnBaseUrl"[^>]*\brequired\b/.test(blade));
+check('visibility.blade.php 与 geo-visibility-engines.js 完整注册国产四大主流联网引擎（混元/千帆/智谱/Kimi）',
+  ['hunyuan', 'qianfan', 'bigmodel', 'moonshot'].every((p) =>
+    blade.includes(`value="${p}"`) && enginesSource.includes(`${p}: {`),
+  )
+  && enginesSource.includes('https://api.hunyuan.cloud.tencent.com/v1')
+  && enginesSource.includes('https://qianfan.baidubce.com/v2')
+  && enginesSource.includes('https://open.bigmodel.cn/api/paas/v4')
+  && enginesSource.includes('https://api.moonshot.cn/v1'));
 
 function response(body, status = 200) {
   return {

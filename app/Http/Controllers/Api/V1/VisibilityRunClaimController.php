@@ -33,7 +33,7 @@ class VisibilityRunClaimController extends Controller
             ]);
         }
 
-        $maxEngines = max(1, min(8, (int) config('geo.visibility.max_engines_per_batch', 4)));
+        $maxEngines = max(1, min(8, (int) config('geo.visibility.max_engines_per_batch', 7)));
 
         if ($isCohortMode) {
             $allowedKeys = ['project_id', 'question_set_id', 'question_set_version_id', 'sample_count', 'connection_ids', 'budget_confirmed', 'budget_max_runs'];
