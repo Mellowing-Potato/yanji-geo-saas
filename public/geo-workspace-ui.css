@@ -553,6 +553,11 @@ body.geo-app .geo-account-panel[data-workspace-view="personal-settings"] h3 { fo
 .project-directory > input { margin: var(--md-space-2) 0 var(--md-space-5); max-width: 480px; }
 .project-directory-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: var(--md-space-3); }
 .project-directory-list .project-choice { border-color: var(--md-border); }
+.project-directory-card { display: flex; flex-direction: column; border: 1px solid var(--md-border); border-radius: var(--md-radius-sm); background: var(--md-surface); overflow: hidden; }
+.project-directory-card[data-selected="true"] { border-color: var(--md-primary-border); background: var(--md-primary-soft); }
+.project-directory-card > .project-choice { flex: 1; border: 0; border-radius: 0; }
+.project-directory-card > .project-choice[aria-pressed="true"] { background: transparent; border-color: transparent; }
+.project-directory-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--md-space-2); padding: var(--md-space-2) var(--md-space-3); border-top: 1px solid var(--md-border-subtle); background: var(--md-surface-soft); }
 .project-nav-section :focus-visible, .project-directory :focus-visible { outline: 2px solid var(--md-primary); outline-offset: -2px; }
 :is(.project-nav-section, .workspace-project-context, .project-directory, #projectEditorViews)[hidden], .project-nav-section [hidden] { display: none !important; }
 @media (max-width: 960px) {
@@ -666,6 +671,8 @@ body.geo-app .geo-account-panel[data-workspace-view="personal-settings"] h3 { fo
 /* EXEC-10A: independent project settings; page rules only arrange existing components. */
 
 .project-settings-page:not([hidden]) { display: grid; gap: var(--md-space-6); }
+.project-settings-target { margin: var(--md-space-2) 0 0; font-size: var(--md-fs-sm); font-weight: var(--md-weight-medium); color: var(--md-text-strong); overflow-wrap: anywhere; }
+.pj-danger-target { margin: 0 0 var(--md-space-2); font-size: var(--md-fs-sm); font-weight: var(--md-weight-semibold); color: var(--md-text-strong); overflow-wrap: anywhere; }
 #projectSettingsSection:has(#settingsWrap:not([hidden])) :is(#pjDossier, #projectSettingsAiPanel, #projectSettingsDangerPanel) { display: none; }
 #projectSettingsSection .suggest-forms { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
 /* 项目详情和项目设置显示共享反馈；目录、回收站、新建及无项目时隐藏。 */

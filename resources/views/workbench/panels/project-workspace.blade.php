@@ -1,7 +1,8 @@
 <section class="workspace-view project-workspace is-active md-app" id="projectWorkspacePanel" data-workspace-view="projects">
             <section class="md-panel project-directory" id="projectDirectoryPanel" hidden>
-                <div class="project-directory-heading"><div><h2 tabindex="-1" id="projectDirectoryTitle">项目管理</h2><p>选择项目查看概览、编辑档案或继续工作。</p></div><button type="button" class="md-btn md-btn--primary" id="directoryNewProject">新建项目</button></div>
+                <div class="project-directory-heading"><div><h2 tabindex="-1" id="projectDirectoryTitle">项目管理</h2><p>选择项目进入工作台，或在卡片上直接设置、删除单个项目。</p></div><button type="button" class="md-btn md-btn--primary" id="directoryNewProject">新建项目</button></div>
                 <label for="directoryProjectSearch">搜索项目</label><input type="search" class="md-input" id="directoryProjectSearch" placeholder="项目名称或品牌">
+                <p class="md-status" id="projectDirectoryMessage" role="status" aria-live="polite"></p>
                 <div class="project-directory-list" id="directoryProjectList"></div>
             </section>
             <section class="project-trash-page" id="projectTrashSection" hidden aria-labelledby="projectTrashTitle">
@@ -1023,7 +1024,7 @@
                 </section>
             </div>
             <section class="project-settings-page" id="projectSettingsSection" hidden aria-labelledby="projectSettingsTitle">
-                <div class="project-directory-heading"><div><h2 id="projectSettingsTitle" tabindex="-1">项目设置</h2><p id="projectSettingsName"></p></div><button class="md-btn md-btn--secondary md-btn--sm" id="projectSettingsBackButton" type="button">返回工作台</button></div>
+                <div class="project-directory-heading"><div><h2 id="projectSettingsTitle" tabindex="-1">项目设置</h2><p class="project-settings-target" id="projectSettingsName"></p></div><button class="md-btn md-btn--secondary md-btn--sm" id="projectSettingsBackButton" type="button">返回工作台</button></div>
                 <section class="md-panel">
                     <div class="md-panel-head"><h3>项目档案</h3><button class="md-btn md-btn--secondary md-btn--sm" id="editProjectButton" type="button" aria-expanded="false" aria-controls="settingsWrap">编辑</button></div>
                     <div class="md-panel-body">
@@ -1144,6 +1145,7 @@
                                      期满由 geo:projects-purge 才连坐真删；调用流水照旧不删。
                                      客户真正要问的两件事——「文章会不会跟着没」「还有没有后悔药」——
                                      这句话必须同时答上（原版本只说"永久删除不能恢复"，现在不成立了）。 --}}
+                                <p class="pj-danger-target" id="deleteProjectTarget"></p>
                                 <p>删除后，这个项目会进回收站保留 <b id="deleteProjectRetention">7</b> 天，期内可恢复本地项目、文章、分析报告和自动化任务；已撤回的外站内容需要重新发布。超过保留期后无法恢复，调用流水会保留。</p>
                                 <button class="md-btn md-btn--danger md-btn--sm pj-btn-danger" id="deleteProjectButton" type="button" hidden>删除项目</button>
                                 <button class="md-btn md-btn--secondary md-btn--sm" id="openProjectTrash" type="button">查看全局回收站</button>
