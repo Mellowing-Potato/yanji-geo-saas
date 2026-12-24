@@ -412,7 +412,12 @@
 
     setFormValue(elements.settingsForm, "name", project.name);
     setFormValue(elements.settingsForm, "brand_name", project.brand_name || "");
+    const noWebsite = settings.no_independent_website === true;
     setFormValue(elements.settingsForm, "brand_url", project.brand_url || "");
+    const settingsNoWebsiteCb = elements.settingsForm?.querySelector?.('[name="no_independent_website"]');
+    const settingsBrandUrlInput = elements.settingsForm?.querySelector?.('[name="brand_url"]');
+    if (settingsNoWebsiteCb) settingsNoWebsiteCb.checked = noWebsite;
+    if (settingsBrandUrlInput) settingsBrandUrlInput.disabled = noWebsite;
     setFormValue(elements.settingsForm, "target_market", settings.target_market || "");
     setFormValue(elements.settingsForm, "product_description", settings.product_description || "");
     setFormValue(elements.settingsForm, "target_keywords", listText(settings.target_keywords));
@@ -509,9 +514,10 @@
     const el = elements.pjDossier;
     if (!el) return;
     const s = project.settings || {};
+    const noWebsite = s.no_independent_website === true;
     const rows = [
       ["品牌", project.brand_name],
-      ["官网", project.brand_url],
+      ["官网", project.brand_url || (noWebsite ? "已确认暂无独立官网（平台生态优先）" : "")],
       ["目标市场", s.target_market],
       ["产品说明", s.product_description],
       ["目标关键词", s.target_keywords],
@@ -572,6 +578,21 @@
   document.getElementById("pcContext")?.addEventListener("click", event => {
     if (event.target.closest("#projectNavList [data-project-id], #newProjectButton, #projectCardAllProjects")) closeProjectSwitcher();
   });
+  function bindNoWebsiteToggle(form) {
+    if (!form) return;
+    const cb = form.querySelector('[name="no_independent_website"]');
+    const urlInput = form.querySelector('[name="brand_url"]');
+    if (!cb || !urlInput) return;
+    const sync = () => {
+      if (cb.checked) urlInput.value = "";
+      urlInput.disabled = cb.checked;
+    };
+    cb.addEventListener("change", sync);
+    sync();
+  }
+  bindNoWebsiteToggle(elements.createProjectForm);
+  bindNoWebsiteToggle(elements.settingsForm);
+
   ["projectCardSettings", "projectSettingsButton"].forEach(id => document.getElementById(id)?.addEventListener("click", () => {
     if (!state.selectedProject) return;
     cancelProjectNavigation();

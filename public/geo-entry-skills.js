@@ -205,7 +205,7 @@
     if (!payload.brand_name) { setMessage(message, "请输入品牌名称。", "danger"); return; }
     let pendingRequest;
     form.dataset.suggestBusy = "1";
-    setMessage(message, "AI 正在推荐竞品...");
+    setMessage(message, "AI 正在分析同区域同规模同行，通常需 10–35 秒…");
     try {
       pendingRequest = pendingIdempotencyRequest("skill-suggest-competitors", payload);
       const body = await api("/api/v1/skills/suggest-competitors", {
@@ -221,7 +221,13 @@
         if (slot) slot.innerHTML = "";
         return;
       }
-      setMessage(message, `推荐 ${competitors.length} 个竞品。`, "success");
+      setMessage(
+        message,
+        body.grounded_from_visibility
+          ? `推荐 ${competitors.length} 个竞品（已结合本项目实测回答）。`
+          : `推荐 ${competitors.length} 个竞品。`,
+        "success",
+      );
       if (!slot) return;
       slot.innerHTML = `
         <div class="suggest-card">

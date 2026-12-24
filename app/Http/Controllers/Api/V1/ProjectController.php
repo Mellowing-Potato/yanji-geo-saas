@@ -65,6 +65,7 @@ class ProjectController extends Controller
             'competitors' => 'nullable|array',
             'competitors.*' => 'string|max:255',
             'goals' => 'nullable|string|max:2000',
+            'no_independent_website' => 'nullable|boolean',
             'settings' => 'nullable|array',
         ]);
 
@@ -129,6 +130,7 @@ class ProjectController extends Controller
             'competitors' => 'nullable|array',
             'competitors.*' => 'string|max:255',
             'goals' => 'nullable|string|max:2000',
+            'no_independent_website' => 'nullable|boolean',
             'settings' => 'nullable|array',
         ]);
 
@@ -411,6 +413,15 @@ class ProjectController extends Controller
     private function mergeProfileFieldsIntoSettings(array $validated, array $existingSettings = []): array
     {
         $settings = array_merge($existingSettings, $validated['settings'] ?? []);
+        $explicitNoWebsite = null;
+        if (array_key_exists('no_independent_website', $validated)) {
+            $explicitNoWebsite = (bool) $validated['no_independent_website'];
+            unset($validated['no_independent_website']);
+        } elseif (array_key_exists('no_independent_website', $validated['settings'] ?? [])) {
+            $explicitNoWebsite = (bool) $validated['settings']['no_independent_website'];
+        }
+        $explicitSiteAuditPriority = array_key_exists('site_audit_priority', $validated['settings'] ?? []);
+
         $profileFields = [
             'product_description',
             'target_market',
@@ -436,6 +447,22 @@ class ProjectController extends Controller
 
             $settings[$field] = $value;
             unset($validated[$field]);
+        }
+
+        $brandUrlProvided = array_key_exists('brand_url', $validated) && is_string($validated['brand_url']) && trim($validated['brand_url']) !== '';
+        if ($explicitNoWebsite === true) {
+            $validated['brand_url'] = null;
+            $settings['no_independent_website'] = true;
+            if (! $explicitSiteAuditPriority && empty($settings['site_audit_priority'])) {
+                $settings['site_audit_priority'] = 'reference';
+            }
+        } elseif ($brandUrlProvided) {
+            $settings['no_independent_website'] = false;
+            if (! $explicitSiteAuditPriority && empty($settings['site_audit_priority'])) {
+                $settings['site_audit_priority'] = 'core';
+            }
+        } elseif ($explicitNoWebsite === false) {
+            $settings['no_independent_website'] = false;
         }
 
         $validated['settings'] = $settings;

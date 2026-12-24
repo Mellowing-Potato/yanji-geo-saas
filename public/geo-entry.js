@@ -1568,10 +1568,13 @@
 
   function formPayload(form) {
     const data = new FormData(form);
+    const noWebsiteCheckbox = form?.querySelector?.('[name="no_independent_website"]');
+    const noWebsite = Boolean(noWebsiteCheckbox?.checked);
     return {
       name: String(data.get("name") || "").trim(),
       brand_name: String(data.get("brand_name") || "").trim() || null,
-      brand_url: String(data.get("brand_url") || "").trim() || null,
+      brand_url: noWebsite ? null : (String(data.get("brand_url") || "").trim() || null),
+      no_independent_website: noWebsite,
       product_description: String(data.get("product_description") || "").trim() || null,
       target_market: String(data.get("target_market") || "").trim() || null,
       target_keywords: lineList(data.get("target_keywords")),

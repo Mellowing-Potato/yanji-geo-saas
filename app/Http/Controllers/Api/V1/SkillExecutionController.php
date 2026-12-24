@@ -767,22 +767,60 @@ JSON;
         $description = $validated['description'] ?? '';
         $originalExecutionTime = $this->extendAssistExecutionTime();
 
-        // ── 如果前端没传 description，尝试从 project_id 自动获取项目上下文 ──
-        if (empty($description) && ! empty($validated['project_id'])) {
-            $project = Project::find($validated['project_id']);
-            if ($project) {
+        // ── 补齐项目地域与业务背景 + 只读抓取实测回答中出现过的未配置同行 ──
+        $project = ! empty($validated['project_id']) ? Project::find($validated['project_id']) : null;
+        $targetMarket = '';
+        $discoveredCandidates = [];
+        if ($project) {
+            $settings = is_array($project->settings) ? $project->settings : [];
+            $targetMarket = trim((string) ($settings['target_market'] ?? ''));
+            if (empty($description)) {
                 $parts = [];
                 if ($project->name && $project->name !== $brandName) {
                     $parts[] = "项目名称：{$project->name}";
                 }
-                $settings = $project->settings ?? [];
-                if (! empty($settings['target_market'])) {
-                    $parts[] = "目标市场：{$settings['target_market']}";
+                if ($targetMarket !== '') {
+                    $parts[] = "目标市场：{$targetMarket}";
+                }
+                if (! empty($settings['product_description'])) {
+                    $parts[] = "业务描述：{$settings['product_description']}";
                 }
                 if (! empty($settings['remark'])) {
                     $parts[] = "业务备注：{$settings['remark']}";
                 }
                 $description = implode("\n", $parts);
+            }
+
+            if (\Illuminate\Support\Facades\Schema::hasTable('ai_visibility_runs')) {
+                $extractor = new \App\Services\Reports\AiVisibilityAnswerRankingExtractor;
+                $configuredEntities = [['key' => 'brand', 'name' => $brandName, 'aliases' => [], 'terms' => [$brandName]]];
+                $runs = \App\Models\AiVisibilityRun::query()
+                    ->where('tenant_id', $project->tenant_id)
+                    ->where('project_id', $project->id)
+                    ->where('status', \App\Models\AiVisibilityRun::STATUS_COMPLETED)
+                    ->whereNull('archived_at')
+                    ->where('is_branded', false)
+                    ->whereNotNull('answer_text')
+                    ->where('answer_text', '!=', '')
+                    ->orderByDesc('completed_at')
+                    ->orderByDesc('id')
+                    ->limit(10)
+                    ->get(['answer_text']);
+                $seenCand = [];
+                foreach ($runs as $run) {
+                    $analyzed = $extractor->analyze((string) $run->answer_text, $configuredEntities, ['brand' => ['mentioned' => false]]);
+                    foreach ($analyzed['unconfigured_candidates'] as $cand) {
+                        $ck = (string) ($cand['normalized_key'] ?? '');
+                        if ($ck === '' || isset($seenCand[$ck])) {
+                            continue;
+                        }
+                        $seenCand[$ck] = true;
+                        $discoveredCandidates[] = (string) $cand['name'];
+                        if (count($discoveredCandidates) >= 10) {
+                            break 2;
+                        }
+                    }
+                }
             }
         }
 
@@ -814,23 +852,30 @@ JSON;
         if ($websiteContext) {
             $contextParts[] = "官网实际内容摘要：\n{$websiteContext}";
         }
+        if ($targetMarket !== '' && ! str_contains($description, $targetMarket)) {
+            $contextParts[] = "目标市场与地域：{$targetMarket}";
+        }
         if ($description) {
             $contextParts[] = "补充业务信息：\n{$description}";
+        }
+        if ($discoveredCandidates !== []) {
+            $contextParts[] = '本项目 AI 联网实测回答中出现过的区域同行（供优先核对筛选）：'.implode('、', $discoveredCandidates);
         }
         $context = implode("\n", $contextParts);
 
         $prompt = "你是一个竞品分析专家，擅长根据企业的**实际业务内容**精准识别同行竞品。\n\n"
             . "## 品牌信息\n{$context}\n\n"
             . "## 任务\n"
-            . "根据上述品牌的**实际业务内容和目标市场**，推荐 5-10 个真正的同行竞品。\n\n"
+            . "根据上述品牌的**实际业务内容、所在地域和目标市场**，推荐 5-10 个真正的直接同行竞品。\n\n"
             . "## 推荐原则（非常重要）\n"
             . "1. 竞品必须和该品牌**做同类业务、服务同类客户**，不是仅仅同属\"科技\"或\"互联网\"就算竞品\n"
-            . "2. 优先推荐规模相当或略大的直接竞品，不要推荐体量完全不对等的大平台（如 BAT、华为）\n"
-            . "3. 如果官网内容或业务描述中明确了具体细分领域，竞品必须来自该细分领域\n"
-            . "4. 可包含 1-2 个差异化替代品，但必须有用户重叠\n"
-            . "5. 只输出品牌/产品名称，不需要解释\n"
-            . "6. 你必须直接输出 JSON，不要输出任何解释、前言或追问\n"
-            . "7. 即使信息有限，也请基于已有信息给出最佳推荐";
+            . "2. 严禁推荐数据分析平台、SaaS 软件工具、招聘平台、广告交易撮合平台或综合电商平台（不要用软件工具或行业榜单平台冒充直接服务商同行）\n"
+            . "3. 优先推荐同地域/同省且体量相当或略大的直接同行，不要推荐体量完全不对等的全国头部大平台\n"
+            . "4. 若上方提供了「本项目 AI 联网实测回答中出现过的区域同行」，优先从中筛选真正的同业务同行并补充可核验的同区域同行\n"
+            . "5. 如果官网内容或业务描述中明确了具体细分领域，竞品必须来自该细分领域\n"
+            . "6. 只输出品牌/公司名称，不需要解释\n"
+            . "7. 你必须直接输出 JSON，不要输出任何解释、前言或追问\n"
+            . "8. 即使信息有限，也请基于已有信息给出最佳推荐";
 
         try {
             $result = $this->aiProvider->generateStructured($prompt, $schema, '你是专业的行业竞品分析师。', $attemptOptions);
@@ -877,6 +922,8 @@ JSON;
 
             return response()->json([
                 'competitors' => array_slice(array_values($names), 0, 10),
+                'grounded_from_visibility' => $discoveredCandidates !== [],
+                'discovered_candidates' => $discoveredCandidates,
             ]);
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::error('Competitor suggestion failed', [

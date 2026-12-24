@@ -224,6 +224,38 @@ class PublicationBacklinkFunnelAndSiteAuditWeightTest extends TestCase
             ->assertStatus(404);
     }
 
+    public function test_no_independent_website_defaults_site_audit_priority_to_reference(): void
+    {
+        [$tenant, $admin] = $this->createProjectFixture('no-site-default');
+        Sanctum::actingAs($admin, ['*']);
+
+        $created = $this->forTenant($tenant)
+            ->postJson('/api/v1/projects', [
+                'name' => '无独立官网传媒客户',
+                'brand_name' => '星海传媒',
+                'brand_url' => 'https://should-be-cleared.example.test',
+                'no_independent_website' => true,
+            ])
+            ->assertCreated()
+            ->assertJsonPath('brand_url', null)
+            ->assertJsonPath('settings.no_independent_website', true)
+            ->assertJsonPath('settings.site_audit_priority', 'reference');
+
+        $pid = (int) $created->json('id');
+        $this->forTenant($tenant)
+            ->getJson("/api/v1/projects/{$pid}/site-audits")
+            ->assertOk()
+            ->assertJsonPath('project.site_audit_priority', 'reference');
+
+        $this->forTenant($tenant)
+            ->patchJson("/api/v1/projects/{$pid}", [
+                'brand_url' => 'https://xinghai.example.test',
+            ])
+            ->assertOk()
+            ->assertJsonPath('brand_url', 'https://xinghai.example.test')
+            ->assertJsonPath('settings.no_independent_website', false);
+    }
+
     /**
      * @return array{0: Tenant, 1: User, 2: Project}
      */

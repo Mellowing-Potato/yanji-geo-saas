@@ -167,7 +167,8 @@
       }));
     }
     const settings = project.settings || {};
-    const fields = [["品牌", project.brand_name], ["官网", project.brand_url], ["目标市场", settings.target_market],
+    const noWebsite = settings.no_independent_website === true;
+    const fields = [["品牌", project.brand_name], ["官网", noWebsite ? "no_independent_website" : project.brand_url], ["目标市场", settings.target_market],
       ["产品说明", settings.product_description], ["目标关键词", settings.target_keywords], ["竞品", settings.competitors], ["目标", settings.goals]];
     const missing = fields.filter(([, value]) => !GEO.hasDossierValue(value)).map(([label]) => label);
     if (missing.length) items.push({

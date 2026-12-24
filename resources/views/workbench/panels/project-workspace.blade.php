@@ -78,7 +78,11 @@
                             </div>
                             <div class="pj-field">
                                 <label class="md-field-label" for="createProject-brand_url">官网地址（选填）</label>
-                                <div class="md-field"><input id="createProject-brand_url" aria-describedby="createProject-brand_url-help" class="md-input" name="brand_url" type="url" maxlength="500" autocomplete="off" placeholder="https://example.com"><div class="md-field-hint" id="createProject-brand_url-help">填写公开可访问的官网链接后，可用于官网可抓取性体检和页面分析；暂时没有可留空。</div></div>
+                                <div class="md-field">
+                                    <input id="createProject-brand_url" aria-describedby="createProject-brand_url-help" class="md-input" name="brand_url" type="url" maxlength="500" autocomplete="off" placeholder="https://example.com">
+                                    <label class="md-check"><input id="createProject-no_independent_website" name="no_independent_website" type="checkbox" value="1"> <span>暂无独立官网（以平台官号与第三方信源为主）</span></label>
+                                    <div class="md-field-hint" id="createProject-brand_url-help">填写公开可访问的官网链接后，可用于官网可抓取性体检和页面分析；暂时没有可勾选上方选项，系统将自动弱化官网待办。</div>
+                                </div>
                             </div>
                             <div class="pj-field">
                                 <label class="md-field-label" for="createProject-target_market">目标客户 / 行业</label>
@@ -1028,7 +1032,11 @@
                                     </div>
                                     <div class="pj-field">
                                         <label class="md-field-label" for="settingsProject-brand_url">官网地址（选填）</label>
-                                        <div class="md-field"><input id="settingsProject-brand_url" aria-describedby="settingsProject-brand_url-help" class="md-input" name="brand_url" type="url" maxlength="500" autocomplete="off" placeholder="https://example.com"><div class="md-field-hint" id="settingsProject-brand_url-help">填写公开可访问的官网链接，用于官网技术体检与页面分析；暂时没有可留空。</div></div>
+                                        <div class="md-field">
+                                            <input id="settingsProject-brand_url" aria-describedby="settingsProject-brand_url-help" class="md-input" name="brand_url" type="url" maxlength="500" autocomplete="off" placeholder="https://example.com">
+                                            <label class="md-check"><input id="settingsProject-no_independent_website" name="no_independent_website" type="checkbox" value="1"> <span>暂无独立官网（以平台官号与第三方信源为主）</span></label>
+                                            <div class="md-field-hint" id="settingsProject-brand_url-help">填写公开可访问的官网链接，用于官网技术体检与页面分析；暂时没有可勾选上方选项，不再提示缺失官网。</div>
+                                        </div>
                                     </div>
                                     <div class="pj-field">
                                         <label class="md-field-label" for="settingsProject-target_market">目标客户 / 行业</label>

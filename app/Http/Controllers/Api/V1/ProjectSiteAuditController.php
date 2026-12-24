@@ -269,9 +269,12 @@ class ProjectSiteAuditController extends Controller
     private function resolveSiteAuditPriority(Project $project): string
     {
         $settings = is_array($project->settings) ? $project->settings : [];
-        $raw = (string) ($settings['site_audit_priority'] ?? self::PRIORITY_CORE);
+        if (isset($settings['site_audit_priority']) && in_array((string) $settings['site_audit_priority'], self::PRIORITIES, true)) {
+            return (string) $settings['site_audit_priority'];
+        }
+        $hasUrl = is_string($project->brand_url) && trim($project->brand_url) !== '';
 
-        return in_array($raw, self::PRIORITIES, true) ? $raw : self::PRIORITY_CORE;
+        return $hasUrl ? self::PRIORITY_CORE : self::PRIORITY_REFERENCE;
     }
 
     private function resolveCurrentTenantProject(int $projectId): Project
