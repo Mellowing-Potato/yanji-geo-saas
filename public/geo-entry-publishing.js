@@ -410,8 +410,22 @@
   // 注册与绑定（拆分前这些都在 geo-entry.js 里）
   // ═══════════════════════════════════════════════
 
+  function syncPublishingManualLinks() {
+    const pid = Number(state.selectedProject?.id || 0);
+    const suffix = pid > 0 ? `?project_id=${encodeURIComponent(pid)}` : "";
+    const goNew = document.getElementById("publishingGoManualPublish");
+    if (goNew) goNew.href = `/manual-publish${suffix}#sec-new`;
+    for (const id of ["manualAccountSettingsLink", "publishingGoAccounts"]) {
+      const link = document.getElementById(id);
+      if (link) link.href = `/manual-publish${suffix}#sec-settings`;
+    }
+  }
+
   // 进"发布"视图要同时拉渠道列表与项目绑定（拆分前是主文件里的两个 tasks.push）。
-  GEO.registerViewLoader("publishing", () => Promise.all([loadChannels(), loadProjectChannels()]));
+  GEO.registerViewLoader("publishing", () => {
+    syncPublishingManualLinks();
+    return Promise.all([loadChannels(), loadProjectChannels()]);
+  });
 
     // Publishing
     elements.addChannelButton?.addEventListener("click", () => {

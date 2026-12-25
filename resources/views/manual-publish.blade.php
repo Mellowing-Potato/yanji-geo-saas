@@ -104,6 +104,13 @@
         <div class="panel">
             <div class="panel-head"><h2 tabindex="-1">新建发布单</h2><span class="hint">文章 ≤ 20000 字，评论 ≤ 2000 字；文章须选关联文章</span></div>
             <div class="panel-body">
+                <div class="mp-quick-persona" id="personaQuickInitBox" hidden>
+                    <div class="mp-quick-persona-copy">
+                        <strong>首次发稿提示：当前工作区还没有「发稿身份（人设）」</strong>
+                        <p id="personaQuickInitDesc">人设仅用于区分不同账号风格（如品牌官号、创始人号）。点击右侧按钮即可一键启用默认「品牌官方账号」，无需先滑到底部手动创建。</p>
+                    </div>
+                    <button type="button" class="btn primary mini" id="quickCreateDefaultPersonaBtn">一键启用默认「品牌官方账号」</button>
+                </div>
                 <form id="newPubForm" class="run-form">
                     <label class="fld" for="personaSel">
                         <span class="fld-label">人设</span>

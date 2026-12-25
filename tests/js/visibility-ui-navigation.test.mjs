@@ -45,6 +45,32 @@ const form = template.match(/<form id="newRunForm"[\s\S]*?<\/form>/)[0];
 assert.match(form, /name="project_id" id="projectId" required disabled/);
 assert.match(form, /name="questions" id="questions"[\s\S]*?required/);
 for (const id of ['questionCount', 'questionSuggestions', 'suggestionList', 'submitBtn']) assert.ok(form.includes(`id="${id}"`));
+assert.ok(template.indexOf('id="newRunForm"') < template.indexOf('id="cohortRunPanel"'), 'Quick monitoring form must sit above advanced cohort panels in #sec-new for beginners.');
+assert.match(template, /id="cohortAdvancedDetails"/, 'Advanced cohort sampling and question set management must be tucked inside progressive disclosure.');
+assert.match(template, /id="visibilityZeroRunsBanner"[^>]*hidden/, 'Zero-run beginner CTA banner must mount at top of #sec-list.');
+
+// Zero-run banner toggles visibility accurately in renderList()
+{
+  const listStart = source.indexOf('  function renderList(');
+  const listEnd = source.indexOf('  /* ---------------- 运行详情', listStart);
+  assert.ok(listStart > 0 && listEnd > listStart, 'renderList exists');
+  const zeroBanner = { hidden: true };
+  const runBody = { innerHTML: '', querySelectorAll: () => [] };
+  const pager = { innerHTML: '' };
+  const renderList = new Function(
+    '$', '$$', 'esc', 'fmtCohortRunMeta', 'statusPill', 'fmtSearchCount', 'fmtInt', 'fmtDur', 'fmtWhen', 'renderPager', 'openDetail',
+    `${source.slice(listStart, listEnd)}; return renderList;`,
+  )(
+    (sel) => ({ '#runListBody': runBody, '#runListPager': pager, '#visibilityZeroRunsBanner': zeroBanner }[sel] || null),
+    () => [],
+    String, () => '', String, () => '1', String, () => '2s', String, () => {}, () => {},
+  );
+  renderList({ data: [] });
+  assert.equal(zeroBanner.hidden, false, 'Zero runs must reveal beginner quick-start banner.');
+  assert.match(runBody.innerHTML, /href="#sec-new"/, 'Empty history table must offer direct #sec-new CTA.');
+  renderList({ data: [{ id: 1, question: '测试问题', status: 'completed' }] });
+  assert.equal(zeroBanner.hidden, true, 'Existing runs must hide zero-run beginner banner.');
+}
 
 // A foreground detail selection opens its view; background polling never steals the current view.
 const detailStart = source.indexOf('  function openDetail(');

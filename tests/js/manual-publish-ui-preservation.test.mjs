@@ -71,4 +71,65 @@ for (const role of ['admin', 'platform_admin', 'editor', 'member', '']) {
   assert.equal(fields['#accountForm'].hidden, readOnly, `${role}: account settings access`);
   assert.equal(fields['#accountListMsg'].textContent.includes('仅管理员'), readOnly);
 }
-console.log('Manual publishing preserves form state and grants both workspace administrator roles access to settings.');
+
+// Beginner zero-persona deadlock prevention: 0 personas reveals quick-init banner (1-click for admin, notice for editor);
+// 1+ personas hides banner and auto-selects first active persona in #personaSel.
+assert.match(template, /id="personaQuickInitBox"[^>]*hidden/);
+assert.match(template, /id="quickCreateDefaultPersonaBtn"/);
+{
+  const personaStart = source.indexOf('  function syncPersonaQuickInit(');
+  const personaEnd = source.indexOf('  /* 缺陷 C', personaStart);
+  assert.ok(personaStart > 0 && personaEnd > personaStart, 'persona quick-init helpers exist');
+  let activeRole = 'admin';
+  let personas = [];
+  const posted = [];
+  const dom = {
+    '#platformSel': { innerHTML: '', value: 'zhihu' },
+    '#personaSel': { innerHTML: '', value: '', dispatchEvent() {} },
+    '#accountPersonaSel': { innerHTML: '', value: '' },
+    '#personaQuickInitBox': { hidden: true },
+    '#quickCreateDefaultPersonaBtn': { hidden: false, disabled: false, textContent: '一键启用默认「品牌官方账号」' },
+    '#personaQuickInitDesc': { textContent: '' },
+    '#formMsg': { textContent: '', className: '' },
+  };
+  const helpers = new Function(
+    '$', 'PLATFORMS', 'esc', 'isAdmin', 'apiGet', 'apiPost', 'loadSettings', 'Event',
+    `${source.slice(personaStart, personaEnd)}; return { fillSelects, quickCreateDefaultPersona };`,
+  )(
+    (sel) => dom[sel] || null,
+    [['zhihu', '知乎']],
+    String,
+    () => activeRole === 'admin',
+    async () => ({ data: personas }),
+    async (path, body) => {
+      posted.push({ path, body });
+      personas = [{ id: 15, name: body.name, is_active: true }];
+      return { data: personas[0] };
+    },
+    () => {},
+    class FakeEvent {},
+  );
+
+  // 0 personas for editor: shows box, hides admin create button
+  activeRole = 'editor';
+  helpers.fillSelects();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(dom['#personaQuickInitBox'].hidden, false);
+  assert.equal(dom['#quickCreateDefaultPersonaBtn'].hidden, true);
+  assert.match(dom['#personaQuickInitDesc'].textContent, /联系工作区管理员/);
+
+  // 0 personas for admin: shows 1-click button; clicking creates default persona and auto-selects it
+  activeRole = 'admin';
+  helpers.fillSelects();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(dom['#quickCreateDefaultPersonaBtn'].hidden, false);
+  helpers.quickCreateDefaultPersona();
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+  assert.equal(posted.length, 1);
+  assert.equal(posted[0].path, '/api/v1/manual-publications/settings/personas');
+  assert.equal(posted[0].body.name, '品牌官方账号');
+  assert.equal(dom['#personaQuickInitBox'].hidden, true, 'Quick-init banner hides once an active persona exists.');
+  assert.equal(dom['#personaSel'].value, '15', 'First active persona is auto-selected so novices are not blocked.');
+}
+console.log('Manual publishing preserves form state, prevents 0-persona beginner deadlock, and grants both workspace administrator roles access to settings.');

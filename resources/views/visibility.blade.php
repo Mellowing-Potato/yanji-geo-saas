@@ -78,6 +78,13 @@
 
     <!-- ============ 一、监测历史 ============ -->
     <section id="sec-list">
+        <div class="gv-beginner-banner" id="visibilityZeroRunsBanner" hidden>
+            <div class="gv-beginner-copy">
+                <strong>还没有跑过 AI 回答监测？1 分钟完成首次实测</strong>
+                <p>无需先建复杂的固定问题库：直接输入 1～3 个客户选型时常问的问题，即可实测豆包、通义千问或 ChatGPT 的真实联网回答与引用信源。跑出首批数据后，下方声量与对比面板会自动汇总。</p>
+            </div>
+            <a class="btn primary" id="visibilityQuickStartLink" href="#sec-new">立即发起第一次监测 →</a>
+        </div>
         <div class="panel" id="cohortsSummaryPanel">
             <div class="panel-head">
                 <h2 tabindex="-1">固定问集同口径分母概览</h2>
@@ -293,6 +300,47 @@
             </div>
         </div>
 
+        <div class="panel" id="quickRunPanel">
+            <div class="panel-head"><h2 tabindex="-1">快速发起一轮监测（推荐新手与日常抽检）</h2><span class="hint">单问题通常 1–4 分钟；最多 {{ max(1, (int) config('geo.visibility.max_questions', 10)) }} 个问题，每个问题独立执行</span></div>
+            <div class="panel-body">
+                <form id="newRunForm" class="run-form">
+                    <label class="fld" for="projectId">
+                        <span class="fld-label">项目（必填）</span>
+                        <select name="project_id" id="projectId" required disabled aria-describedby="projectHelp">
+                            <option value="">正在加载项目…</option>
+                        </select>
+                        <span class="fld-help" id="projectHelp">从工作台进入时会自动使用当前项目。</span>
+                    </label>
+                    <label class="fld" for="questions">
+                        <span class="fld-label">问题（必填，每行一个；每个 ≤500 字，最多 {{ max(1, (int) config('geo.visibility.max_questions', 10)) }} 个）</span>
+                        <textarea name="questions" id="questions" rows="4" placeholder="可点击下方项目问题加入，也可以自己填写；每行一个问题。" required aria-describedby="questionCount"></textarea>
+                        <span class="fld-help cost-help" id="questionCount">已填写 0 个问题。提交后每个问题独立执行。</span>
+                    </label>
+                    <div class="question-suggestions" id="questionSuggestions" aria-live="polite">
+                        <div class="suggestions-head">
+                            <strong>可选监测问题</strong>
+                            <span id="suggestionHint">正在读取当前项目已有的问题库，不调用模型。</span>
+                        </div>
+                        <div class="suggestion-list" id="suggestionList"></div>
+                    </div>
+                    <div class="gv-engine-picker" id="freeRunEnginePickerHost"></div>
+                    <div class="gv-budget-box" id="freeRunBudgetPreview" aria-live="polite" hidden></div>
+                    <div class="form-actions">
+                        <button type="submit" class="btn primary" id="submitBtn" disabled>发起监测</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <details class="gv-advanced-cohorts" id="cohortAdvancedDetails">
+            <summary class="gv-advanced-summary">
+                <div class="gv-advanced-copy">
+                    <strong>进阶：固定问题库与多期同口径对比采样</strong>
+                    <span class="hint">适合按周/月固定同一批问题（最多 {{ max(1, min(\App\Models\AiVisibilityQuestionSet::MAX_QUESTIONS, (int) config('geo.visibility.max_cohort_questions', \App\Models\AiVisibilityQuestionSet::MAX_QUESTIONS))) }} 题）追踪品牌声量趋势；首次体验可先使用上方「快速发起一轮监测」</span>
+                </div>
+                <span class="gv-advanced-toggle" id="cohortAdvancedToggle">展开固定问集</span>
+            </summary>
+            <div class="gv-advanced-body">
         <div class="panel" id="cohortRunPanel">
             <div class="panel-head">
                 <h2 tabindex="-1">按固定问集发起可比采样</h2>
@@ -394,38 +442,8 @@
                 </form>
             </div>
         </div>
-
-        <div class="panel">
-            <div class="panel-head"><h2 tabindex="-1">发起一轮监测</h2><span class="hint">单问题通常 1–4 分钟；最多 {{ max(1, (int) config('geo.visibility.max_questions', 10)) }} 个问题，每个问题独立执行</span></div>
-            <div class="panel-body">
-                <form id="newRunForm" class="run-form">
-                    <label class="fld" for="projectId">
-                        <span class="fld-label">项目（必填）</span>
-                        <select name="project_id" id="projectId" required disabled aria-describedby="projectHelp">
-                            <option value="">正在加载项目…</option>
-                        </select>
-                        <span class="fld-help" id="projectHelp">从工作台进入时会自动使用当前项目。</span>
-                    </label>
-                    <label class="fld" for="questions">
-                        <span class="fld-label">问题（必填，每行一个；每个 ≤500 字，最多 {{ max(1, (int) config('geo.visibility.max_questions', 10)) }} 个）</span>
-                        <textarea name="questions" id="questions" rows="4" placeholder="可点击下方项目问题加入，也可以自己填写；每行一个问题。" required aria-describedby="questionCount"></textarea>
-                        <span class="fld-help cost-help" id="questionCount">已填写 0 个问题。提交后每个问题独立执行。</span>
-                    </label>
-                    <div class="question-suggestions" id="questionSuggestions" aria-live="polite">
-                        <div class="suggestions-head">
-                            <strong>可选监测问题</strong>
-                            <span id="suggestionHint">正在读取当前项目已有的问题库，不调用模型。</span>
-                        </div>
-                        <div class="suggestion-list" id="suggestionList"></div>
-                    </div>
-                    <div class="gv-engine-picker" id="freeRunEnginePickerHost"></div>
-                    <div class="gv-budget-box" id="freeRunBudgetPreview" aria-live="polite" hidden></div>
-                    <div class="form-actions">
-                        <button type="submit" class="btn primary" id="submitBtn" disabled>发起监测</button>
-                    </div>
-                </form>
             </div>
-        </div>
+        </details>
     </section>
 
     <!-- ============ 三、运行详情 ============ -->

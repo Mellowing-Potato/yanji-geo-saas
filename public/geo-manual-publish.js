@@ -220,7 +220,10 @@
         var rows = (j.data && j.data.data) || [];
         var stats = j.stats || {};
         if (stats.total !== undefined) $('#statTotal').textContent = '共 ' + stats.total + ' · 待发 ' + (stats.ready || 0) + ' · 进行中 ' + (stats.in_progress || 0) + ' · 完成 ' + (stats.completed || 0);
-        if (!rows.length) { body.innerHTML = '<tr><td colspan="9" class="state-td">暂无发布单</td></tr>'; return; }
+        if (!rows.length) {
+          body.innerHTML = '<tr><td colspan="9" class="state-td"><div class="mp-empty-cta"><span>暂无发布单。已定稿文章可在此按平台一键复制排版或配合浏览器草稿助手预填。</span><a class="btn primary mini" href="#sec-new">＋ 新建第一条发布单</a></div></td></tr>';
+          return;
+        }
         body.innerHTML = rows.map(function (p) {
           return '<tr data-id="' + p.id + '">' +
             '<td>' + p.id + '</td>' +
@@ -828,6 +831,53 @@
   }
 
   /* ---------------- 新建表单 ---------------- */
+  function syncPersonaQuickInit(activeCount) {
+    var box = $('#personaQuickInitBox');
+    if (!box) return;
+    if (activeCount > 0) {
+      box.hidden = true;
+      return;
+    }
+    box.hidden = false;
+    var btn = $('#quickCreateDefaultPersonaBtn');
+    var desc = $('#personaQuickInitDesc');
+    if (isAdmin()) {
+      if (btn) btn.hidden = false;
+      if (desc) desc.textContent = '人设仅用于区分不同账号风格（如品牌官号、创始人号）。点击右侧按钮即可一键启用默认「品牌官方账号」，无需先滑到底部手动创建。';
+    } else {
+      if (btn) btn.hidden = true;
+      if (desc) desc.textContent = '当前工作区尚未创建发稿身份（人设），请联系工作区管理员在「人设与账号」中启用后再建单。';
+    }
+  }
+
+  function quickCreateDefaultPersona() {
+    var btn = $('#quickCreateDefaultPersonaBtn');
+    var msg = $('#formMsg');
+    if (!btn || btn.disabled) return;
+    var originalText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = '正在启用…';
+    apiPost('/api/v1/manual-publications/settings/personas', {
+      name: '品牌官方账号',
+      tone: '专业客观'
+    }, true).then(function () {
+      if (msg) {
+        msg.textContent = '已启用默认「品牌官方账号」身份，现在可以直接选择文章或填写内容创建发布单。';
+        msg.className = 'form-msg ok';
+      }
+      if (typeof loadSettings === 'function') loadSettings();
+      fillSelects();
+    }).catch(function (e) {
+      if (msg) {
+        msg.textContent = '启用默认身份失败：' + (e && e.message ? e.message : '请稍后重试');
+        msg.className = 'form-msg err';
+      }
+    }).finally(function () {
+      btn.disabled = false;
+      btn.textContent = originalText;
+    });
+  }
+
   /* fillSelects 只负责刷新下拉选项（会被 toggle/新建人设后反复调用）；
      事件监听一次性绑在 boot() 里，避免重复叠加监听器。 */
   function fillSelects() {
@@ -837,17 +887,26 @@
     apiGet('/api/v1/manual-publications/settings/personas')
       .then(function (j) {
         var rows = (j.data || []).filter(function (p) { return p.is_active; });
+        syncPersonaQuickInit(rows.length);
+        var personaSelect = $('#personaSel');
+        var previousVal = personaSelect ? personaSelect.value : '';
         // 建单只能选启用人设（服务层校验 is_active=true）
-        $('#personaSel').innerHTML = '<option value="">选择人设…</option>' + rows.map(function (p) {
+        personaSelect.innerHTML = '<option value="">选择人设…</option>' + rows.map(function (p) {
           return '<option value="' + p.id + '">' + esc(p.name) + '</option>';
         }).join('');
+        if (rows.length > 0) {
+          var stillValid = previousVal && rows.some(function (p) { return String(p.id) === String(previousVal); });
+          personaSelect.value = stillValid ? String(previousVal) : String(rows[0].id);
+        }
         // 同时给「建账号」表单喂启用人设
         var aps = $('#accountPersonaSel');
         if (aps) {
           aps.innerHTML = '<option value="">选择人设…</option>' + rows.map(function (p) {
             return '<option value="' + p.id + '">' + esc(p.name) + '</option>';
           }).join('');
+          if (rows.length > 0 && !aps.value) aps.value = String(rows[0].id);
         }
+        personaSelect.dispatchEvent(new Event('change'));
       })
       .catch(function (e) { if (e.message !== 'HTTP 401' && e.message !== 'HTTP 403') $('#personaSel').innerHTML = '<option value="">加载人设失败</option>'; });
 
@@ -1431,6 +1490,8 @@
     });
     var cancelAccount = $('#accountEditCancel');
     if (cancelAccount) cancelAccount.addEventListener('click', resetAccountEditor);
+    var quickPersonaBtn = $('#quickCreateDefaultPersonaBtn');
+    if (quickPersonaBtn) quickPersonaBtn.addEventListener('click', quickCreateDefaultPersona);
     applySettingsWriteVisibility();
     bindStaticListeners();
     if (window.GEO_PUBLICATION_ARTICLE_SOURCE) {

@@ -699,10 +699,12 @@
   }
   function renderList(d) {
     var body = $('#runListBody'), pager = $('#runListPager');
+    var zeroBanner = $('#visibilityZeroRunsBanner');
     if (!body) return;
     var list = (d && d.data) || [];
+    if (zeroBanner) zeroBanner.hidden = list.length > 0;
     if (!list.length) {
-      body.innerHTML = '<tr><td colspan="7" class="state-td"><div class="state-tpl"><div class="st-icon">○</div><p>暂无监测记录</p><p>在「发起监测」里提出第一个问题开始。</p></div></td></tr>';
+      body.innerHTML = '<tr><td colspan="7" class="state-td"><div class="state-tpl"><div class="st-icon">○</div><p>暂无监测记录</p><p>直接输入 1～3 个客户常问问题即可开始首次实测。</p><a class="btn primary" href="#sec-new">去发起第一次监测 →</a></div></td></tr>';
       if (pager) pager.innerHTML = '';
       return;
     }
@@ -1445,8 +1447,26 @@
     });
   }
 
+  function syncCohortAdvancedDisclosure() {
+    var details = $('#cohortAdvancedDetails');
+    var toggle = $('#cohortAdvancedToggle');
+    if (!details) return;
+    if (!details.dataset.toggleBound) {
+      details.dataset.toggleBound = '1';
+      details.addEventListener('toggle', function () {
+        if (toggle) toggle.textContent = details.open ? '收起固定问集' : '展开固定问集';
+      });
+    }
+    var hasRetestQuery = /[?&](?:question_set_id|retest_brief_id)=/.test(String(window.location && window.location.search || ''));
+    if (cohortState.sets.length > 0 || hasRetestQuery) {
+      details.open = true;
+    }
+    if (toggle) toggle.textContent = details.open ? '收起固定问集' : '展开固定问集';
+  }
+
   function renderCohortSelectors(preferredSetId) {
     var setSelect = $('#cohortSetSelect'), verSelect = $('#cohortVersionSelect'), budgetCheck = $('#cohortBudgetConfirmed');
+    syncCohortAdvancedDisclosure();
     if (!setSelect || !verSelect) return;
     if (!cohortState.sets.length) {
       setSelect.innerHTML = '<option value="">当前项目暂无固定问集</option>';

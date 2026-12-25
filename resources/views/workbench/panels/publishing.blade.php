@@ -11,6 +11,20 @@
                         </div>
                     </div>
                     <p class="muted">没有官网也可以使用自己的知乎、微信等平台账号。绑定账号后，从已审核文章创建发布单，在平台发布后回填公开链接。网站接口适用于已有接收端的站点。</p>
+                    <div class="publishing-route-cards" aria-label="选择你的发布方式">
+                        <div class="publishing-route-card publishing-route-card--primary">
+                            <strong>方式一（推荐大多数用户 · 无需自有官网）</strong>
+                            <p class="muted">发到公众号、知乎、小红书、今日头条、稀土掘金等 16 个平台：支持按平台格式一键复制排版、Chrome 草稿助手预填，人工公开发布后回填真实链接即可追踪 AI 引用。</p>
+                            <div class="publishing-route-actions">
+                                <a class="button primary small" id="publishingGoManualPublish" href="/manual-publish#sec-new">去平台发稿 / 新建发布单 →</a>
+                                <a class="button secondary small" id="publishingGoAccounts" href="/manual-publish#sec-settings">管理平台账号</a>
+                            </div>
+                        </div>
+                        <div class="publishing-route-card">
+                            <strong>方式二（适合已有独立官网或技术人员）</strong>
+                            <p class="muted">连接自有 WordPress 站点（REST API）或通用 HTTP Webhook 接收端，从文章库直接推送。没有独立网站可直接跳过下方接口配置。</p>
+                        </div>
+                    </div>
                     <p class="muted" id="publishingMessage" role="status">管理发布渠道、查看分发状态和日志。</p>
                     <div class="channel-form" id="channelForm" hidden>
                         <h3>添加发布渠道</h3>

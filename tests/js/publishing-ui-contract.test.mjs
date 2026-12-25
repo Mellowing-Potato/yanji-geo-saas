@@ -15,6 +15,25 @@ const actual = [...form.matchAll(/<(input|textarea|select)\b([^>]*)>/g)].map(([,
 assert.deepEqual(actual, expected, 'all eight original channel controls retain submission constraints');
 const options = [...form.matchAll(/<option value="([^"]+)"/g)].map(m => m[1]);
 assert.deepEqual(options, ['wordpress_rest', 'http_webhook', 'none', 'bearer', 'basic', 'wordpress_application_password', 'hmac', 'proxy', 'static', 'hybrid']);
+assert.match(template, /id="publishingGoManualPublish"[^>]*href="\/manual-publish#sec-new"/, 'Publishing panel must foreground self-media platform publishing before developer webhook setup.');
+assert.ok(template.indexOf('id="publishingGoManualPublish"') < template.indexOf('id="createChannelForm"'), 'Beginner platform publishing card must appear above developer channel form.');
+
+const syncStart = source.indexOf('  function syncPublishingManualLinks(');
+const syncEnd = source.indexOf('  // 进"发布"视图', syncStart);
+assert.ok(syncStart > 0 && syncEnd > syncStart, 'syncPublishingManualLinks exists in geo-entry-publishing.js');
+const linkNodes = {
+  publishingGoManualPublish: { href: '/manual-publish#sec-new' },
+  manualAccountSettingsLink: { href: '/manual-publish#sec-settings' },
+  publishingGoAccounts: { href: '/manual-publish#sec-settings' },
+};
+const syncLinks = new Function('state', 'document', `${source.slice(syncStart, syncEnd)}; return syncPublishingManualLinks;`)(
+  { selectedProject: { id: 77 } },
+  { getElementById: (id) => linkNodes[id] || null },
+);
+syncLinks();
+assert.equal(linkNodes.publishingGoManualPublish.href, '/manual-publish?project_id=77#sec-new');
+assert.equal(linkNodes.manualAccountSettingsLink.href, '/manual-publish?project_id=77#sec-settings');
+assert.equal(linkNodes.publishingGoAccounts.href, '/manual-publish?project_id=77#sec-settings');
 
 // Use real presentation helpers: changing modes must not reset typed values or binding choices.
 const start = source.indexOf('  function setChannelFormOpen(');

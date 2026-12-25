@@ -99,6 +99,11 @@ a { color: var(--md-primary-hover); text-decoration: none; }
 .detail-block .v { font-size: var(--md-fs-xs); color: var(--md-text-strong); }
 .err-box { padding: var(--md-space-3) var(--md-space-3); border-radius: var(--md-radius-sm); background: var(--md-danger-soft); border: 1px solid var(--md-danger-border); color: var(--md-danger); font-size: var(--md-fs-xs); margin-bottom: var(--md-space-3); }
 .stat { font-size: var(--md-fs-xs); color: var(--md-text-muted); }
+.mp-quick-persona { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--md-space-3); margin-bottom: var(--md-space-4); padding: var(--md-space-3) var(--md-space-4); border: 1px solid var(--md-primary-border); border-radius: var(--md-radius-md); background: var(--md-primary-soft); }
+.mp-quick-persona-copy { display: grid; gap: var(--md-space-1); min-width: 0; flex: 1 1 280px; }
+.mp-quick-persona-copy strong { color: var(--md-text-strong); font-size: var(--md-fs-sm); }
+.mp-quick-persona-copy p { margin: 0; color: var(--md-text-secondary); font-size: var(--md-fs-xs); line-height: var(--md-leading-snug); }
+.mp-empty-cta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--md-space-3); padding: var(--md-space-2) 0; }
 
 /* Local UI batch 8. Original status colors and permission-driven hidden fields remain. */
 .mp { font-size: var(--md-fs-base); font-weight: var(--md-weight-normal); line-height: var(--md-leading-snug); }
