@@ -127,6 +127,10 @@
                     <label class="fld" for="accountSel">
                         <span class="fld-label">账号</span>
                         <select name="account_id" id="accountSel"><option value="">选择账号…</option></select>
+                        <div class="mp-article-empty-hint" id="accountEmptyHint" hidden>
+                            <span id="accountEmptyHintText">当前人设在该平台下还没有可用账号（此项选填，如需绑定账号可前往新增）。</span>
+                            <a class="mp-inline-link" id="accountEmptyGoSettings" href="#sec-settings">去「人设与账号」新增账号 →</a>
+                        </div>
                     </label>
                     <label class="fld" for="typeSel">
                         <span class="fld-label">类型</span>

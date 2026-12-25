@@ -167,4 +167,88 @@ assert.match(template, /id="quickCreateDefaultPersonaBtn"/);
   assert.equal(dom['#articleEmptyHint'].hidden, true, 'Hint must hide once at least one approved/published article exists.');
 }
 
+// Empty account list on /manual-publish#sec-new reveals #sec-settings shortcut (admin-gated),
+// drops stale out-of-order responses, preserves valid selection, and refreshes on account save.
+{
+  assert.match(template, /id="accountEmptyHint"[^>]*hidden/, 'manual-publish.blade.php must mount #accountEmptyHint hidden by default.');
+  assert.match(template, /id="accountEmptyGoSettings"[^>]*href="#sec-settings"/, 'Empty account hint must link to #sec-settings.');
+  const acctStart = source.indexOf('  function accountMatches(');
+  const acctEnd = source.indexOf('\n  /* ---------------- 新建表单', acctStart);
+  assert.ok(acctStart > 0 && acctEnd > acctStart, 'account option helpers must exist in geo-manual-publish.js.');
+  const acctBody = source.slice(acctStart, acctEnd);
+
+  let activeRole = 'admin';
+  let pendingResolvers = [];
+  const dom = {
+    '#accountSel': { innerHTML: '', value: '' },
+    '#accountEmptyHint': { hidden: true },
+    '#accountEmptyHintText': { textContent: '' },
+    '#accountEmptyGoSettings': { hidden: false },
+    '#personaSel': { value: '1' },
+    '#platformSel': { value: 'zhihu' },
+    '#customPlatform': { value: '' },
+  };
+  const { refreshAccountOptions } = new Function(
+    '$', 'esc', 'platformLabel', 'isAdmin', 'apiGet',
+    `${acctBody}\nreturn { refreshAccountOptions };`,
+  )(
+    (sel) => dom[sel] || null,
+    String,
+    (p) => ({ zhihu: '知乎', weibo: '微博' }[p] || p),
+    () => activeRole === 'admin',
+    () => new Promise((resolve) => pendingResolvers.push(resolve)),
+  );
+
+  // Admin with 0 matching accounts: shows hint + settings link
+  activeRole = 'admin';
+  refreshAccountOptions();
+  pendingResolvers.shift()({ data: [] });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(dom['#accountEmptyHint'].hidden, false);
+  assert.equal(dom['#accountEmptyGoSettings'].hidden, false);
+  assert.match(dom['#accountEmptyHintText'].textContent, /知乎/);
+
+  // Editor with 0 matching accounts: shows admin-contact copy and hides shortcut link
+  activeRole = 'editor';
+  refreshAccountOptions();
+  pendingResolvers.shift()({ data: [] });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(dom['#accountEmptyHint'].hidden, false);
+  assert.equal(dom['#accountEmptyGoSettings'].hidden, true);
+  assert.match(dom['#accountEmptyHintText'].textContent, /联系工作区管理员/);
+
+  // Out-of-order stale response must be ignored
+  activeRole = 'admin';
+  dom['#platformSel'].value = 'zhihu';
+  refreshAccountOptions();
+  const resolveStale = pendingResolvers.shift();
+  dom['#platformSel'].value = 'weibo';
+  refreshAccountOptions();
+  const resolveFresh = pendingResolvers.shift();
+  resolveFresh({ data: [{ id: 55, persona_id: 1, platform: 'weibo', account_name: '品牌微博', is_active: true }] });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(dom['#accountEmptyHint'].hidden, true);
+  assert.match(dom['#accountSel'].innerHTML, /品牌微博/);
+  // Select the valid account, then resolve the stale empty response — selection and options must remain intact.
+  dom['#accountSel'].value = '55';
+  resolveStale({ data: [] });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(dom['#accountEmptyHint'].hidden, true, 'Stale empty response must not show empty hint.');
+  assert.match(dom['#accountSel'].innerHTML, /品牌微博/, 'Stale empty response must not overwrite fresh options.');
+  assert.equal(dom['#accountSel'].value, '55');
+
+  // Re-refresh preserves previously selected valid account
+  refreshAccountOptions();
+  pendingResolvers.shift()({ data: [{ id: 55, persona_id: 1, platform: 'weibo', account_name: '品牌微博', is_active: true }] });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(dom['#accountSel'].value, '55', 'Refreshing matching accounts must preserve valid selection.');
+
+  // submitAccountForm must invoke refreshAccountOptions after loadSettings
+  const submitStart = source.indexOf('  function submitAccountForm(');
+  const submitEnd = source.indexOf('\n  function resetAccountEditor(', submitStart);
+  assert.ok(submitStart > 0 && submitEnd > submitStart);
+  const submitBody = source.slice(submitStart, submitEnd);
+  assert.match(submitBody, /loadSettings\(\);\s*refreshAccountOptions\(\);/, 'Saving an account must refresh #sec-new account dropdown.');
+}
+
 console.log('Manual publishing preserves form state, prevents 0-persona beginner deadlock, and grants both workspace administrator roles access to settings.');

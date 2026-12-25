@@ -811,23 +811,56 @@
     return '该人设在「' + esc(platformLabel(platform)) + '」下没有可用账号';
   }
 
+  var accountOptionsSeq = 0;
+
   function refreshAccountOptions() {
     var as = $('#accountSel'); if (!as) return;
+    var hint = $('#accountEmptyHint');
+    var hintText = $('#accountEmptyHintText');
+    var hintLink = $('#accountEmptyGoSettings');
     var pid = $('#personaSel').value;
     var platform = $('#platformSel').value;
     var custom = ($('#customPlatform') && $('#customPlatform').value || '').trim();
-    if (!pid) { as.innerHTML = '<option value="">先选人设…</option>'; return; }
+    if (!pid) {
+      as.innerHTML = '<option value="">先选人设…</option>';
+      if (hint) hint.hidden = true;
+      return;
+    }
+    var previousVal = as.value;
+    var seq = ++accountOptionsSeq;
     apiGet('/api/v1/manual-publications/settings/accounts')
       .then(function (j) {
+        if (seq !== accountOptionsSeq) return;
         var rows = ((j.data) || []).filter(function (a) {
           return accountMatches(a, pid, platform, custom);
         });
-        if (!rows.length) { as.innerHTML = '<option value="">' + noAccountHint(platform) + '</option>'; return; }
+        if (!rows.length) {
+          as.innerHTML = '<option value="">' + noAccountHint(platform) + '</option>';
+          if (hint) {
+            hint.hidden = false;
+            var admin = typeof isAdmin === 'function' && isAdmin();
+            if (hintText) {
+              hintText.textContent = admin
+                ? '当前人设在「' + platformLabel(platform) + '」下还没有启用账号（此项选填；如需配合草稿助手可前往新增）。'
+                : '当前人设在「' + platformLabel(platform) + '」下暂无可用账号（此项选填；如需新增请联系工作区管理员）。';
+            }
+            if (hintLink) hintLink.hidden = !admin;
+          }
+          return;
+        }
+        if (hint) hint.hidden = true;
         as.innerHTML = '<option value="">选择账号…</option>' + rows.map(function (a) {
           return '<option value="' + a.id + '">' + esc(a.account_name) + '</option>';
         }).join('');
+        if (previousVal && rows.some(function (a) { return String(a.id) === String(previousVal); })) {
+          as.value = String(previousVal);
+        }
       })
-      .catch(function (e) { if (e.message !== 'HTTP 401' && e.message !== 'HTTP 403') as.innerHTML = '<option value="">加载账号失败</option>'; });
+      .catch(function (e) {
+        if (seq !== accountOptionsSeq) return;
+        if (hint) hint.hidden = true;
+        if (e.message !== 'HTTP 401' && e.message !== 'HTTP 403') as.innerHTML = '<option value="">加载账号失败</option>';
+      });
   }
 
   /* ---------------- 新建表单 ---------------- */
@@ -1017,6 +1050,28 @@
     // B-2：类型切换 → 文章选择器 / 评论字段联动显隐
     var typeSel = $('#typeSel');
     if (typeSel) typeSel.addEventListener('change', function () { syncTypeUi(''); });
+
+    var accountEmptyLink = $('#accountEmptyGoSettings');
+    if (accountEmptyLink) {
+      accountEmptyLink.addEventListener('click', function () {
+        var accountForm = $('#accountForm');
+        var details = accountForm && accountForm.closest ? accountForm.closest('details') : null;
+        if (details) details.open = true;
+        var personaVal = $('#personaSel') && $('#personaSel').value;
+        var accountPersonaSel = $('#accountPersonaSel');
+        if (personaVal && accountPersonaSel) accountPersonaSel.value = String(personaVal);
+        var platformVal = $('#platformSel') && $('#platformSel').value;
+        var accountPlatformSel = $('#accountPlatformSel');
+        if (platformVal && accountPlatformSel) accountPlatformSel.value = String(platformVal);
+        var customFld = $('#accountCustomPlatformFld');
+        var customInput = $('#accountCustomPlatform');
+        var newCustomInput = $('#customPlatform');
+        if (customFld) customFld.hidden = (platformVal !== 'custom');
+        if (platformVal === 'custom' && customInput && newCustomInput) {
+          customInput.value = newCustomInput.value || '';
+        }
+      });
+    }
   }
 
   /* 评审项 5：#riskBox 声明了从未写入——创建成功后真渲染风险扫描结果 */
@@ -1163,6 +1218,7 @@
         $('#accountForm').reset();
         var fld = $('#accountCustomPlatformFld'); if (fld) fld.hidden = true;
         loadSettings();
+        refreshAccountOptions();
       })
       .catch(function (err) {
         if (err.message === 'HTTP 401') return;
