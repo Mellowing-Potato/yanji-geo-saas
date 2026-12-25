@@ -252,6 +252,32 @@
     if (path === '/api/v1/manual-publications/settings/personas') return response({ data: manualPersonas });
     if (path === '/api/v1/manual-publications/settings/accounts') return response({ data: manualAccounts });
     if (path === '/api/v1/team/') return response({ data: [{ id: 901, name: '本地预览' }, { id: 902, name: '示例协作人' }] });
+    if (path === '/api/v1/articles' && method === 'POST') {
+      const payload = typeof init.body === 'string' ? JSON.parse(init.body || '{}') : (init.body || {});
+      const now = new Date().toISOString();
+      const nextId = Math.max(206, ...contentArticles.map(item => Number(item.id) || 0)) + 1;
+      const bodyText = String(payload.body_markdown || '');
+      const created = {
+        id: nextId,
+        project_id: Number(payload.project_id || 901),
+        title: String(payload.title || '未命名草稿'),
+        summary: String(payload.summary || bodyText.slice(0, 80)),
+        body_markdown: bodyText,
+        content_type: String(payload.content_type || 'general'),
+        status: 'draft',
+        source_type: String(payload.source_type || 'manual'),
+        word_count: bodyText.length,
+        version: 1,
+        created_at: now,
+        updated_at: now,
+        reviewed_at: null,
+        review_notes: null,
+        flagged_sensitive: false,
+        available_formats: ['docx', 'wechat'],
+      };
+      contentArticles.unshift(created);
+      return response(created, 201);
+    }
     if (path === '/api/v1/articles') return response({ data: contentArticles.filter(item => item.status === url.searchParams.get('status')) });
     if (path === '/api/v1/manual-publications') return response({ data: { data: manualPublications }, stats: { total: 4, ready: 1, in_progress: 1, completed: 1 } });
     const manualId = path.match(/^\/api\/v1\/manual-publications\/(93[1-4])$/);
@@ -355,8 +381,8 @@
     if (path === '/api/v1/articles/101') return response(article);
     const historyId = path.match(/^\/api\/v1\/articles\/(10[2-4])$/);
     if (historyId) return response(historyReports.find(item => item.id === Number(historyId[1])));
-    const contentId = path.match(/^\/api\/v1\/articles\/(20[1-6])$/);
-    if (contentId) return response(contentArticles.find(item => item.id === Number(contentId[1])));
+    const contentId = path.match(/^\/api\/v1\/articles\/(\d+)$/);
+    if (contentId && contentArticles.some(item => item.id === Number(contentId[1]))) return response(contentArticles.find(item => item.id === Number(contentId[1])));
     if (/\/articles\/20[1-6]\/reviews$/.test(path)) return response({ data: [{ review_status: 'changes_requested', reviewer_name: '示例审核人', review_note: '核实来源后重新提交。', created_at: '2026-09-09T13:00:00Z' }] });
     if (/\/articles\/20[1-6]\/versions$/.test(path)) return response({ data: [{ id: 401, version: 1, creator_name: '示例编辑', created_at: '2026-09-09T12:00:00Z' }, { id: 402, version: 2, creator_name: '示例编辑', created_at: '2026-09-10T01:00:00Z' }] });
     if (path === '/api/v1/articles/205/publications') return response({ data: [{ id: 951, status: 'published', channel: { name: '站内演示发布（本地样例）', type: 'hosted_page' }, remote_url: '/reading/' }] });
