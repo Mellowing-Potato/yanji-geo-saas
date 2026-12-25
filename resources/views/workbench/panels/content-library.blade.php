@@ -4,6 +4,7 @@
                         <span class="vt-sub">管理当前项目的文章，优先显示需要处理的内容。</span>
                         <span class="spacer"></span>
                         <button class="md-btn md-btn--ghost" id="clManageCategoriesButton" type="button">管理分类</button>
+                        <button class="md-btn md-btn--secondary" id="clCreateManualDraftButton" type="button">手动建草稿</button>
                         <button class="md-btn md-btn--primary" id="clNewArticleButton" type="button">写新文章</button>
                     </div>
                     <div class="md-panel">
@@ -37,6 +38,41 @@
                     {{-- 翻页上限提示。列表最多翻 5 页 × 100 条 = 500 篇，到顶了必须说出来：
                          静默截断（原本只取后端第一页 20 条）就是本批要修的毛病本身。 --}}
                     <div class="md-alert md-alert--info cl2-trunc" id="clTruncNote" role="status" hidden></div>
+                    <section class="cl-manual-draft-card" id="clManualDraftCard" hidden aria-labelledby="clManualDraftTitle">
+                        <div class="cl-manual-draft-head">
+                            <div>
+                                <h2 id="clManualDraftTitle">手动新建 / 粘贴文章草稿（不花模型费）</h2>
+                                <p>已有现成文章或大纲？直接粘贴保存为草稿（不会自动公开发布）；保存后可立即用于「内容优化」、GEO 体检或人工发布。</p>
+                            </div>
+                            <button class="md-btn md-btn--ghost md-btn--sm" id="clManualDraftCancel" type="button">收起</button>
+                        </div>
+                        <form id="clManualDraftForm" novalidate>
+                            <div class="cl-manual-draft-grid">
+                                <div class="md-field">
+                                    <label class="md-field-label" for="clManualDraftTitleInput">文章标题（必填）</label>
+                                    <input class="md-input" id="clManualDraftTitleInput" name="title" type="text" required maxlength="500" placeholder="例如：企业知识库如何做 GEO 优化">
+                                </div>
+                                <div class="md-field">
+                                    <label class="md-field-label" for="clManualDraftTypeSelect">文章类型</label>
+                                    <select class="md-input" id="clManualDraftTypeSelect" name="content_type">
+                                        <option value="general" selected>通用文章</option>
+                                        <option value="explainer">解释型文章</option>
+                                        <option value="comparison">对比型文章</option>
+                                        <option value="ranking">排名型文章</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="md-field">
+                                <label class="md-field-label" for="clManualDraftBodyInput">正文内容（支持纯文本或 Markdown）</label>
+                                <textarea class="md-input cl-manual-draft-textarea" id="clManualDraftBodyInput" name="body_markdown" rows="6" placeholder="直接粘贴你的文章内容，支持纯文本或 Markdown 标题、列表…"></textarea>
+                            </div>
+                            <div class="cl-manual-draft-actions">
+                                <button class="md-btn md-btn--primary md-btn--sm" id="clManualDraftSubmit" type="submit">保存为草稿（不花模型费）</button>
+                                <button class="md-btn md-btn--ghost md-btn--sm" id="clManualDraftCancelBottom" type="button">取消</button>
+                            </div>
+                            <p class="cl-manual-draft-status" id="clManualDraftStatus" role="status" aria-live="polite" hidden></p>
+                        </form>
+                    </section>
                     <div data-state-host id="clHost">
                         <div data-state="populated">
                             <div class="md-tablewrap">
@@ -54,8 +90,11 @@
                         <div data-state="empty" hidden>
                             <div class="md-empty">
                                 <div class="md-empty-title">这个项目还没有可管理的文章</div>
-                                <p>文章由写作技能产出：点「写新文章」进入写作流程，完成的文章会自动进入这里。</p>
-                                <p><button class="md-btn md-btn--secondary md-btn--sm" id="clEmptyGoSkill" type="button">去执行技能</button></p>
+                                <p>你可以用 AI 写作技能自动生成，也可以直接粘贴已有文章保存为草稿，立即体验「内容优化」或人工发布。</p>
+                                <div class="cl-empty-actions">
+                                    <button class="md-btn md-btn--primary md-btn--sm" id="clEmptyCreateDraftButton" type="button">手动粘贴 / 新建草稿</button>
+                                    <button class="md-btn md-btn--secondary md-btn--sm" id="clEmptyGoSkill" type="button">去用 AI 写文章</button>
+                                </div>
                             </div>
                         </div>
                         {{-- 已废弃为空是个「好」状态，不是筛选没命中，文案不能跟下面那个共用。 --}}

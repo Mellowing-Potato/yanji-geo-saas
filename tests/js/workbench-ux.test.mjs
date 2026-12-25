@@ -752,3 +752,123 @@ test('content-refiner article_id field mounts project article dropdown picker, s
   freshPicker.listeners.get('change')?.();
   assert.equal(freshInput.hidden, false, 'Choosing manual option reveals raw article_id input.');
 });
+
+test('content library manual draft composer validates, enforces viewer & double-submit guards, drops late cross-tenant responses, and preserves text on failure', async () => {
+  const clTemplate = readFileSync(new URL('../../resources/views/workbench/panels/content-library.blade.php', import.meta.url), 'utf8');
+  assert.match(clTemplate, /id="clCreateManualDraftButton"[^>]*>手动建草稿<\/button>/);
+  assert.match(clTemplate, /id="clManualDraftCard"[^>]*hidden/);
+  assert.match(clTemplate, /id="clEmptyCreateDraftButton"[^>]*>手动粘贴 \/ 新建草稿<\/button>/);
+  assert.match(clTemplate, /不会自动公开发布/);
+  assert.match(clTemplate, /id="clNewArticleButton"[^>]*>写新文章<\/button>/);
+
+  const makeEl = (tag, id, extra = {}) => Object.assign(new FakeNode(tag, id), { dataset: {}, value: '', hidden: false, disabled: false, textContent: '', ...extra });
+  const nodes = {
+    clCreateManualDraftButton: makeEl('button', 'clCreateManualDraftButton'),
+    clEmptyCreateDraftButton: makeEl('button', 'clEmptyCreateDraftButton'),
+    clManualDraftCard: makeEl('section', 'clManualDraftCard', { hidden: true }),
+    clManualDraftCancel: makeEl('button', 'clManualDraftCancel'),
+    clManualDraftCancelBottom: makeEl('button', 'clManualDraftCancelBottom'),
+    clManualDraftForm: makeEl('form', 'clManualDraftForm'),
+    clManualDraftTitleInput: makeEl('input', 'clManualDraftTitleInput'),
+    clManualDraftTypeSelect: makeEl('select', 'clManualDraftTypeSelect', { value: 'general' }),
+    clManualDraftBodyInput: makeEl('textarea', 'clManualDraftBodyInput'),
+    clManualDraftSubmit: makeEl('button', 'clManualDraftSubmit', { textContent: '保存为草稿（不花模型费）' }),
+    clManualDraftStatus: makeEl('p', 'clManualDraftStatus', { hidden: true }),
+  };
+
+  const state = { session: { tenant: { id: 1 }, user: { id: 10, role: 'viewer' } }, selectedProject: { id: 42 } };
+  const calls = [];
+  const messages = [];
+  let reloads = 0;
+  let apiImpl = async (path, opts) => {
+    calls.push({ path, opts });
+    return { id: 900, status: 'draft' };
+  };
+  const GEO = {
+    state,
+    elements: { clMessage: makeEl('div', 'clMessage') },
+    escapeHtml,
+    api: (path, opts) => apiImpl(path, opts),
+    setMessage: (_el, text, tone) => messages.push({ text, tone }),
+    clToast: (text, tone) => messages.push({ text, tone }),
+    loadContentLibrary: async () => { reloads += 1; },
+  };
+
+  vm.runInNewContext(uxScript, {
+    window: { GEO },
+    document: {
+      getElementById: (id) => nodes[id] || null,
+      createElement: (tag) => makeEl(tag, ''),
+    },
+    MutationObserver: undefined,
+    Date, Array, Number, String, Set, Map, Promise, JSON,
+  });
+
+  // Viewer is blocked cleanly without opening or calling API
+  assert.equal(GEO.openManualDraftComposer(), false);
+  assert.equal(nodes.clManualDraftCard.hidden, true);
+  assert.equal(calls.length, 0);
+
+  // Switch to admin and open composer
+  state.session.user.role = 'admin';
+  nodes.clEmptyCreateDraftButton.listeners.get('click')?.();
+  assert.equal(nodes.clManualDraftCard.hidden, false);
+
+  // Empty title blocks API call and shows inline validation
+  nodes.clManualDraftTitleInput.value = '   ';
+  await GEO.submitManualDraftForm({ preventDefault() {} });
+  assert.equal(calls.length, 0);
+  assert.equal(nodes.clManualDraftStatus.hidden, false);
+  assert.equal(nodes.clManualDraftStatus.dataset.tone, 'danger');
+
+  // Error keeps composer open and preserves user's pasted text
+  nodes.clManualDraftTitleInput.value = '企业知识库如何做 GEO 优化';
+  nodes.clManualDraftBodyInput.value = '第一段正文';
+  nodes.clManualDraftTypeSelect.value = 'explainer';
+  apiImpl = async () => { throw new Error('网络异常，请重试'); };
+  await GEO.submitManualDraftForm({ preventDefault() {} });
+  assert.equal(nodes.clManualDraftCard.hidden, false);
+  assert.equal(nodes.clManualDraftBodyInput.value, '第一段正文');
+  assert.match(nodes.clManualDraftStatus.textContent, /网络异常/);
+  assert.equal(nodes.clManualDraftSubmit.disabled, false);
+
+  // In-flight double-submit guard + exact payload
+  let releaseSave;
+  apiImpl = (path, opts) => {
+    calls.push({ path, opts });
+    return new Promise((resolve) => { releaseSave = resolve; });
+  };
+  const p1 = GEO.submitManualDraftForm({ preventDefault() {} });
+  const p2 = GEO.submitManualDraftForm({ preventDefault() {} });
+  assert.equal(calls.length, 1, 'Double-submit must only issue one POST /api/v1/articles.');
+  assert.equal(nodes.clManualDraftSubmit.disabled, true);
+  assert.equal(calls[0].path, '/api/v1/articles');
+  assert.equal(calls[0].opts.method, 'POST');
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[0].opts.body)), {
+    project_id: 42,
+    title: '企业知识库如何做 GEO 优化',
+    body_markdown: '第一段正文',
+    content_type: 'explainer',
+    status: 'draft',
+    source_type: 'manual',
+  });
+  releaseSave({ id: 901, status: 'draft' });
+  await Promise.all([p1, p2]);
+  assert.equal(nodes.clManualDraftCard.hidden, true);
+  assert.equal(nodes.clManualDraftTitleInput.value, '');
+  assert.equal(nodes.clManualDraftBodyInput.value, '');
+  assert.equal(reloads, 1);
+
+  // Late response after project/tenant switch is discarded
+  nodes.clCreateManualDraftButton.listeners.get('click')?.();
+  nodes.clManualDraftTitleInput.value = '旧项目草稿';
+  nodes.clManualDraftBodyInput.value = '旧正文';
+  let releaseLate;
+  apiImpl = () => new Promise((resolve) => { releaseLate = resolve; });
+  const late = GEO.submitManualDraftForm({ preventDefault() {} });
+  state.selectedProject = { id: 99 };
+  releaseLate({ id: 902, status: 'draft' });
+  await late;
+  assert.equal(nodes.clManualDraftCard.hidden, false, 'Late response from previous project must not close the active composer.');
+  assert.equal(reloads, 1, 'Late response must not reload content library for the new project.');
+});

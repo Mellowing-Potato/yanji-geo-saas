@@ -919,12 +919,151 @@
     }
   }
 
+  // ═══════════════════════════════════════════════
+  // 6. Beginner manual draft article creation (0 model calls)
+  // ═══════════════════════════════════════════════
+
+  let manualDraftInFlight = false;
+
+  function canWriteManualDraft() {
+    return String(state.session?.user?.role || "").toLowerCase() !== "viewer";
+  }
+
+  function currentManualDraftScope(projectIdOverride = null) {
+    const projectId = Number(projectIdOverride ?? state.selectedProject?.id ?? 0);
+    return `${state.session?.tenant?.id ?? ""}:${state.session?.user?.id ?? ""}:${projectId}`;
+  }
+
+  function setManualDraftStatus(text, tone = "") {
+    const statusEl = document.getElementById("clManualDraftStatus");
+    if (!statusEl) return;
+    statusEl.textContent = text || "";
+    statusEl.hidden = !text;
+    if (statusEl.dataset) {
+      if (tone) statusEl.dataset.tone = tone;
+      else delete statusEl.dataset.tone;
+    }
+  }
+
+  function openManualDraftComposer() {
+    if (!canWriteManualDraft()) {
+      GEO.setMessage?.(GEO.elements?.clMessage, "当前账号为只读权限，不能新建文章草稿。", "warning");
+      return false;
+    }
+    if (!Number(state.selectedProject?.id || 0)) {
+      GEO.setMessage?.(GEO.elements?.clMessage, "请先创建或选择项目，再新建文章草稿。", "warning");
+      return false;
+    }
+    const card = document.getElementById("clManualDraftCard");
+    if (!card) return false;
+    card.hidden = false;
+    setManualDraftStatus("");
+    const titleInput = document.getElementById("clManualDraftTitleInput");
+    titleInput?.focus?.();
+    return true;
+  }
+
+  async function submitManualDraftForm(event) {
+    event?.preventDefault?.();
+    if (manualDraftInFlight) return null;
+    if (!canWriteManualDraft()) {
+      setManualDraftStatus("当前账号为只读权限，不能新建文章草稿。", "warning");
+      return null;
+    }
+    const projectId = Number(state.selectedProject?.id || 0);
+    if (!projectId) {
+      setManualDraftStatus("请先创建或选择项目，再保存文章草稿。", "warning");
+      return null;
+    }
+    const titleInput = document.getElementById("clManualDraftTitleInput");
+    const typeSelect = document.getElementById("clManualDraftTypeSelect");
+    const bodyInput = document.getElementById("clManualDraftBodyInput");
+    const submitBtn = document.getElementById("clManualDraftSubmit");
+    const title = String(titleInput?.value ?? "").trim();
+    if (!title) {
+      setManualDraftStatus("请先填写文章标题。", "danger");
+      titleInput?.focus?.();
+      return null;
+    }
+    const contentType = ["general", "explainer", "comparison", "ranking"].includes(String(typeSelect?.value || ""))
+      ? String(typeSelect.value)
+      : "general";
+    const bodyText = String(bodyInput?.value ?? "");
+    const apiCall = typeof GEO.api === "function" ? GEO.api : api;
+    if (typeof apiCall !== "function") return null;
+
+    const scope = currentManualDraftScope(projectId);
+    const originalText = submitBtn ? submitBtn.textContent : "";
+    manualDraftInFlight = true;
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = "保存中…";
+    }
+    setManualDraftStatus("正在保存草稿（不调用模型）…", "neutral");
+
+    try {
+      const res = await apiCall("/api/v1/articles", {
+        method: "POST",
+        body: {
+          project_id: projectId,
+          title,
+          body_markdown: bodyText,
+          content_type: contentType,
+          status: "draft",
+          source_type: "manual",
+        },
+      });
+      if (currentManualDraftScope() !== scope) return null;
+
+      if (titleInput) titleInput.value = "";
+      if (bodyInput) bodyInput.value = "";
+      if (typeSelect) typeSelect.value = "general";
+      const card = document.getElementById("clManualDraftCard");
+      if (card) card.hidden = true;
+      setManualDraftStatus("");
+      await GEO.loadContentLibrary?.();
+      const notice = "已保存为草稿（不会自动公开发布）。现在可以直接编辑、体检，或去「内容优化」与人工发布中选用。";
+      GEO.setMessage?.(GEO.elements?.clMessage, notice, "success");
+      GEO.clToast?.(notice, "success");
+      return res?.data || res;
+    } catch (error) {
+      if (currentManualDraftScope() !== scope) return null;
+      setManualDraftStatus(error?.message || "保存草稿失败，请稍后重试。", "danger");
+      return null;
+    } finally {
+      manualDraftInFlight = false;
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = originalText || "保存为草稿（不花模型费）";
+      }
+    }
+  }
+
+  function bindManualDraftComposerHooks() {
+    const openBtn = document.getElementById("clCreateManualDraftButton");
+    const emptyOpenBtn = document.getElementById("clEmptyCreateDraftButton");
+    const cancelTop = document.getElementById("clManualDraftCancel");
+    const cancelBottom = document.getElementById("clManualDraftCancelBottom");
+    const form = document.getElementById("clManualDraftForm");
+    const card = document.getElementById("clManualDraftCard");
+    const hideCard = () => {
+      if (card) card.hidden = true;
+      setManualDraftStatus("");
+    };
+    openBtn?.addEventListener("click", () => openManualDraftComposer());
+    emptyOpenBtn?.addEventListener("click", () => openManualDraftComposer());
+    cancelTop?.addEventListener("click", hideCard);
+    cancelBottom?.addEventListener("click", hideCard);
+    form?.addEventListener("submit", submitManualDraftForm);
+  }
+
   bindStageDrawerHooks();
   bindSkillFormEnhancer();
   bindBeginnerSkillStartHooks();
   bindProjectHomeFactMetricHooks();
   bindDesktopArticleFinalizeHooks();
   bindQualityRecoveryHooks();
+  bindManualDraftComposerHooks();
 
   Object.assign(GEO, {
     localizeExecutionError,
@@ -939,5 +1078,7 @@
     finalizeDesktopArticle,
     buildQualityRecoveryGuidance,
     enhanceQualityBlockedResult,
+    openManualDraftComposer,
+    submitManualDraftForm,
   });
 })();
