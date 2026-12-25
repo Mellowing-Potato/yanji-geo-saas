@@ -560,6 +560,7 @@ body.tp.geo-standalone .geo-page-content { display: flex; flex-direction: column
 @media (max-width: 960px) {
   body.geo-app .workspace-shell,
   body.geo-app .geo-page-shell { display: block; min-height: calc(100vh - 68px); }
+  body.geo-app .workspace-topbar .topbar-context { flex: 0 0 auto; }
   body.geo-app .workspace-topbar .workspace-menu-toggle,
   body.geo-app .workspace-topbar .geo-page-menu-toggle { display: inline-flex; }
   body.geo-app .workspace-topbar .topbar-workspace-id,
@@ -587,12 +588,18 @@ body.tp.geo-standalone .geo-page-content { display: flex; flex-direction: column
 
 @media (max-width: 640px) {
   body.geo-app .workspace-topbar.topbar { gap: var(--md-space-2); padding-inline: var(--md-space-3); }
+  body.geo-app .workspace-topbar .topbar-context { flex: 0 0 auto; gap: var(--md-space-2); }
+  body.geo-app .workspace-topbar .topbar-spacer,
+  body.geo-app .workspace-topbar .workspace-create { display: none; }
+  body.geo-app .workspace-topbar .workspace-global-actions { margin-left: auto; gap: var(--md-space-1); }
+  body.geo-app .workspace-topbar .workspace-search { width: 32px; height: 32px; }
+  body.geo-app .workspace-topbar .workspace-guide-button { height: 32px; padding: 0 var(--md-space-2); font-size: var(--md-fs-xs); }
   body.geo-app .workspace-topbar .workspace-points,
   body.geo-app .workspace-topbar .workspace-help,
   body.geo-app .workspace-topbar #userLabel { display: none; }
   body.geo-app .workspace-topbar .topbar-chevron { display: none; }
   body.geo-app .workspace-topbar .workspace-menu-toggle,
-  body.geo-app .workspace-topbar .geo-page-menu-toggle { padding-inline: var(--md-space-2); }
+  body.geo-app .workspace-topbar .geo-page-menu-toggle { height: 32px; padding-inline: var(--md-space-2); }
 }
 
 @media (max-width: 420px) {
@@ -760,9 +767,6 @@ body.geo-app .workspace-guide-faq {
 }
 body.geo-app .workspace-guide-faq > summary { cursor: pointer; color: var(--md-text-strong); font-size: var(--md-fs-compact); font-weight: var(--md-weight-medium); }
 body.geo-app .workspace-guide-faq-list { margin: var(--md-space-3) 0 0; padding-left: var(--md-space-5); display: grid; gap: var(--md-space-2); font-size: var(--md-fs-xs); color: var(--md-text-secondary); }
-@media (max-width: 640px) {
-  body.geo-app .workspace-guide-button { padding-inline: var(--md-space-2); font-size: var(--md-fs-xs); }
-}
 
 @media (pointer: coarse) {
   body.geo-app .workspace-topbar .topbar-user > summary, body.geo-app .workspace-topbar .topbar-user-panel #accountLink { min-height: 44px; }

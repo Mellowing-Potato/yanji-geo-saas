@@ -343,4 +343,15 @@ function mountOnboarding({ apiImpl }) {
   assert.doesNotMatch(entryScript, /管理 RAG 知识库与企业知识档案/);
 }
 
+// 9. Mobile topbar compaction prevents logo/menu overlap after adding #workspaceGuideButton
+{
+  const shellCss = readFileSync(new URL('../../public/geo-shell.css', import.meta.url), 'utf8');
+  const mobileBlock = shellCss.match(/@media\s*\(max-width:\s*640px\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(mobileBlock, 'geo-shell.css must define a consolidated @media (max-width: 640px) block.');
+  assert.match(mobileBlock[1], /\.topbar-context\s*\{[^}]*flex:\s*0 0 auto/, 'Mobile topbar must prevent .topbar-context from shrinking under logo + menu.');
+  assert.match(mobileBlock[1], /\.workspace-create\s*\{\s*display:\s*none;/, 'Mobile topbar must hide redundant create menu button below 640px to preserve the 128px brand logo.');
+  assert.match(mobileBlock[1], /\.workspace-global-actions\s*\{[^}]*margin-left:\s*auto;\s*gap:\s*var\(--md-space-1\)/, 'Mobile topbar must right-align and compact .workspace-global-actions.');
+  assert.match(mobileBlock[1], /\.workspace-guide-button\s*\{[^}]*height:\s*32px/, 'Mobile topbar must compact .workspace-guide-button.');
+}
+
 console.log('Onboarding UX: 3-step guide, read-only model readiness, Magpie detection, Day-1 spotlight, progressive disclosure and persistent guide passed.');
