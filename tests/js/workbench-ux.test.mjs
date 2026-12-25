@@ -760,7 +760,7 @@ test('content library manual draft composer validates, enforces viewer & double-
   assert.match(clTemplate, /id="clEmptyCreateDraftButton"[^>]*>手动粘贴 \/ 新建草稿<\/button>/);
   assert.match(clTemplate, /不会自动公开发布/);
   assert.match(clTemplate, /提交审核通过后即可在人工发布中选用/);
-  assert.match(clTemplate, /审核通过后即可去人工发布/);
+  assert.match(clTemplate, /提交审核通过后即可去人工发布/);
   assert.match(clTemplate, /id="clNewArticleButton"[^>]*>写新文章<\/button>/);
 
   const makeEl = (tag, id, extra = {}) => Object.assign(new FakeNode(tag, id), { dataset: {}, value: '', hidden: false, disabled: false, textContent: '', ...extra });
@@ -860,7 +860,8 @@ test('content library manual draft composer validates, enforces viewer & double-
   assert.equal(nodes.clManualDraftTitleInput.value, '');
   assert.equal(nodes.clManualDraftBodyInput.value, '');
   assert.equal(reloads, 1);
-  assert.match(messages.at(-1)?.text || '', /审核通过后.*人工发布/, 'Success toast/banner must clarify drafts need approval before manual publishing.');
+  assert.match(messages.at(-1)?.text || '', /《企业知识库如何做 GEO 优化》/, 'Success toast/banner must include the saved draft title.');
+  assert.match(messages.at(-1)?.text || '', /提交审核通过后.*人工发布/, 'Success toast/banner must clarify drafts need approval before manual publishing.');
 
   // Late response after project/tenant switch is discarded
   nodes.clCreateManualDraftButton.listeners.get('click')?.();
