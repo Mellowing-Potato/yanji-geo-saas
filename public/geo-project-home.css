@@ -316,7 +316,15 @@
 .ws-advanced-fold__hint { font: var(--md-type-caption); color: var(--md-text-muted); }
 .ws-advanced-fold[open] > summary.ws-advanced-fold__summary { border-bottom: 1px solid var(--md-border-subtle); }
 
+@media (max-width: 960px) {
+  .ws-stage { flex-direction: column; align-items: stretch; gap: var(--md-space-3); }
+  .ws-stage .stage-rail { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--md-space-3) var(--md-space-2); overflow-x: visible; }
+  .ws-stage .stage-name, .ws-stage .stage-state { white-space: nowrap; }
+  .ws-stage > button { align-self: flex-start; }
+}
+
 @media (max-width: 640px) {
+  .ws-stage { padding: var(--md-space-4); }
   .onboarding-guide { padding: 16px; }
   .pj-day1-body { padding: 16px; }
   .sa-body { padding: var(--md-space-4); }
@@ -324,4 +332,8 @@
   .fc-body { padding: var(--md-space-4); }
   .rm-body { padding: var(--md-space-4); }
   .pc-body { padding: var(--md-space-4); }
+}
+
+@media (max-width: 360px) {
+  .ws-stage .stage-rail { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

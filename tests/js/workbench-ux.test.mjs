@@ -875,3 +875,18 @@ test('content library manual draft composer validates, enforces viewer & double-
   assert.equal(nodes.clManualDraftCard.hidden, false, 'Late response from previous project must not close the active composer.');
   assert.equal(reloads, 1, 'Late response must not reload content library for the new project.');
 });
+
+test('project home stage rail stacks into a readable multi-column grid on narrow viewports', () => {
+  const projectHomeCss = readFileSync(new URL('../../public/geo-project-home.css', import.meta.url), 'utf8');
+  const tabletMedia = projectHomeCss.match(/@media\s*\(max-width:\s*960px\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(tabletMedia, 'geo-project-home.css must define a max-width: 960px layout rule for .ws-stage.');
+  assert.match(tabletMedia[1], /\.ws-stage\s*\{[^}]*flex-direction:\s*column/);
+  assert.match(tabletMedia[1], /\.ws-stage\s+\.stage-rail\s*\{[^}]*grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/);
+  assert.match(tabletMedia[1], /\.ws-stage\s+\.stage-rail\s*\{[^}]*overflow-x:\s*visible/);
+  assert.match(tabletMedia[1], /\.ws-stage\s+\.stage-name,\s*\.ws-stage\s+\.stage-state\s*\{[^}]*white-space:\s*nowrap/);
+  assert.match(tabletMedia[1], /\.ws-stage\s*>\s*button\s*\{[^}]*align-self:\s*flex-start/);
+
+  const tinyMedia = projectHomeCss.match(/@media\s*\(max-width:\s*360px\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(tinyMedia, 'geo-project-home.css must collapse stage rail to 2 columns below 360px.');
+  assert.match(tinyMedia[1], /\.ws-stage\s+\.stage-rail\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
+});
