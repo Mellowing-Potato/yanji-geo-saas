@@ -302,4 +302,45 @@ function mountOnboarding({ apiImpl }) {
   assert.deepEqual(assignedUrls, ['/visibility?project_id=42#sec-new'], 'Guide standalone page link preserves current project_id and lands on #sec-new.');
 }
 
+// 6. Plain-language business labels replace internal engineering ticket codes & academic jargon while retaining rigorous secondary hints
+{
+  const visibilityTemplate = readFileSync(new URL('../../resources/views/visibility.blade.php', import.meta.url), 'utf8');
+  const pubChecksScript = readFileSync(new URL('../../public/geo-publication-checks.js', import.meta.url), 'utf8');
+  const readinessScript = readFileSync(new URL('../../public/geo-article-readiness.js', import.meta.url), 'utf8');
+  const backfillScript = readFileSync(new URL('../../public/geo-public-url-backfill.js', import.meta.url), 'utf8');
+  const siteAuditScript = readFileSync(new URL('../../public/geo-site-audit.js', import.meta.url), 'utf8');
+  const entryScript = readFileSync(new URL('../../public/geo-entry.js', import.meta.url), 'utf8');
+
+  // Fact card & project home plain-Chinese labels
+  assert.match(template, /for="factCardSubjectInput">品牌或产品名/);
+  assert.match(template, /for="factCardPredicateInput">核对项（如官网、价格、认证）/);
+  assert.match(template, /for="factCardValueInput">官方标准答案/);
+  assert.match(template, /id="factAuditModuleTitle">② AI 回答事实核对与人工复核（按标准答案自动比对）<\/h3>/);
+  assert.match(template, /id="factAuditRunButton"[^>]*>开始自动核对事实<\/button>/);
+  assert.match(template, /不影响历史 AI 回答监测的统计对比口径/);
+  assert.match(template, /id="factPenetrationModuleTitle">④ 品牌标准信息覆盖进度（官网 → 公开外链 → AI 回答）<\/h3>/);
+  assert.match(template, /旧快照禁止覆写 · 一键转入内容翻新待办/);
+  assert.match(template, /响应中断自动暂停阈值（条 · 防重复扣费）/);
+  assert.doesNotMatch(template, /谓语\/属性|监测口径版本哈希|一键转入 GEO-03|未知结果熔断阈值/);
+
+  // No internal GEO-0x ticket IDs in user-facing UI strings
+  for (const [label, src] of [
+    ['project-workspace.blade.php', template],
+    ['geo-publication-checks.js', pubChecksScript.replace(/\/\*[\s\S]*?\*\//g, '')],
+    ['geo-article-readiness.js', readinessScript.replace(/\/\*[\s\S]*?\*\//g, '')],
+    ['geo-public-url-backfill.js', backfillScript.replace(/\/\*[\s\S]*?\*\//g, '')],
+    ['geo-site-audit.js', siteAuditScript.replace(/\/\*[\s\S]*?\*\//g, '')],
+  ]) {
+    assert.doesNotMatch(src, /GEO-0[1-9]B?/, `${label} must not leak internal roadmap ticket codes into user-facing UI strings.`);
+  }
+
+  // Visibility & Knowledge Base plain-Chinese headings with rigorous secondary explanations intact
+  assert.match(visibilityTemplate, /核心问题库历次监测对比（同口径概览）/);
+  assert.match(visibilityTemplate, /仅对相同「问集版本 \+ 配置版本」汇总比较/);
+  assert.match(visibilityTemplate, /id="sovStratumUnbrandedBtn"[^>]*>行业泛搜提问（不含品牌名）<\/button>/);
+  assert.match(visibilityTemplate, /id="sovStratumBrandedBtn"[^>]*>点名品牌提问（含品牌名）<\/button>/);
+  assert.match(entryScript, /上传产品文档或网页资料供 AI 写作查阅引用/);
+  assert.doesNotMatch(entryScript, /管理 RAG 知识库与企业知识档案/);
+}
+
 console.log('Onboarding UX: 3-step guide, read-only model readiness, Magpie detection, Day-1 spotlight, progressive disclosure and persistent guide passed.');

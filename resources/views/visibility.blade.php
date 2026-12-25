@@ -87,7 +87,7 @@
         </div>
         <div class="panel" id="cohortsSummaryPanel">
             <div class="panel-head">
-                <h2 tabindex="-1">固定问集同口径分母概览</h2>
+                <h2 tabindex="-1">核心问题库历次监测对比（同口径概览）</h2>
                 <span class="hint">仅对相同「问集版本 + 配置版本」汇总比较；失败与待核对样本单列，不计入品牌提及率合格分母</span>
                 <div class="spacer"></div>
                 <div class="toolbar">
@@ -163,8 +163,8 @@
                         <option value="">正在加载同口径切片…</option>
                     </select>
                     <div class="gv-switch-group" role="group" aria-label="品牌词分组切换">
-                        <button type="button" class="gv-switch-btn is-active" id="sovStratumUnbrandedBtn" data-sov-stratum="unbranded" aria-pressed="true">非品牌词（unbranded）</button>
-                        <button type="button" class="gv-switch-btn" id="sovStratumBrandedBtn" data-sov-stratum="branded" aria-pressed="false">含品牌词（branded）</button>
+                        <button type="button" class="gv-switch-btn is-active" id="sovStratumUnbrandedBtn" data-sov-stratum="unbranded" aria-pressed="true">行业泛搜提问（不含品牌名）</button>
+                        <button type="button" class="gv-switch-btn" id="sovStratumBrandedBtn" data-sov-stratum="branded" aria-pressed="false">点名品牌提问（含品牌名）</button>
                     </div>
                     <button type="button" class="btn ghost" id="refreshSovBtn">刷新声量</button>
                 </div>
@@ -386,7 +386,7 @@
                     </label>
                     <div class="form-actions">
                         <button type="submit" class="btn primary" id="cohortSubmitBtn" disabled>冻结预算并发起可比采样</button>
-                        <a class="btn ghost" href="#sec-list">查看同口径分母概览</a>
+                        <a class="btn ghost" href="#sec-list">查看历次监测同口径对比</a>
                     </div>
                 </form>
             </div>

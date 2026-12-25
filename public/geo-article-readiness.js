@@ -258,7 +258,7 @@
       if (findings.length > 0) {
         const alertCls = highCount > 0 ? "md-alert" : "md-alert md-alert--warning";
         factAlertHtml = `<div class="${alertCls}"><div class="md-alert-body">`
-          + `<b>检出品牌事实卡口径不一致（GEO-05 确定性核查）</b>`
+          + `<b>检出与品牌事实卡标准答案不一致（自动规则核查）</b>`
           + `<ul class="geo-readiness-issues">${findings.map((f) => (
             `<li class="geo-readiness-issue">`
             + `<span class="md-badge md-badge--${severityTone(f.severity)}">${escapeHtml(severityLabel(f.severity))}</span>`

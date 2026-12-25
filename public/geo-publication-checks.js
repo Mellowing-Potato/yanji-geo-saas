@@ -372,9 +372,9 @@
             <div class="pc-card-actions">
               ${
                 chk.remediation_brief_id
-                  ? `<span class="md-badge md-badge--primary">已转 GEO-03 简报 #${esc(chk.remediation_brief_id)}</span>`
+                  ? `<span class="md-badge md-badge--primary">已转翻新简报 #${esc(chk.remediation_brief_id)}</span>`
                   : canCreateBrief
-                    ? `<button class="md-btn md-btn--secondary md-btn--sm" type="button" data-pc-to-brief="${esc(chk.id)}" ${briefBusy ? "disabled" : ""}>${briefBusy ? "创建中…" : "转入 GEO-03 待修复简报"}</button>`
+                    ? `<button class="md-btn md-btn--secondary md-btn--sm" type="button" data-pc-to-brief="${esc(chk.id)}" ${briefBusy ? "disabled" : ""}>${briefBusy ? "创建中…" : "转入内容翻新待办"}</button>`
                     : ""
               }
             </div>
@@ -483,7 +483,7 @@
     const reqScope = currentScope();
     creatingBriefForCheckId = Number(checkId);
     renderHistorySection();
-    showStatus(byId("publicationHistoryMessage"), "正在创建 GEO-03 待审翻新简报…", "neutral");
+    showStatus(byId("publicationHistoryMessage"), "正在创建待审内容翻新简报…", "neutral");
 
     try {
       const res = await apiFetch(`/api/v1/projects/${projectId}/publication-checks/${checkId}/remediation-brief`, {
@@ -491,14 +491,14 @@
         body: JSON.stringify({}),
       });
       if (currentScope() !== reqScope) return;
-      showStatus(byId("publicationHistoryMessage"), res?.message || "已转入 GEO-03 待审简报。", "success");
+      showStatus(byId("publicationHistoryMessage"), res?.message || "已转入待审内容翻新简报。", "success");
       await loadProjectPublicationChecks(state.selectedProject);
       if (typeof GEO.loadProjectRemediation === "function") {
         GEO.loadProjectRemediation(state.selectedProject);
       }
     } catch (err) {
       if (currentScope() !== reqScope) return;
-      showStatus(byId("publicationHistoryMessage"), err?.message || "转入 GEO-03 简报失败。", "error");
+      showStatus(byId("publicationHistoryMessage"), err?.message || "转入内容翻新简报失败。", "error");
     } finally {
       if (currentScope() === reqScope) {
         creatingBriefForCheckId = 0;

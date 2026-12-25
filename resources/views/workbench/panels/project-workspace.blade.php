@@ -495,17 +495,17 @@
                                             </select>
                                         </div>
                                         <div class="md-field">
-                                            <label class="md-field-label" for="factCardSubjectInput">主语（品牌/产品） <span class="req">*</span></label>
+                                            <label class="md-field-label" for="factCardSubjectInput">品牌或产品名 <span class="req">*</span></label>
                                             <input class="md-input" id="factCardSubjectInput" name="subject" type="text" maxlength="200" required placeholder="例如：青岚协作">
                                         </div>
                                         <div class="md-field">
-                                            <label class="md-field-label" for="factCardPredicateInput">谓语/属性 <span class="req">*</span></label>
+                                            <label class="md-field-label" for="factCardPredicateInput">核对项（如官网、价格、认证） <span class="req">*</span></label>
                                             <input class="md-input" id="factCardPredicateInput" name="predicate" type="text" maxlength="200" required placeholder="例如：官方网站 / 起步价格 / ISO 认证">
                                         </div>
                                     </div>
                                     <div class="fc-form-grid">
                                         <div class="md-field fc-field-wide">
-                                            <label class="md-field-label" for="factCardValueInput">规范事实值 <span class="req">*</span></label>
+                                            <label class="md-field-label" for="factCardValueInput">官方标准答案 <span class="req">*</span></label>
                                             <input class="md-input" id="factCardValueInput" name="fact_value" type="text" maxlength="2000" required placeholder="例如：https://qinglan.example.com 或 999 元/年">
                                         </div>
                                         <div class="md-field">
@@ -605,7 +605,7 @@
 
                             <section class="fc-module" aria-labelledby="factAuditModuleTitle">
                                 <div class="fc-module-head">
-                                    <h3 class="fc-module-title" id="factAuditModuleTitle">② AI 回答确定性幻觉核查与人工复核</h3>
+                                    <h3 class="fc-module-title" id="factAuditModuleTitle">② AI 回答事实核对与人工复核（按标准答案自动比对）</h3>
                                     <span class="md-badge md-badge--neutral">0 次额外模型调用</span>
                                 </div>
                                 <form class="fc-audit-form" id="factAuditForm">
@@ -619,7 +619,7 @@
                                             <input class="md-input md-input--mono" id="factAuditEngineInput" name="engine_key" type="text" maxlength="64" placeholder="例如：volces / bailian / openai">
                                         </div>
                                         <div class="fc-submit-slot">
-                                            <button class="md-btn md-btn--primary" id="factAuditRunButton" type="submit">执行确定性规则核查</button>
+                                            <button class="md-btn md-btn--primary" id="factAuditRunButton" type="submit">开始自动核对事实</button>
                                         </div>
                                     </div>
                                     <p class="md-status" id="factAuditMessage" role="status" aria-live="polite"></p>
@@ -661,12 +661,12 @@
                                         <div class="fc-head-title">
                                             <h3 class="fc-module-title" id="entityProfileModuleTitle">③ 内容实体档案与 L1/L2 引语库</h3>
                                             <span class="md-badge md-badge--neutral" id="epConfiguredBadge">待加载</span>
-                                            <span class="md-badge md-badge--neutral">独立存储 · 零模型费 · 不变更监测哈希</span>
+                                            <span class="md-badge md-badge--neutral">独立存储 · 零模型费 · 不影响历史监测对比</span>
                                         </div>
                                         <span class="fc-audit-toggle">展开配置</span>
                                     </summary>
                                     <div class="ep-body">
-                                        <p class="fc-hint">独立存储在项目内容实体配置（<code>content_entity_profile</code>）中，自动注入写作技能、轻改快改与独立站 JSON-LD，<strong>绝不污染 AI 可见性监测口径版本哈希</strong>。L1 已核实引语允许正文直引；L2 待确认引语自动保留待确认标注；未配置引语时（L3）自动禁止编造匿名专家或客户发言。</p>
+                                        <p class="fc-hint">独立存储在项目内容实体配置（<code>content_entity_profile</code>）中，自动注入写作技能、轻改快改与独立站 JSON-LD，<strong>不影响历史 AI 回答监测的统计对比口径</strong>。L1 已核实引语允许正文直引；L2 待确认引语自动保留待确认标注；未配置引语时（L3）自动禁止编造匿名专家或客户发言。</p>
                                         <form class="fc-form ep-form" id="entityProfileForm">
                                             <div class="fc-form-grid">
                                                 <div class="md-field">
@@ -762,7 +762,7 @@
                             <section class="fc-module" id="factPenetrationModule" aria-labelledby="factPenetrationModuleTitle">
                                 <div class="fc-module-head">
                                     <div class="fc-head-title">
-                                        <h3 class="fc-module-title" id="factPenetrationModuleTitle">④ 品牌事实卡公网穿透漏斗看板</h3>
+                                        <h3 class="fc-module-title" id="factPenetrationModuleTitle">④ 品牌标准信息覆盖进度（官网 → 公开外链 → AI 回答）</h3>
                                         <span class="md-badge md-badge--neutral">确定性聚合 · 零模型费</span>
                                     </div>
                                     <button class="md-btn md-btn--ghost md-btn--sm" id="factPenetrationReloadButton" type="button">刷新漏斗</button>
@@ -933,7 +933,7 @@
                             <section class="pc-module" aria-labelledby="publicationHistoryTitle">
                                 <div class="pc-module-head">
                                     <h3 class="pc-module-title" id="publicationHistoryTitle">③ 不可变复核历史与差异明细</h3>
-                                    <span class="md-badge md-badge--neutral">旧快照禁止覆写 · 一键转入 GEO-03</span>
+                                    <span class="md-badge md-badge--neutral">旧快照禁止覆写 · 一键转入内容翻新待办</span>
                                 </div>
                                 <p class="md-status" id="publicationHistoryMessage" role="status" aria-live="polite"></p>
                                 <div class="md-empty md-empty--sm" id="publicationHistoryEmpty">
@@ -994,7 +994,7 @@
                                     <input class="md-input" id="msMaxCallsInput" name="max_calls_per_run" type="number" min="1" max="500" value="30">
                                 </label>
                                 <label>
-                                    <span>未知结果熔断阈值（条）</span>
+                                    <span>响应中断自动暂停阈值（条 · 防重复扣费）</span>
                                     <input class="md-input" id="msUnknownThresholdInput" name="circuit_breaker_unknown_threshold" type="number" min="1" max="20" value="2">
                                 </label>
                                 <label>
