@@ -11,6 +11,9 @@ assert.match(template, /data-source-tabs="\{\{ \$slot \}\}"/, 'Magpie-capable sl
 assert.match(template, /data-optional-slot="\{\{ \$slot \}\}"/, 'Optional model slots must render inside collapsible details cards.');
 assert.match(template, /class="button primary small" type="submit">保存配置<\/button>/, 'Direct save CTA must use primary style.');
 assert.match(template, /class="button primary small" type="submit" data-magpie-action="save">保存 Magpie 配置<\/button>/, 'Magpie save CTA must use primary style.');
+assert.match(template, /data-provider-guide="\{\{ \$slot \}\}"/, 'Each model slot must render a dynamic provider API Key acquisition guide.');
+assert.match(template, /data-model-advanced="\{\{ \$slot \}\}"/, 'Preset slots must tuck Base URL and optional label inside a collapsible advanced drawer.');
+assert.match(template, /href="\/visibility#sec-new"/, 'Visibility model slot must cross-link to multi-engine monitoring connections.');
 
 // 2. Runtime behavior of public/geo-entry-onboarding.js
 class FakeClassList {
@@ -159,4 +162,43 @@ GEO.syncModelConfigUi();
 assert.equal(banner.hidden, false, 'Active Magpie text model must also reveal next-step banner.');
 assert.equal(textSlot.sources.dataset.activePane, 'direct', 'User-picked source tab must not be overridden on sync.');
 
-console.log('Model config UX: segmented source tabs, draft preservation, optional badges and next-step banner passed.');
+// Beginner provider guide & Base URL progressive disclosure: collapsed on official presets, auto-expanded on custom or invalid Base URL
+{
+  const providerEl = { name: 'provider', value: 'deepseek' };
+  const guideEl = new FakeNode();
+  const advancedEl = Object.assign(new FakeNode(), { open: true });
+  const form = {
+    dataset: { modelSlot: 'text' },
+    elements: { provider: providerEl },
+    querySelector: (sel) => {
+      if (sel === '[data-provider-guide]') return guideEl;
+      if (sel === '[data-model-advanced]') return advancedEl;
+      return null;
+    },
+  };
+  providerEl.closest = (sel) => sel === '.model-config-form' ? form : null;
+
+  GEO.syncProviderBeginnerFields(form);
+  assert.equal(advancedEl.open, false, 'Official preset must collapse Base URL advanced drawer by default.');
+  assert.match(guideEl.textContent, /DeepSeek 开放平台/);
+
+  providerEl.value = 'custom';
+  aikeyList.emit('change', { target: providerEl });
+  assert.equal(advancedEl.open, true, 'Custom OpenAI-compatible provider must auto-expand Base URL field.');
+  assert.match(guideEl.textContent, /自定义兼容接口/);
+
+  providerEl.value = 'dashscope';
+  aikeyList.emit('change', { target: providerEl });
+  assert.equal(advancedEl.open, false, 'Switching back to official preset collapses Base URL when not manually pinned.');
+  assert.match(guideEl.textContent, /阿里云百炼/);
+
+  assert.match(GEO.providerKeyGuideText('volces', 'visibility'), /联网搜索/, 'Visibility slot guide for Volces must remind users to enable web search capability.');
+
+  // Capture-phase invalid event inside collapsed advanced details forces it open
+  for (const fn of aikeyList.listeners.get('invalid') || []) {
+    fn({ target: { closest: (sel) => sel === 'details[data-model-advanced]' ? advancedEl : null } });
+  }
+  assert.equal(advancedEl.open, true, 'Validation failure on collapsed Base URL must force-open the advanced drawer.');
+}
+
+console.log('Model config UX: segmented source tabs, draft preservation, optional badges, provider guides, Base URL disclosure and next-step banner passed.');

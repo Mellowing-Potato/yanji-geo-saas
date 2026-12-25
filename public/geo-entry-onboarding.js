@@ -111,6 +111,60 @@
     });
   }
 
+  function providerKeyGuideText(provider, slot) {
+    const key = String(provider || "").trim().toLowerCase();
+    if (key === "deepseek") {
+      return "拿 Key 指引：前往 DeepSeek 开放平台（platform.deepseek.com）→「API Keys」创建密钥粘贴即可；接口地址与推荐模型已自动填好。";
+    }
+    if (key === "dashscope" || key === "dashscope_token_plan") {
+      return "拿 Key 指引：前往阿里云百炼控制台获取 API Key 粘贴即可；系统会自动识别普通按量 Key 或 Token Plan 专属地址并拉取可用模型。";
+    }
+    if (key === "volces") {
+      return slot === "visibility"
+        ? "拿 Key 指引：前往火山方舟控制台创建 API Key，并确认已在方舟控制台为所填模型或推理接入点开通「联网搜索」能力。"
+        : "拿 Key 指引：前往火山方舟控制台创建 API Key；默认已填入推荐豆包模型，也可改成你自己的推理接入点 ID（ep-...）。";
+    }
+    if (key === "moonshot") {
+      return "拿 Key 指引：前往 Kimi 开放平台（platform.moonshot.cn）创建 API Key 粘贴即可；接口地址已自动匹配。";
+    }
+    if (key === "bigmodel") {
+      return "拿 Key 指引：前往智谱开放平台（open.bigmodel.cn）创建 API Key 粘贴即可；接口地址已自动匹配。";
+    }
+    if (key === "openai") {
+      return "拿 Key 指引：前往 OpenAI Platform 创建 API Key；请确认当前运行环境网络可直连 OpenAI 官方接口。";
+    }
+    if (key === "custom") {
+      return "自定义兼容接口：请在下方已展开的「Base URL」中填写完整的 OpenAI 兼容接口地址（例如 https://.../v1）与模型名。";
+    }
+    return "选择供应商后，直接粘贴该平台的 API Key 即可保存；官方接口地址与默认模型已自动匹配。";
+  }
+
+  function syncProviderBeginnerFields(form) {
+    if (!form) return;
+    const slot = form.dataset?.modelSlot || "";
+    const provider = form.elements?.provider?.value || form.querySelector?.('[name="provider"]')?.value || "";
+    const guide = form.querySelector?.("[data-provider-guide]");
+    if (guide) {
+      guide.textContent = providerKeyGuideText(provider, slot);
+    }
+    const advanced = form.querySelector?.("[data-model-advanced]");
+    if (advanced) {
+      if (provider === "custom") {
+        advanced.open = true;
+      } else if (advanced.dataset?.userOpened !== "1") {
+        advanced.open = false;
+      }
+    }
+  }
+
+  function syncAllModelFormsBeginnerUx() {
+    const list = elements.aikeyList;
+    if (!list || typeof list.querySelectorAll !== "function") return;
+    list.querySelectorAll(".model-config-form[data-model-slot]").forEach((form) => {
+      syncProviderBeginnerFields(form);
+    });
+  }
+
   function applyBadgeTone(badge, text, tone) {
     if (!badge) return;
     badge.textContent = text;
@@ -181,6 +235,7 @@
     }
 
     renderOnboardingGuide();
+    syncAllModelFormsBeginnerUx();
     syncDay1Spotlight(state.selectedProject);
   }
 
@@ -412,6 +467,31 @@
         if (chevron) chevron.textContent = details.open ? "收起" : "展开";
       });
     });
+    list.addEventListener("change", (event) => {
+      const target = event.target;
+      if (target?.name === "provider") {
+        const form = target.closest?.(".model-config-form");
+        const advanced = form?.querySelector?.("[data-model-advanced]");
+        if (advanced?.dataset && target.value !== "custom") {
+          delete advanced.dataset.userOpened;
+        }
+        syncProviderBeginnerFields(form);
+      }
+    });
+    list.querySelectorAll?.("details[data-model-advanced] > summary").forEach((summary) => {
+      summary.addEventListener?.("click", () => {
+        const details = summary.parentElement;
+        if (!details?.dataset) return;
+        // Click fires before details.open flips
+        if (!details.open) details.dataset.userOpened = "1";
+        else delete details.dataset.userOpened;
+      });
+    });
+    list.addEventListener("invalid", (event) => {
+      const advanced = event.target?.closest?.("details[data-model-advanced]");
+      if (advanced) advanced.open = true;
+    }, true);
+    syncAllModelFormsBeginnerUx();
   }
 
   function bindDay1Actions() {
@@ -470,5 +550,7 @@
     ensureModelReadiness,
     setHomePanelExpanded,
     expandProjectHomePanel,
+    providerKeyGuideText,
+    syncProviderBeginnerFields,
   });
 })();
