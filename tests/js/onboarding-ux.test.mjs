@@ -354,4 +354,19 @@ function mountOnboarding({ apiImpl }) {
   assert.match(mobileBlock[1], /\.workspace-guide-button\s*\{[^}]*height:\s*32px/, 'Mobile topbar must compact .workspace-guide-button.');
 }
 
+// 10. Sidebar alert wording and visibility cohort plain-Chinese labels (no raw English parentheticals)
+{
+  const visibilityScript = readFileSync(new URL('../../public/geo-visibility.js', import.meta.url), 'utf8');
+  const visibilityTemplate = readFileSync(new URL('../../resources/views/visibility.blade.php', import.meta.url), 'utf8');
+  assert.match(welcomeTemplate, /id="sidebarModelSetupAlert"[^>]*>未配模型<\/button>/, 'Sidebar model alert must explicitly state "未配模型".');
+  for (const [label, src] of [
+    ['visibility.blade.php', visibilityTemplate],
+    ['geo-visibility.js', visibilityScript],
+  ]) {
+    for (const token of ['（unbranded）', '（branded）', '（branded / unbranded）', '（research）', '（comparison）', '（purchase）']) {
+      assert.ok(!src.includes(token), `${label} must not expose raw English jargon ${token}.`);
+    }
+  }
+}
+
 console.log('Onboarding UX: 3-step guide, read-only model readiness, Magpie detection, Day-1 spotlight, progressive disclosure and persistent guide passed.');

@@ -1915,13 +1915,13 @@
           '<input type="text" data-draft-field="question" data-draft-index="' + idx + '" maxlength="500" placeholder="填写监测问题（≤500 字）" value="' + esc(item.question) + '"' + (cohortState.saveInFlight ? ' disabled' : '') + '>' +
           '<div class="gv-item-controls">' +
             '<select data-draft-field="brand_type" data-draft-index="' + idx + '" aria-label="是否含品牌词"' + (cohortState.saveInFlight ? ' disabled' : '') + '>' +
-              '<option value="unbranded"' + (item.brand_type === 'unbranded' ? ' selected' : '') + '>非品牌词（unbranded）</option>' +
-              '<option value="branded"' + (item.brand_type === 'branded' ? ' selected' : '') + '>含品牌词（branded）</option>' +
+              '<option value="unbranded"' + (item.brand_type === 'unbranded' ? ' selected' : '') + '>行业泛搜词（不含品牌名）</option>' +
+              '<option value="branded"' + (item.brand_type === 'branded' ? ' selected' : '') + '>点名品牌词（含品牌名）</option>' +
             '</select>' +
             '<select data-draft-field="intent_tier" data-draft-index="' + idx + '" aria-label="意图分层"' + (cohortState.saveInFlight ? ' disabled' : '') + '>' +
-              '<option value="research"' + (item.intent_tier === 'research' ? ' selected' : '') + '>研究认知（research）</option>' +
-              '<option value="comparison"' + (item.intent_tier === 'comparison' ? ' selected' : '') + '>方案对比（comparison）</option>' +
-              '<option value="purchase"' + (item.intent_tier === 'purchase' ? ' selected' : '') + '>购买决策（purchase）</option>' +
+              '<option value="research"' + (item.intent_tier === 'research' ? ' selected' : '') + '>研究认知（了解品类）</option>' +
+              '<option value="comparison"' + (item.intent_tier === 'comparison' ? ' selected' : '') + '>方案对比（横向评测）</option>' +
+              '<option value="purchase"' + (item.intent_tier === 'purchase' ? ' selected' : '') + '>购买决策（准备选型）</option>' +
             '</select>' +
             '<select data-draft-field="priority" data-draft-index="' + idx + '" aria-label="优先级"' + (cohortState.saveInFlight ? ' disabled' : '') + '>' +
               '<option value="P0"' + (item.priority === 'P0' ? ' selected' : '') + '>优先级 P0</option>' +
@@ -2150,16 +2150,16 @@
           '<div class="gv-subcard">' +
             '<h3>品牌提示词分组（独立计算，不混算平均）</h3>' +
             '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>分组</th><th>计划</th><th>合格分母</th><th>失败</th><th>待核对</th><th>品牌提及（合格分母）</th></tr></thead><tbody>' +
-              renderStrataRow('非品牌词（unbranded）', bh.unbranded, brandEvaluated) +
-              renderStrataRow('含品牌词（branded）', bh.branded, brandEvaluated) +
+              renderStrataRow('行业泛搜词（不含品牌名）', bh.unbranded, brandEvaluated) +
+              renderStrataRow('点名品牌词（含品牌名）', bh.branded, brandEvaluated) +
             '</tbody></table></div>' +
           '</div>' +
           '<div class="gv-subcard">' +
             '<h3>意图分层（研究 / 对比 / 购买）</h3>' +
             '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>意图层</th><th>计划</th><th>合格分母</th><th>失败</th><th>待核对</th><th>品牌提及（合格分母）</th></tr></thead><tbody>' +
-              renderStrataRow('研究认知（research）', tiers.research, brandEvaluated) +
-              renderStrataRow('方案对比（comparison）', tiers.comparison, brandEvaluated) +
-              renderStrataRow('购买决策（purchase）', tiers.purchase, brandEvaluated) +
+              renderStrataRow('研究认知', tiers.research, brandEvaluated) +
+              renderStrataRow('方案对比', tiers.comparison, brandEvaluated) +
+              renderStrataRow('购买决策', tiers.purchase, brandEvaluated) +
             '</tbody></table></div>' +
           '</div>' +
         '</div>' +

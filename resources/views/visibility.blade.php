@@ -434,7 +434,7 @@
                     <div class="gv-budget-box" id="questionSetHealthBox" aria-live="polite" hidden></div>
                     <label class="gv-check-row" for="questionSetConfirmed">
                         <input type="checkbox" id="questionSetConfirmed">
-                        <span>我已人工核对以上题目文本、是否含品牌提示（branded / unbranded）与意图分层（研究 / 对比 / 购买），确认保存不可变版本</span>
+                        <span>我已人工核对以上题目文本、是否含品牌词（行业泛搜 / 含品牌词）与意图分层（研究 / 对比 / 购买），确认保存不可变版本</span>
                     </label>
                     <div class="form-actions">
                         <button type="submit" class="btn primary" id="saveQuestionSetBtn" disabled>确认保存问集版本</button>
