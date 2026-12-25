@@ -27,38 +27,44 @@ class FakeNode {
     this.open = false;
     this.type = '';
     this.dataset = {};
-    this.children = [];
+    this._children = [];
     this.parentNode = null;
     this.listeners = new Map();
     this.classList = {
       contains: (cls) => this.className.split(/\s+/).includes(cls),
     };
   }
-  get firstChild() { return this.children[0] || null; }
+  get children() { return this._children; }
+  get firstChild() { return this._children[0] || null; }
+  replaceChildren(...nodes) {
+    for (const old of this._children) old.parentNode = null;
+    this._children = [];
+    for (const n of nodes) this.appendChild(n);
+  }
   appendChild(child) {
     if (child.parentNode) {
-      const idx = child.parentNode.children.indexOf(child);
-      if (idx >= 0) child.parentNode.children.splice(idx, 1);
+      const idx = child.parentNode._children.indexOf(child);
+      if (idx >= 0) child.parentNode._children.splice(idx, 1);
     }
     child.parentNode = this;
-    this.children.push(child);
+    this._children.push(child);
     return child;
   }
   append(...nodes) { for (const n of nodes) this.appendChild(n); }
   prepend(node) {
     node.parentNode = this;
-    this.children.unshift(node);
+    this._children.unshift(node);
   }
   insertBefore(node, ref) {
     node.parentNode = this;
-    const idx = this.children.indexOf(ref);
-    if (idx < 0) this.children.push(node);
-    else this.children.splice(idx, 0, node);
+    const idx = this._children.indexOf(ref);
+    if (idx < 0) this._children.push(node);
+    else this._children.splice(idx, 0, node);
   }
   remove() {
     if (!this.parentNode) return;
-    const idx = this.parentNode.children.indexOf(this);
-    if (idx >= 0) this.parentNode.children.splice(idx, 1);
+    const idx = this.parentNode._children.indexOf(this);
+    if (idx >= 0) this.parentNode._children.splice(idx, 1);
     this.parentNode = null;
   }
   addEventListener(type, fn) { this.listeners.set(type, fn); }
@@ -686,13 +692,14 @@ test('content-refiner article_id field mounts project article dropdown picker, s
   let callCount = 0;
   GEO.api = (path) => {
     callCount += 1;
-    assert.match(path, /\/api\/v1\/articles\?project_id=12/);
+    assert.equal(path, '/api/v1/projects/12/articles?per_page=100');
     return new Promise((r) => { resolveSlow = r; });
   };
 
   GEO.enhanceSkillArticleIdField(refinerForm);
   const picker = refinerForm.querySelector('[data-article-id-picker]');
   assert.ok(picker, 'Article picker select must be mounted before raw article_id input.');
+  assert.throws(() => { 'use strict'; picker.children = []; }, TypeError, 'FakeNode.children must stay getter-only like real DOM Element.children.');
   assert.equal(callCount, 1);
 
   // Switch project before response arrives: stale response must be discarded
@@ -701,22 +708,26 @@ test('content-refiner article_id field mounts project article dropdown picker, s
   await new Promise((r) => setImmediate(r));
   assert.equal(picker.children.length, 0, 'Stale cross-project article response must be discarded.');
 
-  // Fresh load on project 99 filters out geo_analysis / recycled / other projects and syncs selection
+  // Fresh load on project 99 filters out geo_analysis / report / recycled / other projects and syncs selection
   const freshForm = new FakeNode('form', 'skillBriefForm');
   const freshLabel = new FakeNode('label');
   const freshInput = Object.assign(new FakeNode('input'), { name: 'article_id', required: true, value: '202' });
   freshLabel.appendChild(freshInput);
   freshForm.appendChild(freshLabel);
 
-  GEO.api = async () => ({
-    data: [
-      { id: 201, project_id: 99, title: '企业知识库选型指南', status: 'approved', source_type: 'skill_article' },
-      { id: 202, project_id: 99, title: 'GEO 优化实操手册', status: 'draft', source_type: 'draft' },
-      { id: 203, project_id: 99, title: '综合诊断报告', status: 'completed', source_type: 'geo_analysis' },
-      { id: 204, project_id: 99, title: '已废弃草稿', status: 'recycled', source_type: 'draft' },
-      { id: 205, project_id: 88, title: '其他项目文章', status: 'draft', source_type: 'draft' },
-    ],
-  });
+  GEO.api = async (path) => {
+    assert.equal(path, '/api/v1/projects/99/articles?per_page=100');
+    return {
+      data: [
+        { id: 201, project_id: 99, title: '企业知识库选型指南', status: 'approved', source_type: 'skill_execution', content_type: 'explainer' },
+        { id: 202, project_id: 99, title: 'GEO 优化实操手册', status: 'draft', source_type: 'draft', content_type: 'general' },
+        { id: 203, project_id: 99, title: '综合诊断报告', status: 'completed', source_type: 'geo_analysis', content_type: 'report' },
+        { id: 206, project_id: 99, title: '意图挖掘报告', status: 'approved', source_type: 'skill_execution', content_type: 'report' },
+        { id: 204, project_id: 99, title: '已废弃草稿', status: 'recycled', source_type: 'draft' },
+        { id: 205, project_id: 88, title: '其他项目文章', status: 'draft', source_type: 'draft' },
+      ],
+    };
+  };
   GEO.enhanceSkillArticleIdField(freshForm);
   await new Promise((r) => setImmediate(r));
 

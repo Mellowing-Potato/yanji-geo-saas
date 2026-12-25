@@ -333,9 +333,12 @@
   let articlePickerSeq = 0;
 
   function isRealProjectArticleRow(row, projectId) {
-    if (!row || Number(row.project_id) !== Number(projectId)) return false;
+    if (!row || (row.project_id != null && Number(row.project_id) !== Number(projectId))) return false;
     if (String(row.status || "").toLowerCase() === "recycled") return false;
     if (typeof GEO.clIsArticle === "function") return Boolean(GEO.clIsArticle(row));
+    const ct = String(row.content_type || "").toLowerCase();
+    if (ct === "report") return false;
+    if (["explainer", "comparison", "ranking", "general"].includes(ct)) return true;
     return !["geo_analysis", "skill_execution"].includes(String(row.source_type || "").toLowerCase());
   }
 
@@ -347,7 +350,7 @@
       rows = state.clAllArticles.filter((r) => isRealProjectArticleRow(r, projectId));
     } else if (typeof apiCall === "function" && projectId > 0) {
       try {
-        const body = await apiCall(`/api/v1/articles?project_id=${encodeURIComponent(projectId)}&per_page=100`);
+        const body = await apiCall(`/api/v1/projects/${encodeURIComponent(projectId)}/articles?per_page=100`);
         const nowProjectId = Number(state.selectedProject?.id || 0);
         const nowTenantId = Number(state.session?.tenant?.id || 0);
         if (seq !== articlePickerSeq || nowProjectId !== projectId || (tenantId && nowTenantId && nowTenantId !== tenantId)) {
@@ -366,7 +369,6 @@
       return;
     }
 
-    select.children = [];
     if (typeof select.replaceChildren === "function") select.replaceChildren();
     else select.innerHTML = "";
 
