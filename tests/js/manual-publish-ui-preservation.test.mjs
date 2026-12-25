@@ -132,4 +132,39 @@ assert.match(template, /id="quickCreateDefaultPersonaBtn"/);
   assert.equal(dom['#personaQuickInitBox'].hidden, true, 'Quick-init banner hides once an active persona exists.');
   assert.equal(dom['#personaSel'].value, '15', 'First active persona is auto-selected so novices are not blocked.');
 }
+
+// Empty approved/published article list on /manual-publish#sec-new reveals draft-approval guidance with project-scoped link.
+{
+  assert.match(template, /id="articleEmptyHint"[^>]*hidden/, 'manual-publish.blade.php must mount #articleEmptyHint hidden by default.');
+  assert.match(template, /id="articleEmptyGoLibrary"[^>]*href="\/#content-library"/, 'Empty article hint must link back to #content-library.');
+  const loadStart = source.indexOf('  function loadArticles(');
+  const loadEnd = source.indexOf('\n  /* 类型联动', loadStart);
+  assert.ok(loadStart > 0 && loadEnd > loadStart, 'loadArticles function must exist in geo-manual-publish.js.');
+  const loadBody = source.slice(loadStart, loadEnd);
+  const dom = {
+    '#articleEmptyHint': { hidden: true },
+    '#articleEmptyGoLibrary': { href: '', setAttribute(k, v) { this[k] = v; } },
+  };
+  let rows = [];
+  let pq = 'project_id=7';
+  const loadArticles = new Function('$', 'apiGet', 'projectQuery', 'esc', `${loadBody}\nreturn loadArticles;`)(
+    (sel) => dom[sel] || null,
+    async () => ({ data: rows }),
+    () => pq,
+    String,
+  );
+  const selectEl = { id: 'articleSel', innerHTML: '' };
+  loadArticles(selectEl, null);
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+  assert.equal(dom['#articleEmptyHint'].hidden, false, 'Empty article list must reveal draft-approval guidance.');
+  assert.equal(dom['#articleEmptyGoLibrary'].href, '/?project_id=7#content-library', 'Guidance link must preserve current project_id.');
+
+  rows = [{ id: 101, title: '已审核文章', status: 'approved' }];
+  loadArticles(selectEl, null);
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+  assert.equal(dom['#articleEmptyHint'].hidden, true, 'Hint must hide once at least one approved/published article exists.');
+}
+
 console.log('Manual publishing preserves form state, prevents 0-persona beginner deadlock, and grants both workspace administrator roles access to settings.');

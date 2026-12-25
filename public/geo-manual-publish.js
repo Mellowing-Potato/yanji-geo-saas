@@ -1223,6 +1223,9 @@
      不前端过滤分页——接口分页上限 100，一页里可能一条已审核都没有（执行书 §四 B-2）。 */
   function loadArticles(selectEl, selectedId) {
     if (!selectEl) return;
+    var hint = (selectEl.id === 'articleSel') ? $('#articleEmptyHint') : null;
+    var hintLink = hint ? $('#articleEmptyGoLibrary') : null;
+    if (hint) hint.hidden = true;
     selectEl.innerHTML = '<option value="">加载中…</option>';
     Promise.all([
       apiGet('/api/v1/articles?status=approved&per_page=100' + (projectQuery() ? '&' + projectQuery() : '')),
@@ -1238,13 +1241,25 @@
           list.push(a);
         });
       });
-      if (!list.length) { selectEl.innerHTML = '<option value="">暂无已审核文章</option>'; return; }
+      if (!list.length) {
+        selectEl.innerHTML = '<option value="">暂无已审核文章</option>';
+        if (hint) {
+          hint.hidden = false;
+          if (hintLink) {
+            var pq = projectQuery();
+            hintLink.setAttribute('href', pq ? ('/?' + pq + '#content-library') : '/#content-library');
+          }
+        }
+        return;
+      }
+      if (hint) hint.hidden = true;
       selectEl.innerHTML = '<option value="">选择已审核文章…</option>' + list.map(function (a) {
         var st = (a.status === 'published') ? '已发布' : '已审核';
         var sel = (selectedId && parseInt(selectedId, 10) === parseInt(a.id, 10)) ? ' selected' : '';
         return '<option value="' + a.id + '"' + sel + '>' + esc(a.title || ('#'+a.id)) + '（' + st + '）</option>';
       }).join('');
     }).catch(function (e) {
+      if (hint) hint.hidden = true;
       if (e.message === 'HTTP 401' || e.message === 'HTTP 403') return;
       selectEl.innerHTML = '<option value="">加载文章失败</option>';
     });

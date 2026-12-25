@@ -138,6 +138,10 @@
                     <label class="fld fld-wide" id="articleFld" hidden for="articleSel">
                         <span class="fld-label">关联文章（选「文章」类型时必选）</span>
                         <select name="article_id" id="articleSel"><option value="">选择已审核文章…</option></select>
+                        <div class="mp-article-empty-hint" id="articleEmptyHint" hidden>
+                            <span>仅「已审核 / 已发布」文章可在此选用。如果文章还是草稿，请先前往文章库提交审核（或确认定稿）。</span>
+                            <a class="mp-inline-link" id="articleEmptyGoLibrary" href="/#content-library">去文章库审核草稿 →</a>
+                        </div>
                     </label>
                     <div class="fld fld-wide" id="articleSourceHost" hidden></div>
                     <label class="fld" for="assignedUserId">

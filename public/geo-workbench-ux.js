@@ -1022,7 +1022,7 @@
       if (card) card.hidden = true;
       setManualDraftStatus("");
       await GEO.loadContentLibrary?.();
-      const notice = "已保存为草稿（不会自动公开发布）。现在可以直接编辑、体检，或去「内容优化」与人工发布中选用。";
+      const notice = "已保存为草稿（不会自动公开发布）。现在可以直接编辑、GEO 体检或用于「内容优化」；在文章列表提交审核通过后，即可在「人工发布」中选用。";
       GEO.setMessage?.(GEO.elements?.clMessage, notice, "success");
       GEO.clToast?.(notice, "success");
       return res?.data || res;

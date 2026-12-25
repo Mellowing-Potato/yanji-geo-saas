@@ -42,7 +42,7 @@
                         <div class="cl-manual-draft-head">
                             <div>
                                 <h2 id="clManualDraftTitle">手动新建 / 粘贴文章草稿（不花模型费）</h2>
-                                <p>已有现成文章或大纲？直接粘贴保存为草稿（不会自动公开发布）；保存后可立即用于「内容优化」、GEO 体检或人工发布。</p>
+                                <p>已有现成文章或大纲？直接粘贴保存为草稿（不会自动公开发布）；保存后可立即用于「内容优化」或 GEO 体检，提交审核通过后即可在人工发布中选用。</p>
                             </div>
                             <button class="md-btn md-btn--ghost md-btn--sm" id="clManualDraftCancel" type="button">收起</button>
                         </div>
@@ -90,7 +90,7 @@
                         <div data-state="empty" hidden>
                             <div class="md-empty">
                                 <div class="md-empty-title">这个项目还没有可管理的文章</div>
-                                <p>你可以用 AI 写作技能自动生成，也可以直接粘贴已有文章保存为草稿，立即体验「内容优化」或人工发布。</p>
+                                <p>你可以用 AI 写作技能自动生成，也可以直接粘贴已有文章保存为草稿，立即用于「内容优化」或 GEO 体检，审核通过后即可去人工发布。</p>
                                 <div class="cl-empty-actions">
                                     <button class="md-btn md-btn--primary md-btn--sm" id="clEmptyCreateDraftButton" type="button">手动粘贴 / 新建草稿</button>
                                     <button class="md-btn md-btn--secondary md-btn--sm" id="clEmptyGoSkill" type="button">去用 AI 写文章</button>
