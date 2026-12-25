@@ -20,6 +20,35 @@
   let requestSeq = 0;
   let cachedProjectId = null;
   let cachedPayload = null;
+  let panelExpanded = false;
+  let userToggledPanel = false;
+
+  function countActionableItems(payload) {
+    const actions = Array.isArray(payload?.actions) ? payload.actions : [];
+    return actions.reduce((sum, action) => {
+      if (action?.available !== true || !Array.isArray(action.items)) return sum;
+      return sum + action.items.length;
+    }, 0);
+  }
+
+  function syncMicroActionsCollapse(totalItems = 0, forceExpand = false) {
+    const body = byId("skillMicroActionsBody");
+    const toggle = byId("toggleMicroActionsButton");
+    const badge = byId("skillMicroActionsCountBadge");
+    if (forceExpand) {
+      panelExpanded = true;
+    } else if (!userToggledPanel) {
+      panelExpanded = totalItems > 0;
+    }
+    if (body) body.hidden = !panelExpanded;
+    if (toggle) {
+      toggle.setAttribute?.("aria-expanded", String(Boolean(panelExpanded)));
+      toggle.textContent = panelExpanded ? "收起" : "展开微动作";
+    }
+    if (badge) {
+      badge.textContent = totalItems > 0 ? `${totalItems} 条待处理建议` : "暂无候选 · 按需展开";
+    }
+  }
 
   function byId(id) {
     return document.getElementById(id);
@@ -220,6 +249,8 @@
     if (!grid) return;
 
     const actions = Array.isArray(payload?.actions) ? payload.actions : [];
+    const totalItems = countActionableItems(payload);
+    syncMicroActionsCollapse(totalItems);
     if (actions.length === 0) {
       grid.innerHTML = "";
       setStatus(statusNode, "当前项目暂无高频微动作候选数据。", "neutral");
@@ -243,9 +274,15 @@
     if (!projectId) {
       cachedProjectId = null;
       cachedPayload = null;
+      userToggledPanel = false;
+      syncMicroActionsCollapse(0);
       if (grid) grid.innerHTML = "";
       setStatus(statusNode, "请先选择项目，系统将读取本项目监测与事实卡数据生成零费用预填建议。", "neutral");
       return null;
+    }
+
+    if (cachedProjectId !== projectId) {
+      userToggledPanel = false;
     }
 
     if (!force && cachedProjectId === projectId && cachedPayload) {
@@ -295,10 +332,21 @@
         }
       });
     }
+    const toggleBtn = byId("toggleMicroActionsButton");
+    if (toggleBtn && toggleBtn.dataset?.maBound !== "1") {
+      if (toggleBtn.dataset) toggleBtn.dataset.maBound = "1";
+      toggleBtn.addEventListener("click", () => {
+        userToggledPanel = true;
+        panelExpanded = !panelExpanded;
+        syncMicroActionsCollapse(countActionableItems(cachedPayload));
+      });
+    }
     const reloadBtn = byId("reloadMicroActionsButton");
     if (reloadBtn && reloadBtn.dataset?.maBound !== "1") {
       if (reloadBtn.dataset) reloadBtn.dataset.maBound = "1";
       reloadBtn.addEventListener("click", () => {
+        userToggledPanel = true;
+        syncMicroActionsCollapse(countActionableItems(cachedPayload), true);
         void loadMicroActionCandidates(true);
       });
     }

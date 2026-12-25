@@ -82,6 +82,8 @@ function matches(node, sel) {
     if (part.startsWith('.') && node.classList.contains(part.slice(1))) return true;
     if (part === '[required]' && node.required) return true;
     if (part === '[name="seed_keywords"]' && node.name === 'seed_keywords') return true;
+    if (part === '[name="article_id"]' && node.name === 'article_id') return true;
+    if (part === '[data-article-id-picker]' && node.dataset?.articleIdPicker === '1') return true;
     if (part.toUpperCase() === node.tagName) return true;
     if (part === '.stage-times dd' && node.tagName === 'DD') return true;
     if (part === '.stage-times dt' && node.tagName === 'DT') return true;
@@ -124,6 +126,7 @@ function createHarness() {
     projectStageDrawerBody: drawerBody,
     skillBriefForm: form,
     skillBriefQuery: queryInput,
+    skillQuickIntentMinerButton: new FakeNode('button', 'skillQuickIntentMinerButton'),
   };
   const GEO = {
     state: { selectedProject: { id: 1 } },
@@ -647,4 +650,94 @@ test('quality-gate blocked execution offers non-charging concise-retry prefill a
   GEO.enhanceQualityBlockedResult({ ...execution, quality_report: { passed: true } }, cleanBox);
   GEO.enhanceQualityBlockedResult({ ...execution, status: 'billing_pending' }, cleanBox);
   assert.equal(cleanActions.querySelectorAll('button').length, 0);
+});
+
+test('beginner quick intent-miner start shortcut cold-loads skills and routes to yao-geo-intent-miner', async () => {
+  const { GEO, nodes, state } = createHarness();
+  state.session = { tenant: { id: 1 } };
+  state.selectedProject = { id: 7 };
+  state.skills = [];
+  let loaded = 0;
+  const picked = [];
+  GEO.loadSkills = async () => {
+    loaded += 1;
+    state.skills = [{ id: 'yao-geo-intent-miner', name: '意图挖掘' }];
+  };
+  GEO.selectRecommendedSkill = (skill) => { picked.push(skill.id); };
+
+  await nodes.skillQuickIntentMinerButton.listeners.get('click')?.();
+  assert.equal(loaded, 1, 'Cold start must load skills catalogue once.');
+  assert.deepEqual(picked, ['yao-geo-intent-miner'], 'Must jump directly to intent miner skill.');
+});
+
+test('content-refiner article_id field mounts project article dropdown picker, syncs values, supports manual fallback, and discards stale responses', async () => {
+  const { GEO, state } = createHarness();
+  state.session = { tenant: { id: 1 } };
+  state.selectedProject = { id: 12 };
+
+  const refinerForm = new FakeNode('form', 'skillBriefForm');
+  const articleLabel = new FakeNode('label');
+  articleLabel.textContent = '文章 ID（必填）';
+  const articleInput = Object.assign(new FakeNode('input'), { name: 'article_id', required: true, value: '' });
+  articleLabel.appendChild(articleInput);
+  refinerForm.appendChild(articleLabel);
+
+  let resolveSlow;
+  let callCount = 0;
+  GEO.api = (path) => {
+    callCount += 1;
+    assert.match(path, /\/api\/v1\/articles\?project_id=12/);
+    return new Promise((r) => { resolveSlow = r; });
+  };
+
+  GEO.enhanceSkillArticleIdField(refinerForm);
+  const picker = refinerForm.querySelector('[data-article-id-picker]');
+  assert.ok(picker, 'Article picker select must be mounted before raw article_id input.');
+  assert.equal(callCount, 1);
+
+  // Switch project before response arrives: stale response must be discarded
+  state.selectedProject = { id: 99 };
+  resolveSlow({ data: [{ id: 101, project_id: 12, title: '旧项目文章', status: 'draft', source_type: 'draft' }] });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(picker.children.length, 0, 'Stale cross-project article response must be discarded.');
+
+  // Fresh load on project 99 filters out geo_analysis / recycled / other projects and syncs selection
+  const freshForm = new FakeNode('form', 'skillBriefForm');
+  const freshLabel = new FakeNode('label');
+  const freshInput = Object.assign(new FakeNode('input'), { name: 'article_id', required: true, value: '202' });
+  freshLabel.appendChild(freshInput);
+  freshForm.appendChild(freshLabel);
+
+  GEO.api = async () => ({
+    data: [
+      { id: 201, project_id: 99, title: '企业知识库选型指南', status: 'approved', source_type: 'skill_article' },
+      { id: 202, project_id: 99, title: 'GEO 优化实操手册', status: 'draft', source_type: 'draft' },
+      { id: 203, project_id: 99, title: '综合诊断报告', status: 'completed', source_type: 'geo_analysis' },
+      { id: 204, project_id: 99, title: '已废弃草稿', status: 'recycled', source_type: 'draft' },
+      { id: 205, project_id: 88, title: '其他项目文章', status: 'draft', source_type: 'draft' },
+    ],
+  });
+  GEO.enhanceSkillArticleIdField(freshForm);
+  await new Promise((r) => setImmediate(r));
+
+  const freshPicker = freshForm.querySelector('[data-article-id-picker]');
+  assert.equal(freshPicker.hidden, false);
+  assert.deepEqual(
+    [...freshPicker.children].map((o) => String(o.value)),
+    ['', '201', '202', '__manual__'],
+    'Picker must only list current-project non-recycled content articles plus placeholder and manual fallback.',
+  );
+  assert.equal(freshPicker.value, '202', 'Prefilled article_id must auto-select matching option.');
+  assert.equal(freshInput.hidden, true, 'Matching dropdown selection hides raw numeric ID field.');
+
+  // Picking another article updates article_id input
+  freshPicker.value = '201';
+  freshPicker.listeners.get('change')?.();
+  assert.equal(freshInput.value, '201');
+  assert.equal(freshInput.hidden, true);
+
+  // Picking manual reveals raw input
+  freshPicker.value = '__manual__';
+  freshPicker.listeners.get('change')?.();
+  assert.equal(freshInput.hidden, false, 'Choosing manual option reveals raw article_id input.');
 });

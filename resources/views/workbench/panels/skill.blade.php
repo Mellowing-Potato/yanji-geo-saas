@@ -1,8 +1,8 @@
 <section class="skill-panel workspace-view" id="skillPanel" data-workspace-view="skill" hidden>
-                    <button class="format-link skill-context-back" id="skillContextBackLink" type="button" hidden>← 返回文章列表</button>
+                    <button class="format-link skill-context-back" id="skillContextBackLink" type="button" hidden>← 返回「内容 → 文章」列表</button>
                     <div class="skill-workspace-tabs md-tabs" id="skillWorkspaceTabs" role="tablist" aria-label="诊断工作方式">
                         <button class="md-tab" type="button" id="skillDiagnosisTab" role="tab" aria-controls="skillDiagnosisBlock" aria-selected="true" data-skill-workspace-mode="diagnosis">综合诊断</button>
-                        <button class="md-tab" type="button" id="skillToolsTab" role="tab" aria-controls="skillToolsPanel" aria-selected="false" tabindex="-1" data-skill-workspace-mode="tools">专项功能</button>
+                        <button class="md-tab" type="button" id="skillToolsTab" role="tab" aria-controls="skillToolsPanel" aria-selected="false" tabindex="-1" data-skill-workspace-mode="tools">单项技能（拓词 / 写作 / 路线图）</button>
                     </div>
                     <div class="callout" id="skillMessage">请选择一个项目后再执行技能。</div>
                     {{-- 2026-09-04 拆版式 · 步骤 1：「AI 辅助建议」整块搬去项目管理页的
@@ -20,6 +20,10 @@
                             <button class="button secondary small" id="runAnalysisPanelButton" type="button">执行综合诊断</button>
                         </div>
                         <div class="md-panel-body">
+                            <div class="skill-start-tip" id="skillBeginnerStartTip">
+                                <p class="skill-start-copy"><strong>新手顺序建议：</strong>初次上手可先运行「意图挖掘」找出客户常问 AI 的真实问题，再跑下方「综合诊断」全面体检品牌现状。</p>
+                                <button class="md-btn md-btn--secondary md-btn--sm" id="skillQuickIntentMinerButton" type="button">先去运行「意图挖掘」→</button>
+                            </div>
                             <div class="callout" id="analysisMessage">请选择一个项目，查看分析历史。</div>
                             <article id="analysisResult">
                                 <p class="muted">执行或选择一次分析后，报告会显示在这里。</p>
@@ -53,11 +57,12 @@
                                 <h3 id="skillMicroActionsTitle">数据驱动一键预填（零静默扣费）</h3>
                             </div>
                             <div class="heading-actions">
-                                <span class="md-badge md-badge--neutral">仅预填表单 · 需人工确认后执行</span>
+                                <span class="md-badge md-badge--neutral" id="skillMicroActionsCountBadge">零静默扣费</span>
+                                <button class="md-btn md-btn--secondary md-btn--sm" id="toggleMicroActionsButton" type="button" aria-expanded="false" aria-controls="skillMicroActionsBody">展开微动作</button>
                                 <button class="md-btn md-btn--secondary md-btn--sm" id="reloadMicroActionsButton" type="button">刷新微动作</button>
                             </div>
                         </div>
-                        <div class="md-panel-body">
+                        <div class="md-panel-body" id="skillMicroActionsBody" hidden>
                             <p class="md-status" id="skillMicroActionsMessage" role="status" aria-live="polite">请先选择项目，系统将从本项目已有监测与事实卡数据生成零费用预填建议。</p>
                             <div class="rm-list" id="skillMicroActionsGrid"></div>
                         </div>

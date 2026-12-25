@@ -327,12 +327,158 @@
   }
 
   // ═══════════════════════════════════════════════
-  // 3. Beginner-friendly skill form guidance & collapsible optional inputs
+  // 3. Beginner-friendly skill form guidance, article picker & collapsible optional inputs
   // ═══════════════════════════════════════════════
+
+  let articlePickerSeq = 0;
+
+  function isRealProjectArticleRow(row, projectId) {
+    if (!row || Number(row.project_id) !== Number(projectId)) return false;
+    if (String(row.status || "").toLowerCase() === "recycled") return false;
+    if (typeof GEO.clIsArticle === "function") return Boolean(GEO.clIsArticle(row));
+    return !["geo_analysis", "skill_execution"].includes(String(row.source_type || "").toLowerCase());
+  }
+
+  async function populateArticlePicker(select, articleInput, projectId, tenantId) {
+    const seq = ++articlePickerSeq;
+    const apiCall = typeof GEO.api === "function" ? GEO.api : api;
+    let rows = [];
+    if (Array.isArray(state.clAllArticles) && state.clAllArticles.some((r) => isRealProjectArticleRow(r, projectId))) {
+      rows = state.clAllArticles.filter((r) => isRealProjectArticleRow(r, projectId));
+    } else if (typeof apiCall === "function" && projectId > 0) {
+      try {
+        const body = await apiCall(`/api/v1/articles?project_id=${encodeURIComponent(projectId)}&per_page=100`);
+        const nowProjectId = Number(state.selectedProject?.id || 0);
+        const nowTenantId = Number(state.session?.tenant?.id || 0);
+        if (seq !== articlePickerSeq || nowProjectId !== projectId || (tenantId && nowTenantId && nowTenantId !== tenantId)) {
+          return;
+        }
+        const raw = Array.isArray(body?.data) ? body.data : Array.isArray(body) ? body : [];
+        rows = raw.filter((r) => isRealProjectArticleRow(r, projectId));
+      } catch {
+        return;
+      }
+    }
+
+    if (!rows.length) {
+      select.hidden = true;
+      articleInput.hidden = false;
+      return;
+    }
+
+    select.children = [];
+    if (typeof select.replaceChildren === "function") select.replaceChildren();
+    else select.innerHTML = "";
+
+    const makeOption = (val, text) => {
+      const opt = document.createElement("option");
+      opt.value = String(val);
+      opt.textContent = text;
+      return opt;
+    };
+    select.appendChild(makeOption("", "请选择要优化的本项目文章…"));
+    const idSet = new Set();
+    for (const row of rows) {
+      const idStr = String(row.id || "");
+      if (!idStr || idSet.has(idStr)) continue;
+      idSet.add(idStr);
+      const title = String(row.title || "未命名文章").trim().slice(0, 60);
+      select.appendChild(makeOption(idStr, `《${title}》 · #${idStr}`));
+    }
+    select.appendChild(makeOption("__manual__", "手动输入其他文章编号…"));
+    select.hidden = false;
+
+    const syncFromInput = () => {
+      const cur = String(articleInput.value || "").trim();
+      if (!cur) {
+        select.value = "";
+        articleInput.hidden = true;
+      } else if (idSet.has(cur)) {
+        select.value = cur;
+        articleInput.hidden = true;
+      } else {
+        select.value = "__manual__";
+        articleInput.hidden = false;
+      }
+    };
+    syncFromInput();
+    select._syncFromInput = syncFromInput;
+  }
+
+  function enhanceSkillArticleIdField(form) {
+    const articleInput = form?.querySelector?.('[name="article_id"]');
+    if (!articleInput || articleInput.dataset?.pickerEnhanced === "1") {
+      const existingSelect = form?.querySelector?.("[data-article-id-picker]");
+      if (existingSelect && typeof existingSelect._syncFromInput === "function") {
+        existingSelect._syncFromInput();
+      }
+      return;
+    }
+    if (articleInput.dataset) articleInput.dataset.pickerEnhanced = "1";
+    if (!articleInput.placeholder) {
+      articleInput.placeholder = "输入本项目已有文章的数字编号，如 12";
+    }
+    const parent = articleInput.parentNode;
+    if (!parent) return;
+
+    const select = document.createElement("select");
+    select.className = "skill-article-picker";
+    if (select.dataset) select.dataset.articleIdPicker = "1";
+    select.setAttribute?.("data-article-id-picker", "1");
+    select.setAttribute?.("aria-label", "选择要优化的本项目文章");
+    select.hidden = true;
+    if (typeof parent.insertBefore === "function") {
+      parent.insertBefore(select, articleInput);
+    } else {
+      parent.appendChild(select);
+    }
+
+    select.addEventListener("change", () => {
+      if (select.value === "__manual__") {
+        articleInput.hidden = false;
+        articleInput.focus?.();
+        return;
+      }
+      articleInput.hidden = true;
+      articleInput.value = select.value;
+    });
+    articleInput.addEventListener?.("input", () => {
+      if (typeof select._syncFromInput === "function" && select.value !== "__manual__") {
+        select._syncFromInput();
+      }
+    });
+
+    const projectId = Number(state.selectedProject?.id || 0);
+    const tenantId = Number(state.session?.tenant?.id || 0);
+    if (projectId > 0) {
+      void populateArticlePicker(select, articleInput, projectId, tenantId);
+    }
+  }
+
+  function bindBeginnerSkillStartHooks() {
+    const quickBtn = document.getElementById("skillQuickIntentMinerButton");
+    if (!quickBtn) return;
+    quickBtn.addEventListener("click", async () => {
+      const tenantId = Number(state.session?.tenant?.id || 0);
+      const projectId = Number(state.selectedProject?.id || 0);
+      if ((!Array.isArray(state.skills) || state.skills.length === 0) && typeof GEO.loadSkills === "function") {
+        await GEO.loadSkills();
+        if ((tenantId && Number(state.session?.tenant?.id || 0) !== tenantId)
+          || (projectId && Number(state.selectedProject?.id || 0) !== projectId)) {
+          return;
+        }
+      }
+      if (typeof GEO.selectRecommendedSkill === "function") {
+        GEO.selectRecommendedSkill({ id: "yao-geo-intent-miner", name: "意图挖掘" });
+      }
+    });
+  }
 
   function enhanceSkillBriefForm() {
     const form = document.getElementById("skillBriefForm");
-    if (!form || form.dataset?.uxEnhanced === "1") return;
+    if (!form) return;
+    enhanceSkillArticleIdField(form);
+    if (form.dataset?.uxEnhanced === "1") return;
     form.dataset.uxEnhanced = "1";
 
     // Upgrade vague placeholders with concrete guidance.
@@ -773,6 +919,7 @@
 
   bindStageDrawerHooks();
   bindSkillFormEnhancer();
+  bindBeginnerSkillStartHooks();
   bindProjectHomeFactMetricHooks();
   bindDesktopArticleFinalizeHooks();
   bindQualityRecoveryHooks();
@@ -783,6 +930,7 @@
     renderMarkdownReportHtml,
     enhanceStageDrawerWithResults,
     enhanceSkillBriefForm,
+    enhanceSkillArticleIdField,
     syncProjectHomeFactMetric,
     resetProjectHomeFactMetric,
     enhanceDesktopArticleActions,
