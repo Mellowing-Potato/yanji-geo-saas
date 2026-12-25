@@ -20,6 +20,7 @@
                                 <div>
                                     <p class="md-eyebrow md-eyebrow--lead">快速上手</p>
                                     <h2>3 步开启首次 AI 搜索诊断</h2>
+                                    <p class="onboarding-lead">让豆包、通义千问、DeepSeek 等 AI 搜索在回答客户选型提问时，优先看见并准确推荐你的品牌。</p>
                                 </div>
                                 <span class="md-badge md-badge--neutral" id="onboardingModelBadge">检查模型状态…</span>
                             </div>
@@ -137,11 +138,11 @@
                             </ul>
                             <div class="pj-day1-actions">
                                 <button class="md-btn md-btn--primary" id="projectHomeDay1Primary" type="button">运行第一个技能</button>
-                                <button class="md-btn md-btn--secondary" id="projectHomeDay1Secondary" type="button">执行综合诊断</button>
+                                <button class="md-btn md-btn--secondary" id="projectHomeDay1Secondary" type="button">或先跑综合诊断</button>
                             </div>
                         </div>
                     </section>
-                    <section class="md-panel" aria-labelledby="projectHomeQueueTitle">
+                    <section class="md-panel" id="projectHomeQueueSection" aria-labelledby="projectHomeQueueTitle">
                         <div class="md-panel-head"><h2 id="projectHomeQueueTitle">接下来做什么</h2><span id="projectHomeQueueCount"></span></div>
                         <p class="project-home-notice" id="projectHomeArticleNotice" hidden></p>
                         <p class="project-home-notice" id="projectHomeStageNotice" hidden></p>
@@ -149,6 +150,16 @@
                         <div class="md-empty" id="projectHomeQueueEmpty" hidden><div class="md-empty-title">现在没有需要你处理的事</div><p>新的审核、被拦下的文章和该执行的技能会出现在这里。</p></div>
                         <div class="project-home-foot"><button class="md-link" id="projectHomeQueueToggle" type="button" hidden></button></div>
                     </section>
+                    <details class="pj-advanced-toolbox" id="projectAdvancedToolbox">
+                        <summary class="pj-advanced-summary">
+                            <div class="pj-advanced-title-group">
+                                <span class="pj-advanced-title">进阶运营与交付工具箱（6 项）</span>
+                                <span class="md-badge md-badge--neutral">按需展开 · 首轮上手可先跳过</span>
+                                <span class="pj-advanced-sub">包含官网体检、客户周期战报、品牌事实核对、趋势纠偏、发稿回链巡检与定时自动巡检</span>
+                            </div>
+                            <span class="pj-advanced-chevron" id="projectAdvancedToolboxChevron" aria-hidden="true">展开工具箱</span>
+                        </summary>
+                        <div class="pj-advanced-body">
                     <section class="md-panel sa-panel" id="projectSiteAuditSection" aria-labelledby="projectSiteAuditTitle">
                         <div class="md-panel-head">
                             <div class="sa-head-title">
@@ -293,10 +304,14 @@
                             <div class="pr-head-title">
                                 <h2 id="projectPeriodicReportTitle">客户周期战报</h2>
                                 <span class="md-badge md-badge--neutral">不可变快照 · 零模型费</span>
+                                <span class="sa-collapse-summary">汇总监测结果与已发公开链接，生成客户汇报快照</span>
                             </div>
-                            <button class="md-btn md-btn--secondary md-btn--sm" id="periodicReportReloadButton" type="button">刷新战报</button>
+                            <div class="sa-head-actions">
+                                <button class="md-btn md-btn--secondary md-btn--sm" id="periodicReportToggleButton" type="button" data-home-panel-toggle="periodicReportPanelBody" aria-expanded="false" aria-controls="periodicReportPanelBody">展开</button>
+                                <button class="md-btn md-btn--secondary md-btn--sm" id="periodicReportReloadButton" type="button">刷新战报</button>
+                            </div>
                         </div>
-                        <div class="md-panel-body pr-body">
+                        <div class="md-panel-body pr-body" id="periodicReportPanelBody" hidden>
                             <p class="pr-intro">按指定统计周期将本项目已入库的固定问集监测样本、分层回答声量（SOV）、双轨信源榜与真实已公开链接一次性冻结为不可变客户交付快照。全程零模型调用、缺数诚实标「缺数 / 无样本」，重开或重新导出历史战报永不随后续数据漂移。</p>
                             <form class="pr-form" id="periodicReportForm">
                                 <div class="pr-form-grid">
@@ -416,14 +431,16 @@
                             <div class="fc-head-title">
                                 <h2 id="projectFactCardsTitle">品牌事实卡与幻觉核查</h2>
                                 <span class="md-badge md-badge--neutral">确定性规则 · 零模型费</span>
+                                <span class="sa-collapse-summary">登记官方价格、官网与资质标准答案，核对 AI 回答是否说错</span>
                             </div>
                             <div class="fc-head-actions">
+                                <button class="md-btn md-btn--secondary md-btn--sm" id="factCardsToggleButton" type="button" data-home-panel-toggle="factCardsPanelBody" aria-expanded="false" aria-controls="factCardsPanelBody">展开</button>
                                 <button class="md-btn md-btn--secondary md-btn--sm" id="factCardsExportJsonButton" type="button">导出公开 JSON</button>
                                 <button class="md-btn md-btn--secondary md-btn--sm" id="factCardsExportMdButton" type="button">导出公开 Markdown</button>
                                 <button class="md-btn md-btn--ghost md-btn--sm" id="factCardsReloadButton" type="button">刷新</button>
                             </div>
                         </div>
-                        <div class="md-panel-body fc-body">
+                        <div class="md-panel-body fc-body" id="factCardsPanelBody" hidden>
                             <p class="fc-intro">沉淀经人工审批、带证据来源与有效期的品牌结构化事实卡，对本项目已保存的 AI 监测回答执行确定性规则比对（官网、价格/参数数值、资质与常见误述）。未提及记为「未覆盖」绝不判错，疑似错误最终由人工复核确认。</p>
 
                             <div class="fc-kpi-grid" id="factCardsSummaryGrid"></div>
@@ -775,17 +792,19 @@
                             </section>
                         </div>
                     </section>
-                    <details class="ws-advanced-fold" data-advanced-section="remediation">
-                        <summary class="ws-advanced-fold__summary"><span>进阶运维 · 趋势纠偏与内容翻新闭环</span><span class="ws-advanced-fold__hint">点击展开</span></summary>
-                        <section class="md-panel rm-panel" id="projectRemediationSection" aria-labelledby="projectRemediationTitle">
+                    <section class="md-panel rm-panel" id="projectRemediationSection" aria-labelledby="projectRemediationTitle">
                         <div class="md-panel-head">
                             <div class="rm-head-title">
                                 <h2 id="projectRemediationTitle">趋势纠偏与内容翻新闭环</h2>
                                 <span class="md-badge md-badge--neutral">同口径对比 · 待审不自动发布</span>
+                                <span class="sa-collapse-summary">对比两期监测差异并生成待审文章翻新任务</span>
                             </div>
-                            <button class="md-btn md-btn--ghost md-btn--sm" id="remediationReloadButton" type="button">刷新闭环</button>
+                            <div class="sa-head-actions">
+                                <button class="md-btn md-btn--secondary md-btn--sm" id="remediationToggleButton" type="button" data-home-panel-toggle="remediationPanelBody" aria-expanded="false" aria-controls="remediationPanelBody">展开</button>
+                                <button class="md-btn md-btn--ghost md-btn--sm" id="remediationReloadButton" type="button">刷新闭环</button>
+                            </div>
                         </div>
-                        <div class="md-panel-body rm-body">
+                        <div class="md-panel-body rm-body" id="remediationPanelBody" hidden>
                             <p class="rm-intro">将同一固定问集与同一模型配置下的两期监测差异（或品牌幻觉冲突）转为带原文证据的待审翻新简报，衔接现有文章版本与「内容优化」技能，并按原固定问集复测对照。全程不自动扣费调用模型，也不自动公开发布文章。</p>
 
                             <section class="rm-module" aria-labelledby="remediationDiffTitle">
@@ -839,18 +858,19 @@
                             </section>
                         </div>
                     </section>
-                    </details>
-                    <details class="ws-advanced-fold" data-advanced-section="publication-checks">
-                        <summary class="ws-advanced-fold__summary"><span>进阶运维 · 发稿回链追踪与发布后事实漂移复核</span><span class="ws-advanced-fold__hint">点击展开</span></summary>
-                        <section class="md-panel pc-panel" id="projectPublicationChecksSection" aria-labelledby="projectPublicationChecksTitle">
+                    <section class="md-panel pc-panel" id="projectPublicationChecksSection" aria-labelledby="projectPublicationChecksTitle">
                         <div class="md-panel-head">
                             <div class="pc-head-title">
                                 <h2 id="projectPublicationChecksTitle">发稿回链追踪与发布后事实漂移复核</h2>
                                 <span class="md-badge md-badge--neutral">仅公开链接 · 0 次模型调用</span>
+                                <span class="sa-collapse-summary">追踪已发公开文章是否被 AI 引用并巡检网页状态</span>
                             </div>
-                            <button class="md-btn md-btn--ghost md-btn--sm" id="publicationChecksReloadButton" type="button">刷新追踪与复核</button>
+                            <div class="sa-head-actions">
+                                <button class="md-btn md-btn--secondary md-btn--sm" id="publicationChecksToggleButton" type="button" data-home-panel-toggle="publicationChecksPanelBody" aria-expanded="false" aria-controls="publicationChecksPanelBody">展开</button>
+                                <button class="md-btn md-btn--ghost md-btn--sm" id="publicationChecksReloadButton" type="button">刷新追踪与复核</button>
+                            </div>
                         </div>
-                        <div class="md-panel-body pc-body">
+                        <div class="md-panel-body pc-body" id="publicationChecksPanelBody" hidden>
                             <p class="pc-intro">追踪本项目已登记的官号、垂媒与官网公开链接是否被 AI 监测回答精确引用或检索参考，并支持执行安全只读抓取核查 HTTP 状态、noindex、canonical 与品牌事实卡漂移。草稿链接绝不进入追踪或复核。</p>
                             <div class="pc-notice-bar" id="publicationChecksDraftNotice" hidden></div>
 
@@ -924,10 +944,7 @@
                             </section>
                         </div>
                     </section>
-                    </details>
-                    <details class="ws-advanced-fold" data-advanced-section="monitoring-schedule">
-                        <summary class="ws-advanced-fold__summary"><span>进阶运维 · 定时周期巡检与异动告警</span><span class="ws-advanced-fold__hint">点击展开</span></summary>
-                        <section class="md-panel" id="projectMonitoringScheduleSection" aria-labelledby="projectMonitoringScheduleTitle">
+                    <section class="md-panel" id="projectMonitoringScheduleSection" aria-labelledby="projectMonitoringScheduleTitle">
                         <div class="md-panel-head">
                             <div class="sa-head-title">
                                 <h2 id="projectMonitoringScheduleTitle">定时周期巡检与异动告警</h2>
@@ -935,11 +952,12 @@
                                 <span class="md-badge md-badge--neutral" id="msUnreadBadge">0 条未处理告警</span>
                             </div>
                             <div class="sa-head-actions">
+                                <button class="md-btn md-btn--secondary md-btn--sm" id="monitoringScheduleToggleButton" type="button" data-home-panel-toggle="monitoringSchedulePanelBody" aria-expanded="false" aria-controls="monitoringSchedulePanelBody">展开</button>
                                 <button class="md-btn md-btn--secondary md-btn--sm" id="msReloadButton" type="button">刷新状态</button>
                                 <button class="md-btn md-btn--secondary md-btn--sm" id="msRunNowButton" type="button">立即执行受控巡检</button>
                             </div>
                         </div>
-                        <div class="md-panel-body">
+                        <div class="md-panel-body" id="monitoringSchedulePanelBody" hidden>
                             <p class="sa-intro">按项目配置周/双周巡检：多引擎采样入队前双重校验项目与工作区当日硬上限，遇未决未知结果达到阈值自动熔断暂停（绝不自动重发）；公开链接漂移复核全程零模型费；仅出现真实异动时产生告警。</p>
                             <div class="callout" id="msCircuitBreakerBanner" hidden></div>
                             <p class="md-status" id="msBudgetSummaryLine" role="status" aria-live="polite"></p>
@@ -1014,6 +1032,7 @@
                             <div class="rm-list" id="msAlertsList"></div>
                         </div>
                     </section>
+                        </div>
                     </details>
                     <section class="md-panel" aria-labelledby="projectHomeActivityTitle">
                         <div class="md-panel-head"><h2 id="projectHomeActivityTitle">最近动态</h2><a class="md-link" href="#asset">全部报告与文章 →</a></div>

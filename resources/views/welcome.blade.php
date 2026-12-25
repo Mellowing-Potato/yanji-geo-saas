@@ -97,6 +97,7 @@
                     @include('partials.workspace-nav', ['mode' => 'spa'])
                     </div>
                     <div class="workspace-sidebar-bottom">
+                        <button class="workspace-menu-link workspace-model-alert" id="sidebarModelSetupAlert" type="button" data-open-workspace-view="aikeys" hidden>配置模型</button>
                         <button class="workspace-menu-link workspace-trash-link" id="globalTrashNav" type="button" hidden>
                             回收站 <span class="workspace-trash-count" id="globalTrashCount"></span>
                         </button>

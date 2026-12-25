@@ -188,7 +188,14 @@
   // 3-step first-run onboarding guide
   // ═══════════════════════════════════════════════
 
+  function syncSidebarModelAlert() {
+    const alertBtn = document.getElementById("sidebarModelSetupAlert");
+    if (!alertBtn) return;
+    alertBtn.hidden = readinessStatus !== "missing";
+  }
+
   function renderOnboardingGuide() {
+    syncSidebarModelAlert();
     const guide = document.getElementById("onboardingGuide");
     if (!guide) return;
     const badge = document.getElementById("onboardingModelBadge");
@@ -301,8 +308,76 @@
           : "项目档案已就绪。先执行意图挖掘或综合诊断，摸清目标客户在 AI 搜索里最常问的问题。";
       }
       if (primary) primary.textContent = day1RecommendedSkill ? `运行「${day1RecommendedSkill.name}」` : "前往技能工作区";
-      if (secondary) secondary.textContent = "执行综合诊断";
+      if (secondary) secondary.textContent = "或先跑综合诊断";
     }
+  }
+
+  // ═══════════════════════════════════════════════
+  // Progressive disclosure for advanced project-home panels
+  // ═══════════════════════════════════════════════
+
+  function setHomePanelExpanded(bodyId, expanded) {
+    const body = document.getElementById(bodyId);
+    if (!body) return false;
+    body.hidden = !expanded;
+    const toggle = document.querySelector?.(`[data-home-panel-toggle="${bodyId}"]`);
+    if (toggle) {
+      toggle.setAttribute?.("aria-expanded", String(Boolean(expanded)));
+      toggle.textContent = expanded ? "收起" : "展开";
+    }
+    return true;
+  }
+
+  function expandProjectHomePanel(sectionOrBodyId) {
+    const toolbox = document.getElementById("projectAdvancedToolbox");
+    if (toolbox) {
+      toolbox.open = true;
+      const chevron = document.getElementById("projectAdvancedToolboxChevron");
+      if (chevron) chevron.textContent = "收起工具箱";
+    }
+    const map = {
+      projectSiteAuditSection: "siteAuditPanelBody",
+      projectPeriodicReportSection: "periodicReportPanelBody",
+      projectFactCardsSection: "factCardsPanelBody",
+      projectRemediationSection: "remediationPanelBody",
+      projectPublicationChecksSection: "publicationChecksPanelBody",
+      projectMonitoringScheduleSection: "monitoringSchedulePanelBody",
+    };
+    const bodyId = map[sectionOrBodyId] || sectionOrBodyId;
+    if (bodyId === "siteAuditPanelBody") {
+      const siteToggle = document.getElementById("siteAuditToggleButton");
+      const siteBody = document.getElementById("siteAuditPanelBody");
+      if (siteBody?.hidden && siteToggle) siteToggle.click?.();
+      return true;
+    }
+    return setHomePanelExpanded(bodyId, true);
+  }
+
+  function bindHomeAdvancedPanels() {
+    const toolbox = document.getElementById("projectAdvancedToolbox");
+    if (toolbox && typeof toolbox.addEventListener === "function") {
+      toolbox.addEventListener("toggle", () => {
+        const chevron = document.getElementById("projectAdvancedToolboxChevron");
+        if (chevron) chevron.textContent = toolbox.open ? "收起工具箱" : "展开工具箱";
+      });
+      toolbox.addEventListener("click", (event) => {
+        const toggle = event.target?.closest?.("[data-home-panel-toggle]");
+        if (toggle) {
+          const bodyId = toggle.dataset?.homePanelToggle;
+          const body = bodyId ? document.getElementById(bodyId) : null;
+          if (body) setHomePanelExpanded(bodyId, Boolean(body.hidden));
+          return;
+        }
+        const reload = event.target?.closest?.("#periodicReportReloadButton, #factCardsReloadButton, #remediationReloadButton, #publicationChecksReloadButton, #msReloadButton, #msRunNowButton");
+        if (reload) {
+          const section = reload.closest?.("section[id]");
+          if (section?.id) expandProjectHomePanel(section.id);
+        }
+      });
+    }
+    document.getElementById("projectHomeFactConflictsLink")?.addEventListener("click", () => {
+      expandProjectHomePanel("projectFactCardsSection");
+    });
   }
 
   // ═══════════════════════════════════════════════
@@ -379,6 +454,7 @@
 
   bindModelSourceSwitchers();
   bindDay1Actions();
+  bindHomeAdvancedPanels();
   const visibilityValueNode = document.getElementById("projectHomeVisibilityValue");
   if (visibilityValueNode && typeof MutationObserver === "function") {
     new MutationObserver(() => syncDay1Spotlight(state.selectedProject))
@@ -392,5 +468,7 @@
     syncDay1Spotlight,
     isDay1Project,
     ensureModelReadiness,
+    setHomePanelExpanded,
+    expandProjectHomePanel,
   });
 })();

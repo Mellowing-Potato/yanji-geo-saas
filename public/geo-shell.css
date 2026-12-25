@@ -709,6 +709,61 @@ body.geo-app .workspace-setup[data-tone="muted"] { border-color: var(--md-border
 body.geo-app .workspace-setup[data-tone="muted"]:hover { background: var(--md-surface-hover); }
 body.geo-app .workspace-setup[data-tone="warning"] { border-color: var(--md-warning-border); background: var(--md-warning-soft); color: var(--md-warning-ink); }
 
+/* Persistent beginner onboarding guide button, modal, and sidebar missing-model alert. */
+body.geo-app .workspace-guide-button {
+  display: inline-flex; align-items: center; justify-content: center; height: 36px; padding: 0 var(--md-space-3);
+  border: 1px solid var(--md-primary-border); border-radius: var(--md-radius-sm); background: var(--md-primary-soft);
+  color: var(--md-primary-pressed); font: var(--md-type-label); white-space: nowrap; cursor: pointer;
+}
+body.geo-app .workspace-guide-button:hover { background: var(--md-surface-hover); border-color: var(--md-primary); }
+body.geo-app .workspace-sidebar .workspace-sidebar-bottom > .workspace-model-alert {
+  padding: 0 var(--md-space-2); border: 1px solid var(--md-warning-border); border-radius: var(--md-radius-sm);
+  background: var(--md-warning-soft); color: var(--md-warning-ink); font-size: var(--md-fs-xs); font-weight: var(--md-weight-semibold);
+}
+body.geo-app dialog.workspace-guide-dialog {
+  position: fixed; inset: 8vh auto auto 50%; transform: translateX(-50%); margin: 0; padding: 0;
+  width: min(680px, 92vw); max-height: 84vh; border: 1px solid var(--md-border); border-radius: var(--md-radius-md);
+  background: var(--md-surface); color: var(--md-text-secondary); box-shadow: var(--md-shadow-modal); overflow: hidden;
+}
+body.geo-app .workspace-guide-dialog::backdrop { background: color-mix(in srgb, var(--md-text) 24%, transparent); }
+body.geo-app .workspace-guide-head {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: var(--md-space-4);
+  padding: var(--md-space-4) var(--md-space-5); border-bottom: 1px solid var(--md-border-subtle); background: var(--md-surface-soft);
+}
+body.geo-app .workspace-guide-kicker { margin: 0; color: var(--md-primary); font-size: var(--md-fs-xs); font-weight: var(--md-weight-semibold); }
+body.geo-app .workspace-guide-head h2 { margin: var(--md-space-1) 0 0; color: var(--md-text-strong); font: var(--md-type-section); }
+body.geo-app .workspace-guide-close {
+  display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0;
+  border-radius: var(--md-radius-sm); background: transparent; color: var(--md-text-muted); cursor: pointer;
+}
+body.geo-app .workspace-guide-close:hover { background: var(--md-surface-hover); color: var(--md-text-strong); }
+body.geo-app .workspace-guide-body { display: grid; gap: var(--md-space-4); padding: var(--md-space-5); max-height: calc(84vh - 80px); overflow-y: auto; }
+body.geo-app .workspace-guide-lead { margin: 0; color: var(--md-text-secondary); font-size: var(--md-fs-compact); line-height: var(--md-leading-ui); }
+body.geo-app .workspace-guide-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--md-space-3); }
+body.geo-app .workspace-guide-step {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--md-space-3);
+  padding: var(--md-space-3) var(--md-space-4); border: 1px solid var(--md-border); border-radius: var(--md-radius-md); background: var(--md-surface-soft);
+}
+body.geo-app .workspace-guide-ix { font-family: var(--md-font-mono); font-size: var(--md-fs-xs); font-weight: var(--md-weight-semibold); color: var(--md-primary); padding-top: var(--md-space-hair); }
+body.geo-app .workspace-guide-copy { display: grid; gap: var(--md-space-1); min-width: 0; }
+body.geo-app .workspace-guide-copy strong { color: var(--md-text-strong); font-size: var(--md-fs-sm); font-weight: var(--md-weight-semibold); }
+body.geo-app .workspace-guide-copy p { margin: 0; color: var(--md-text-secondary); font-size: var(--md-fs-xs); line-height: var(--md-leading-snug); }
+body.geo-app .workspace-guide-links { display: flex; flex-wrap: wrap; gap: var(--md-space-2); padding-top: var(--md-space-1); }
+body.geo-app .workspace-guide-action {
+  display: inline-flex; align-items: center; height: 28px; padding: 0 var(--md-space-3);
+  border: 1px solid var(--md-primary-border); border-radius: var(--md-radius-sm); background: var(--md-surface);
+  color: var(--md-primary-pressed); font-size: var(--md-fs-xs); font-weight: var(--md-weight-medium); cursor: pointer;
+}
+body.geo-app .workspace-guide-action:hover { background: var(--md-primary-soft); }
+body.geo-app .workspace-guide-faq {
+  border: 1px solid var(--md-border-subtle); border-radius: var(--md-radius-md); background: var(--md-surface); padding: var(--md-space-3) var(--md-space-4);
+}
+body.geo-app .workspace-guide-faq > summary { cursor: pointer; color: var(--md-text-strong); font-size: var(--md-fs-compact); font-weight: var(--md-weight-medium); }
+body.geo-app .workspace-guide-faq-list { margin: var(--md-space-3) 0 0; padding-left: var(--md-space-5); display: grid; gap: var(--md-space-2); font-size: var(--md-fs-xs); color: var(--md-text-secondary); }
+@media (max-width: 640px) {
+  body.geo-app .workspace-guide-button { padding-inline: var(--md-space-2); font-size: var(--md-fs-xs); }
+}
+
 @media (pointer: coarse) {
   body.geo-app .workspace-topbar .topbar-user > summary, body.geo-app .workspace-topbar .topbar-user-panel #accountLink { min-height: 44px; }
 }
