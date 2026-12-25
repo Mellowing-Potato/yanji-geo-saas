@@ -327,12 +327,160 @@
   }
 
   // ═══════════════════════════════════════════════
-  // 3. Beginner-friendly skill form guidance & collapsible optional inputs
+  // 3. Beginner-friendly skill form guidance, article picker & collapsible optional inputs
   // ═══════════════════════════════════════════════
+
+  let articlePickerSeq = 0;
+
+  function isRealProjectArticleRow(row, projectId) {
+    if (!row || (row.project_id != null && Number(row.project_id) !== Number(projectId))) return false;
+    if (String(row.status || "").toLowerCase() === "recycled") return false;
+    if (typeof GEO.clIsArticle === "function") return Boolean(GEO.clIsArticle(row));
+    const ct = String(row.content_type || "").toLowerCase();
+    if (ct === "report") return false;
+    if (["explainer", "comparison", "ranking", "general"].includes(ct)) return true;
+    return !["geo_analysis", "skill_execution"].includes(String(row.source_type || "").toLowerCase());
+  }
+
+  async function populateArticlePicker(select, articleInput, projectId, tenantId) {
+    const seq = ++articlePickerSeq;
+    const apiCall = typeof GEO.api === "function" ? GEO.api : api;
+    let rows = [];
+    if (Array.isArray(state.clAllArticles) && state.clAllArticles.some((r) => isRealProjectArticleRow(r, projectId))) {
+      rows = state.clAllArticles.filter((r) => isRealProjectArticleRow(r, projectId));
+    } else if (typeof apiCall === "function" && projectId > 0) {
+      try {
+        const body = await apiCall(`/api/v1/projects/${encodeURIComponent(projectId)}/articles?per_page=100`);
+        const nowProjectId = Number(state.selectedProject?.id || 0);
+        const nowTenantId = Number(state.session?.tenant?.id || 0);
+        if (seq !== articlePickerSeq || nowProjectId !== projectId || (tenantId && nowTenantId && nowTenantId !== tenantId)) {
+          return;
+        }
+        const raw = Array.isArray(body?.data) ? body.data : Array.isArray(body) ? body : [];
+        rows = raw.filter((r) => isRealProjectArticleRow(r, projectId));
+      } catch {
+        return;
+      }
+    }
+
+    if (!rows.length) {
+      select.hidden = true;
+      articleInput.hidden = false;
+      return;
+    }
+
+    if (typeof select.replaceChildren === "function") select.replaceChildren();
+    else select.innerHTML = "";
+
+    const makeOption = (val, text) => {
+      const opt = document.createElement("option");
+      opt.value = String(val);
+      opt.textContent = text;
+      return opt;
+    };
+    select.appendChild(makeOption("", "请选择要优化的本项目文章…"));
+    const idSet = new Set();
+    for (const row of rows) {
+      const idStr = String(row.id || "");
+      if (!idStr || idSet.has(idStr)) continue;
+      idSet.add(idStr);
+      const title = String(row.title || "未命名文章").trim().slice(0, 60);
+      select.appendChild(makeOption(idStr, `《${title}》 · #${idStr}`));
+    }
+    select.appendChild(makeOption("__manual__", "手动输入其他文章编号…"));
+    select.hidden = false;
+
+    const syncFromInput = () => {
+      const cur = String(articleInput.value || "").trim();
+      if (!cur) {
+        select.value = "";
+        articleInput.hidden = true;
+      } else if (idSet.has(cur)) {
+        select.value = cur;
+        articleInput.hidden = true;
+      } else {
+        select.value = "__manual__";
+        articleInput.hidden = false;
+      }
+    };
+    syncFromInput();
+    select._syncFromInput = syncFromInput;
+  }
+
+  function enhanceSkillArticleIdField(form) {
+    const articleInput = form?.querySelector?.('[name="article_id"]');
+    if (!articleInput || articleInput.dataset?.pickerEnhanced === "1") {
+      const existingSelect = form?.querySelector?.("[data-article-id-picker]");
+      if (existingSelect && typeof existingSelect._syncFromInput === "function") {
+        existingSelect._syncFromInput();
+      }
+      return;
+    }
+    if (articleInput.dataset) articleInput.dataset.pickerEnhanced = "1";
+    if (!articleInput.placeholder) {
+      articleInput.placeholder = "输入本项目已有文章的数字编号，如 12";
+    }
+    const parent = articleInput.parentNode;
+    if (!parent) return;
+
+    const select = document.createElement("select");
+    select.className = "skill-article-picker";
+    if (select.dataset) select.dataset.articleIdPicker = "1";
+    select.setAttribute?.("data-article-id-picker", "1");
+    select.setAttribute?.("aria-label", "选择要优化的本项目文章");
+    select.hidden = true;
+    if (typeof parent.insertBefore === "function") {
+      parent.insertBefore(select, articleInput);
+    } else {
+      parent.appendChild(select);
+    }
+
+    select.addEventListener("change", () => {
+      if (select.value === "__manual__") {
+        articleInput.hidden = false;
+        articleInput.focus?.();
+        return;
+      }
+      articleInput.hidden = true;
+      articleInput.value = select.value;
+    });
+    articleInput.addEventListener?.("input", () => {
+      if (typeof select._syncFromInput === "function" && select.value !== "__manual__") {
+        select._syncFromInput();
+      }
+    });
+
+    const projectId = Number(state.selectedProject?.id || 0);
+    const tenantId = Number(state.session?.tenant?.id || 0);
+    if (projectId > 0) {
+      void populateArticlePicker(select, articleInput, projectId, tenantId);
+    }
+  }
+
+  function bindBeginnerSkillStartHooks() {
+    const quickBtn = document.getElementById("skillQuickIntentMinerButton");
+    if (!quickBtn) return;
+    quickBtn.addEventListener("click", async () => {
+      const tenantId = Number(state.session?.tenant?.id || 0);
+      const projectId = Number(state.selectedProject?.id || 0);
+      if ((!Array.isArray(state.skills) || state.skills.length === 0) && typeof GEO.loadSkills === "function") {
+        await GEO.loadSkills();
+        if ((tenantId && Number(state.session?.tenant?.id || 0) !== tenantId)
+          || (projectId && Number(state.selectedProject?.id || 0) !== projectId)) {
+          return;
+        }
+      }
+      if (typeof GEO.selectRecommendedSkill === "function") {
+        GEO.selectRecommendedSkill({ id: "yao-geo-intent-miner", name: "意图挖掘" });
+      }
+    });
+  }
 
   function enhanceSkillBriefForm() {
     const form = document.getElementById("skillBriefForm");
-    if (!form || form.dataset?.uxEnhanced === "1") return;
+    if (!form) return;
+    enhanceSkillArticleIdField(form);
+    if (form.dataset?.uxEnhanced === "1") return;
     form.dataset.uxEnhanced = "1";
 
     // Upgrade vague placeholders with concrete guidance.
@@ -771,11 +919,151 @@
     }
   }
 
+  // ═══════════════════════════════════════════════
+  // 6. Beginner manual draft article creation (0 model calls)
+  // ═══════════════════════════════════════════════
+
+  let manualDraftInFlight = false;
+
+  function canWriteManualDraft() {
+    return String(state.session?.user?.role || "").toLowerCase() !== "viewer";
+  }
+
+  function currentManualDraftScope(projectIdOverride = null) {
+    const projectId = Number(projectIdOverride ?? state.selectedProject?.id ?? 0);
+    return `${state.session?.tenant?.id ?? ""}:${state.session?.user?.id ?? ""}:${projectId}`;
+  }
+
+  function setManualDraftStatus(text, tone = "") {
+    const statusEl = document.getElementById("clManualDraftStatus");
+    if (!statusEl) return;
+    statusEl.textContent = text || "";
+    statusEl.hidden = !text;
+    if (statusEl.dataset) {
+      if (tone) statusEl.dataset.tone = tone;
+      else delete statusEl.dataset.tone;
+    }
+  }
+
+  function openManualDraftComposer() {
+    if (!canWriteManualDraft()) {
+      GEO.setMessage?.(GEO.elements?.clMessage, "当前账号为只读权限，不能新建文章草稿。", "warning");
+      return false;
+    }
+    if (!Number(state.selectedProject?.id || 0)) {
+      GEO.setMessage?.(GEO.elements?.clMessage, "请先创建或选择项目，再新建文章草稿。", "warning");
+      return false;
+    }
+    const card = document.getElementById("clManualDraftCard");
+    if (!card) return false;
+    card.hidden = false;
+    setManualDraftStatus("");
+    const titleInput = document.getElementById("clManualDraftTitleInput");
+    titleInput?.focus?.();
+    return true;
+  }
+
+  async function submitManualDraftForm(event) {
+    event?.preventDefault?.();
+    if (manualDraftInFlight) return null;
+    if (!canWriteManualDraft()) {
+      setManualDraftStatus("当前账号为只读权限，不能新建文章草稿。", "warning");
+      return null;
+    }
+    const projectId = Number(state.selectedProject?.id || 0);
+    if (!projectId) {
+      setManualDraftStatus("请先创建或选择项目，再保存文章草稿。", "warning");
+      return null;
+    }
+    const titleInput = document.getElementById("clManualDraftTitleInput");
+    const typeSelect = document.getElementById("clManualDraftTypeSelect");
+    const bodyInput = document.getElementById("clManualDraftBodyInput");
+    const submitBtn = document.getElementById("clManualDraftSubmit");
+    const title = String(titleInput?.value ?? "").trim();
+    if (!title) {
+      setManualDraftStatus("请先填写文章标题。", "danger");
+      titleInput?.focus?.();
+      return null;
+    }
+    const contentType = ["general", "explainer", "comparison", "ranking"].includes(String(typeSelect?.value || ""))
+      ? String(typeSelect.value)
+      : "general";
+    const bodyText = String(bodyInput?.value ?? "");
+    const apiCall = typeof GEO.api === "function" ? GEO.api : api;
+    if (typeof apiCall !== "function") return null;
+
+    const scope = currentManualDraftScope(projectId);
+    const originalText = submitBtn ? submitBtn.textContent : "";
+    manualDraftInFlight = true;
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = "保存中…";
+    }
+    setManualDraftStatus("正在保存草稿（不调用模型）…", "neutral");
+
+    try {
+      const res = await apiCall("/api/v1/articles", {
+        method: "POST",
+        body: {
+          project_id: projectId,
+          title,
+          body_markdown: bodyText,
+          content_type: contentType,
+          status: "draft",
+          source_type: "manual",
+        },
+      });
+      if (currentManualDraftScope() !== scope) return null;
+
+      if (titleInput) titleInput.value = "";
+      if (bodyInput) bodyInput.value = "";
+      if (typeSelect) typeSelect.value = "general";
+      const card = document.getElementById("clManualDraftCard");
+      if (card) card.hidden = true;
+      setManualDraftStatus("");
+      await GEO.loadContentLibrary?.();
+      const notice = `已将《${title}》保存为草稿（不会自动公开发布）。现在可以直接编辑、GEO 体检或用于「内容优化」；在文章列表提交审核通过后，即可在「人工发布」中选用。`;
+      GEO.setMessage?.(GEO.elements?.clMessage, notice, "success");
+      GEO.clToast?.(notice, "success");
+      return res?.data || res;
+    } catch (error) {
+      if (currentManualDraftScope() !== scope) return null;
+      setManualDraftStatus(error?.message || "保存草稿失败，请稍后重试。", "danger");
+      return null;
+    } finally {
+      manualDraftInFlight = false;
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = originalText || "保存为草稿（不花模型费）";
+      }
+    }
+  }
+
+  function bindManualDraftComposerHooks() {
+    const openBtn = document.getElementById("clCreateManualDraftButton");
+    const emptyOpenBtn = document.getElementById("clEmptyCreateDraftButton");
+    const cancelTop = document.getElementById("clManualDraftCancel");
+    const cancelBottom = document.getElementById("clManualDraftCancelBottom");
+    const form = document.getElementById("clManualDraftForm");
+    const card = document.getElementById("clManualDraftCard");
+    const hideCard = () => {
+      if (card) card.hidden = true;
+      setManualDraftStatus("");
+    };
+    openBtn?.addEventListener("click", () => openManualDraftComposer());
+    emptyOpenBtn?.addEventListener("click", () => openManualDraftComposer());
+    cancelTop?.addEventListener("click", hideCard);
+    cancelBottom?.addEventListener("click", hideCard);
+    form?.addEventListener("submit", submitManualDraftForm);
+  }
+
   bindStageDrawerHooks();
   bindSkillFormEnhancer();
+  bindBeginnerSkillStartHooks();
   bindProjectHomeFactMetricHooks();
   bindDesktopArticleFinalizeHooks();
   bindQualityRecoveryHooks();
+  bindManualDraftComposerHooks();
 
   Object.assign(GEO, {
     localizeExecutionError,
@@ -783,11 +1071,14 @@
     renderMarkdownReportHtml,
     enhanceStageDrawerWithResults,
     enhanceSkillBriefForm,
+    enhanceSkillArticleIdField,
     syncProjectHomeFactMetric,
     resetProjectHomeFactMetric,
     enhanceDesktopArticleActions,
     finalizeDesktopArticle,
     buildQualityRecoveryGuidance,
     enhanceQualityBlockedResult,
+    openManualDraftComposer,
+    submitManualDraftForm,
   });
 })();

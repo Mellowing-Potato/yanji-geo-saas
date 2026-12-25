@@ -104,6 +104,13 @@
         <div class="panel">
             <div class="panel-head"><h2 tabindex="-1">新建发布单</h2><span class="hint">文章 ≤ 20000 字，评论 ≤ 2000 字；文章须选关联文章</span></div>
             <div class="panel-body">
+                <div class="mp-quick-persona" id="personaQuickInitBox" hidden>
+                    <div class="mp-quick-persona-copy">
+                        <strong>首次发稿提示：当前工作区还没有「发稿身份（人设）」</strong>
+                        <p id="personaQuickInitDesc">人设仅用于区分不同账号风格（如品牌官号、创始人号）。点击右侧按钮即可一键启用默认「品牌官方账号」，无需先滑到底部手动创建。</p>
+                    </div>
+                    <button type="button" class="btn primary mini" id="quickCreateDefaultPersonaBtn">一键启用默认「品牌官方账号」</button>
+                </div>
                 <form id="newPubForm" class="run-form">
                     <label class="fld" for="personaSel">
                         <span class="fld-label">人设</span>
@@ -120,6 +127,10 @@
                     <label class="fld" for="accountSel">
                         <span class="fld-label">账号</span>
                         <select name="account_id" id="accountSel"><option value="">选择账号…</option></select>
+                        <div class="mp-article-empty-hint" id="accountEmptyHint" hidden>
+                            <span id="accountEmptyHintText">当前人设在该平台下还没有可用账号（此项选填，如需绑定账号可前往新增）。</span>
+                            <a class="mp-inline-link" id="accountEmptyGoSettings" href="#sec-settings">去「人设与账号」新增账号 →</a>
+                        </div>
                     </label>
                     <label class="fld" for="typeSel">
                         <span class="fld-label">类型</span>
@@ -131,6 +142,10 @@
                     <label class="fld fld-wide" id="articleFld" hidden for="articleSel">
                         <span class="fld-label">关联文章（选「文章」类型时必选）</span>
                         <select name="article_id" id="articleSel"><option value="">选择已审核文章…</option></select>
+                        <div class="mp-article-empty-hint" id="articleEmptyHint" hidden>
+                            <span>仅「已审核 / 已发布」文章可在此选用。如果文章还是草稿，请先前往文章库提交审核（或确认定稿）。</span>
+                            <a class="mp-inline-link" id="articleEmptyGoLibrary" href="/#content-library">去文章库审核草稿 →</a>
+                        </div>
                     </label>
                     <div class="fld fld-wide" id="articleSourceHost" hidden></div>
                     <label class="fld" for="assignedUserId">

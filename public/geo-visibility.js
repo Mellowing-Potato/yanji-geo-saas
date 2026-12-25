@@ -699,10 +699,12 @@
   }
   function renderList(d) {
     var body = $('#runListBody'), pager = $('#runListPager');
+    var zeroBanner = $('#visibilityZeroRunsBanner');
     if (!body) return;
     var list = (d && d.data) || [];
+    if (zeroBanner) zeroBanner.hidden = list.length > 0;
     if (!list.length) {
-      body.innerHTML = '<tr><td colspan="7" class="state-td"><div class="state-tpl"><div class="st-icon">○</div><p>暂无监测记录</p><p>在「发起监测」里提出第一个问题开始。</p></div></td></tr>';
+      body.innerHTML = '<tr><td colspan="7" class="state-td"><div class="state-tpl"><div class="st-icon">○</div><p>暂无监测记录</p><p>直接输入 1～3 个客户常问问题即可开始首次实测。</p><a class="btn primary" href="#sec-new">去发起第一次监测 →</a></div></td></tr>';
       if (pager) pager.innerHTML = '';
       return;
     }
@@ -1445,8 +1447,26 @@
     });
   }
 
+  function syncCohortAdvancedDisclosure() {
+    var details = $('#cohortAdvancedDetails');
+    var toggle = $('#cohortAdvancedToggle');
+    if (!details) return;
+    if (!details.dataset.toggleBound) {
+      details.dataset.toggleBound = '1';
+      details.addEventListener('toggle', function () {
+        if (toggle) toggle.textContent = details.open ? '收起固定问集' : '展开固定问集';
+      });
+    }
+    var hasRetestQuery = /[?&](?:question_set_id|retest_brief_id)=/.test(String(window.location && window.location.search || ''));
+    if (cohortState.sets.length > 0 || hasRetestQuery) {
+      details.open = true;
+    }
+    if (toggle) toggle.textContent = details.open ? '收起固定问集' : '展开固定问集';
+  }
+
   function renderCohortSelectors(preferredSetId) {
     var setSelect = $('#cohortSetSelect'), verSelect = $('#cohortVersionSelect'), budgetCheck = $('#cohortBudgetConfirmed');
+    syncCohortAdvancedDisclosure();
     if (!setSelect || !verSelect) return;
     if (!cohortState.sets.length) {
       setSelect.innerHTML = '<option value="">当前项目暂无固定问集</option>';
@@ -1895,13 +1915,13 @@
           '<input type="text" data-draft-field="question" data-draft-index="' + idx + '" maxlength="500" placeholder="填写监测问题（≤500 字）" value="' + esc(item.question) + '"' + (cohortState.saveInFlight ? ' disabled' : '') + '>' +
           '<div class="gv-item-controls">' +
             '<select data-draft-field="brand_type" data-draft-index="' + idx + '" aria-label="是否含品牌词"' + (cohortState.saveInFlight ? ' disabled' : '') + '>' +
-              '<option value="unbranded"' + (item.brand_type === 'unbranded' ? ' selected' : '') + '>非品牌词（unbranded）</option>' +
-              '<option value="branded"' + (item.brand_type === 'branded' ? ' selected' : '') + '>含品牌词（branded）</option>' +
+              '<option value="unbranded"' + (item.brand_type === 'unbranded' ? ' selected' : '') + '>行业泛搜词（不含品牌名）</option>' +
+              '<option value="branded"' + (item.brand_type === 'branded' ? ' selected' : '') + '>点名品牌词（含品牌名）</option>' +
             '</select>' +
             '<select data-draft-field="intent_tier" data-draft-index="' + idx + '" aria-label="意图分层"' + (cohortState.saveInFlight ? ' disabled' : '') + '>' +
-              '<option value="research"' + (item.intent_tier === 'research' ? ' selected' : '') + '>研究认知（research）</option>' +
-              '<option value="comparison"' + (item.intent_tier === 'comparison' ? ' selected' : '') + '>方案对比（comparison）</option>' +
-              '<option value="purchase"' + (item.intent_tier === 'purchase' ? ' selected' : '') + '>购买决策（purchase）</option>' +
+              '<option value="research"' + (item.intent_tier === 'research' ? ' selected' : '') + '>研究认知（了解品类）</option>' +
+              '<option value="comparison"' + (item.intent_tier === 'comparison' ? ' selected' : '') + '>方案对比（横向评测）</option>' +
+              '<option value="purchase"' + (item.intent_tier === 'purchase' ? ' selected' : '') + '>购买决策（准备选型）</option>' +
             '</select>' +
             '<select data-draft-field="priority" data-draft-index="' + idx + '" aria-label="优先级"' + (cohortState.saveInFlight ? ' disabled' : '') + '>' +
               '<option value="P0"' + (item.priority === 'P0' ? ' selected' : '') + '>优先级 P0</option>' +
@@ -2130,16 +2150,16 @@
           '<div class="gv-subcard">' +
             '<h3>品牌提示词分组（独立计算，不混算平均）</h3>' +
             '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>分组</th><th>计划</th><th>合格分母</th><th>失败</th><th>待核对</th><th>品牌提及（合格分母）</th></tr></thead><tbody>' +
-              renderStrataRow('非品牌词（unbranded）', bh.unbranded, brandEvaluated) +
-              renderStrataRow('含品牌词（branded）', bh.branded, brandEvaluated) +
+              renderStrataRow('行业泛搜词（不含品牌名）', bh.unbranded, brandEvaluated) +
+              renderStrataRow('点名品牌词（含品牌名）', bh.branded, brandEvaluated) +
             '</tbody></table></div>' +
           '</div>' +
           '<div class="gv-subcard">' +
             '<h3>意图分层（研究 / 对比 / 购买）</h3>' +
             '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>意图层</th><th>计划</th><th>合格分母</th><th>失败</th><th>待核对</th><th>品牌提及（合格分母）</th></tr></thead><tbody>' +
-              renderStrataRow('研究认知（research）', tiers.research, brandEvaluated) +
-              renderStrataRow('方案对比（comparison）', tiers.comparison, brandEvaluated) +
-              renderStrataRow('购买决策（purchase）', tiers.purchase, brandEvaluated) +
+              renderStrataRow('研究认知', tiers.research, brandEvaluated) +
+              renderStrataRow('方案对比', tiers.comparison, brandEvaluated) +
+              renderStrataRow('购买决策', tiers.purchase, brandEvaluated) +
             '</tbody></table></div>' +
           '</div>' +
         '</div>' +

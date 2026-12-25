@@ -3,14 +3,31 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
 const template = readFileSync(new URL('../../resources/views/workbench/panels/project-workspace.blade.php', import.meta.url), 'utf8');
+const welcomeTemplate = readFileSync(new URL('../../resources/views/welcome.blade.php', import.meta.url), 'utf8');
+const topbarTemplate = readFileSync(new URL('../../resources/views/partials/workspace-topbar.blade.php', import.meta.url), 'utf8');
+const pageNavScript = readFileSync(new URL('../../public/geo-page-navigation.js', import.meta.url), 'utf8');
 const script = readFileSync(new URL('../../public/geo-entry-onboarding.js', import.meta.url), 'utf8');
 
-// 1. Template contracts for 3-step guide, streamlined project form & Day-1 spotlight
+// 1. Template contracts for 3-step guide, streamlined project form, Day-1 spotlight, progressive disclosure & persistent guide
 assert.match(template, /id="onboardingGuide"/, 'Fresh project panel must include the 3-step onboarding guide.');
 assert.match(template, /id="onboardingGoModels"[^>]*data-open-workspace-view="aikeys"/, 'Step 1 must link straight to #aikeys.');
 assert.doesNotMatch(template, /id="createProjectMoreFields"/, 'Create form must stay streamlined without the confusing advanced-diagnosis drawer.');
 assert.match(template, /id="createProjectLaterNote"[^>]*>[\s\S]*项目设置[\s\S]*AI 一键推荐/, 'Create form must clearly tell users keywords/competitors/goals can be filled or AI-recommended in Project Settings after creation.');
 assert.match(template, /id="projectHomeDay1Card"[^>]*hidden/, 'Day-1 first-skill card must start hidden until evaluated for a fresh project.');
+assert.match(template, /id="projectAdvancedToolbox"/, 'Project Home must group the 6 advanced operational panels inside a progressive-disclosure toolbox.');
+for (const bodyId of [
+  'periodicReportPanelBody',
+  'factCardsPanelBody',
+  'remediationPanelBody',
+  'publicationChecksPanelBody',
+  'monitoringSchedulePanelBody',
+]) {
+  assert.match(template, new RegExp(`id="${bodyId}"[^>]*hidden`), `${bodyId} must start collapsed on Day 1.`);
+  assert.match(template, new RegExp(`data-home-panel-toggle="${bodyId}"[^>]*aria-expanded="false"`), `${bodyId} must have an aria-expanded="false" toggle.`);
+}
+assert.match(welcomeTemplate, /id="sidebarModelSetupAlert"[^>]*data-open-workspace-view="aikeys"[^>]*hidden/, 'Main sidebar bottom bar must expose a direct model setup alert when text model is missing.');
+assert.match(topbarTemplate, /id="workspaceGuideButton"/, 'Shared topbar must expose a persistent beginner guide button.');
+assert.match(topbarTemplate, /id="workspaceGuideDialog"/, 'Shared topbar must mount the 4-step GEO onboarding guide dialog.');
 
 class FakeClassList {
   constructor(initial = []) { this.set = new Set(initial); }
@@ -43,7 +60,15 @@ class FakeNode {
 }
 
 function mountOnboarding({ apiImpl }) {
+  const factToggle = new FakeNode();
+  factToggle.dataset.homePanelToggle = 'factCardsPanelBody';
+  const attrs = new Map([['aria-expanded', 'false']]);
+  factToggle.setAttribute = (k, v) => attrs.set(k, String(v));
+  factToggle.getAttribute = (k) => attrs.get(k);
+  factToggle.closest = (sel) => sel === '[data-home-panel-toggle]' ? factToggle : null;
+
   const nodes = {
+    sidebarModelSetupAlert: Object.assign(new FakeNode(), { hidden: true }),
     onboardingGuide: new FakeNode(),
     onboardingModelBadge: new FakeNode(['md-badge', 'md-badge--neutral']),
     onboardingStepModel: new FakeNode(),
@@ -58,6 +83,11 @@ function mountOnboarding({ apiImpl }) {
     projectHomeDay1Secondary: new FakeNode(),
     projectHomePublishedValue: Object.assign(new FakeNode(), { textContent: '0' }),
     projectHomeVisibilityValue: Object.assign(new FakeNode(), { textContent: '—' }),
+    projectAdvancedToolbox: Object.assign(new FakeNode(), { open: false }),
+    projectAdvancedToolboxChevron: Object.assign(new FakeNode(), { textContent: '展开工具箱' }),
+    factCardsPanelBody: Object.assign(new FakeNode(), { hidden: true }),
+    factCardsToggleButton: factToggle,
+    projectHomeFactConflictsLink: new FakeNode(),
   };
   const calls = [];
   const actions = [];
@@ -87,7 +117,10 @@ function mountOnboarding({ apiImpl }) {
   };
   vm.runInNewContext(script, {
     window: { GEO },
-    document: { getElementById: (id) => nodes[id] || null },
+    document: {
+      getElementById: (id) => nodes[id] || null,
+      querySelector: (sel) => sel === '[data-home-panel-toggle="factCardsPanelBody"]' ? factToggle : null,
+    },
   });
   return { GEO, state, nodes, calls, actions };
 }
@@ -108,6 +141,7 @@ function mountOnboarding({ apiImpl }) {
     { path: '/api/v1/ai-keys/magpie', method: 'GET' },
   ], 'Readiness check must only read metadata and never probe models.');
   assert.equal(env.nodes.onboardingModelBadge.textContent, '需要先配文本模型');
+  assert.equal(env.nodes.sidebarModelSetupAlert.hidden, false, 'Missing text model must reveal main sidebar model alert.');
   assert.equal(env.nodes.onboardingModelBadge.classList.contains('md-badge--warning'), true);
   assert.equal(env.nodes.onboardingStepModel.dataset.stepState, 'current');
   assert.equal(env.nodes.onboardingGoModels.classList.contains('md-btn--primary'), true);
@@ -138,6 +172,7 @@ function mountOnboarding({ apiImpl }) {
   });
   await env.GEO.ensureModelReadiness();
   assert.equal(env.nodes.onboardingModelBadge.textContent, '文本模型已就绪');
+  assert.equal(env.nodes.sidebarModelSetupAlert.hidden, true, 'Ready text model must hide main sidebar model alert.');
   assert.equal(env.nodes.onboardingStepModel.dataset.stepState, 'done');
   assert.equal(env.nodes.onboardingStepProject.dataset.stepState, 'current');
   assert.equal(env.nodes.onboardingGoModels.classList.contains('md-btn--secondary'), true);
@@ -181,6 +216,157 @@ function mountOnboarding({ apiImpl }) {
   env.GEO.renderProjectHome(day1Project);
   assert.equal(env.nodes.projectHomeDay1Card.hidden, false);
   assert.equal(env.nodes.projectHomeDay1Primary.textContent, '运行「意图挖掘」');
+
+  // Clicking the Fact Conflicts KPI link auto-opens the advanced toolbox and expands Fact Cards
+  assert.equal(env.nodes.projectAdvancedToolbox.open, false);
+  assert.equal(env.nodes.factCardsPanelBody.hidden, true);
+  env.nodes.projectHomeFactConflictsLink.click();
+  assert.equal(env.nodes.projectAdvancedToolbox.open, true, 'Fact KPI link must open advanced toolbox.');
+  assert.equal(env.nodes.projectAdvancedToolboxChevron.textContent, '收起工具箱');
+  assert.equal(env.nodes.factCardsPanelBody.hidden, false, 'Fact KPI link must expand Fact Cards panel.');
+  assert.equal(env.nodes.factCardsToggleButton.getAttribute('aria-expanded'), 'true');
+  assert.equal(env.nodes.factCardsToggleButton.textContent, '收起');
+
+  // Toggling via [data-home-panel-toggle] collapses and re-expands cleanly
+  for (const fn of env.nodes.projectAdvancedToolbox.listeners.get('click') || []) {
+    fn({ target: env.nodes.factCardsToggleButton });
+  }
+  assert.equal(env.nodes.factCardsPanelBody.hidden, true);
+  assert.equal(env.nodes.factCardsToggleButton.getAttribute('aria-expanded'), 'false');
+  assert.equal(env.nodes.factCardsToggleButton.textContent, '展开');
 }
 
-console.log('Onboarding UX: 3-step guide, read-only model readiness, Magpie detection and Day-1 spotlight passed.');
+// 5. Persistent topbar guide modal opens, closes, and routes SPA views and standalone pages with project_id
+{
+  const trigger = new FakeNode();
+  const closeBtn = new FakeNode();
+  let closeRestoredFocus = false;
+  trigger.focus = () => { closeRestoredFocus = true; };
+  closeBtn.focus = () => {};
+  const dialog = Object.assign(new FakeNode(), {
+    open: false,
+    showModal() { this.open = true; },
+    close() {
+      this.open = false;
+      for (const fn of this.listeners.get('close') || []) fn();
+    },
+  });
+  const topbar = { inert: false };
+  const assignedUrls = [];
+  const spaViews = [];
+  const guideNodes = {
+    workspaceGuideButton: trigger,
+    workspaceGuideDialog: dialog,
+    workspaceGuideClose: closeBtn,
+  };
+  const navCtx = vm.createContext({
+    document: {
+      activeElement: trigger,
+      getElementById: (id) => guideNodes[id] || null,
+      querySelector: (sel) => sel === '.workspace-topbar' ? topbar : null,
+      querySelectorAll: () => [],
+      addEventListener() {},
+    },
+    window: {
+      location: { search: '?project_id=42', href: 'http://127.0.0.1:8000/?project_id=42', assign: (u) => assignedUrls.push(u) },
+      addEventListener() {},
+    },
+    localStorage: { getItem: () => null, setItem() {} },
+    URL,
+    URLSearchParams,
+    Number,
+    String,
+    JSON,
+    Promise,
+    Map,
+    Date,
+  });
+  navCtx.globalThis = navCtx;
+  navCtx.GEO = { setActiveWorkspaceView: (v) => spaViews.push(v) };
+  vm.runInContext(pageNavScript, navCtx);
+  navCtx.window.GEO_SHELL.init({ session: { user: { id: 1, role: 'admin' }, tenant: { id: 1, subdomain: 'demo' } }, selectedProject: { id: 42 }, clAllTotal: null, clAllArticles: [] }, (v) => spaViews.push(v), {});
+
+  trigger.click();
+  assert.equal(dialog.open, true, 'Guide button opens modal dialog.');
+  for (const fn of dialog.listeners.get('click') || []) {
+    fn({ target: { closest: () => ({ dataset: { guideTarget: 'aikeys' } }) } });
+  }
+  assert.equal(dialog.open, false);
+  assert.equal(closeRestoredFocus, true, 'Closing guide dialog restores previous focus.');
+  assert.deepEqual(spaViews, ['aikeys'], 'Guide SPA target routes directly to #aikeys.');
+
+  trigger.click();
+  for (const fn of dialog.listeners.get('click') || []) {
+    fn({ target: { closest: () => ({ dataset: { guidePage: 'visibility' } }) } });
+  }
+  assert.deepEqual(assignedUrls, ['/visibility?project_id=42#sec-new'], 'Guide standalone page link preserves current project_id and lands on #sec-new.');
+}
+
+// 6. Plain-language business labels replace internal engineering ticket codes & academic jargon while retaining rigorous secondary hints
+{
+  const visibilityTemplate = readFileSync(new URL('../../resources/views/visibility.blade.php', import.meta.url), 'utf8');
+  const pubChecksScript = readFileSync(new URL('../../public/geo-publication-checks.js', import.meta.url), 'utf8');
+  const readinessScript = readFileSync(new URL('../../public/geo-article-readiness.js', import.meta.url), 'utf8');
+  const backfillScript = readFileSync(new URL('../../public/geo-public-url-backfill.js', import.meta.url), 'utf8');
+  const siteAuditScript = readFileSync(new URL('../../public/geo-site-audit.js', import.meta.url), 'utf8');
+  const entryScript = readFileSync(new URL('../../public/geo-entry.js', import.meta.url), 'utf8');
+
+  // Fact card & project home plain-Chinese labels
+  assert.match(template, /for="factCardSubjectInput">品牌或产品名/);
+  assert.match(template, /for="factCardPredicateInput">核对项（如官网、价格、认证）/);
+  assert.match(template, /for="factCardValueInput">官方标准答案/);
+  assert.match(template, /id="factAuditModuleTitle">② AI 回答事实核对与人工复核（按标准答案自动比对）<\/h3>/);
+  assert.match(template, /id="factAuditRunButton"[^>]*>开始自动核对事实<\/button>/);
+  assert.match(template, /不影响历史 AI 回答监测的统计对比口径/);
+  assert.match(template, /id="factPenetrationModuleTitle">④ 品牌标准信息覆盖进度（官网 → 公开外链 → AI 回答）<\/h3>/);
+  assert.match(template, /旧快照禁止覆写 · 一键转入内容翻新待办/);
+  assert.match(template, /响应中断自动暂停阈值（条 · 防重复扣费）/);
+  assert.doesNotMatch(template, /谓语\/属性|监测口径版本哈希|一键转入 GEO-03|未知结果熔断阈值/);
+
+  // No internal GEO-0x ticket IDs in user-facing UI strings
+  for (const [label, src] of [
+    ['project-workspace.blade.php', template],
+    ['geo-publication-checks.js', pubChecksScript.replace(/\/\*[\s\S]*?\*\//g, '')],
+    ['geo-article-readiness.js', readinessScript.replace(/\/\*[\s\S]*?\*\//g, '')],
+    ['geo-public-url-backfill.js', backfillScript.replace(/\/\*[\s\S]*?\*\//g, '')],
+    ['geo-site-audit.js', siteAuditScript.replace(/\/\*[\s\S]*?\*\//g, '')],
+  ]) {
+    assert.doesNotMatch(src, /GEO-0[1-9]B?/, `${label} must not leak internal roadmap ticket codes into user-facing UI strings.`);
+  }
+
+  // Visibility & Knowledge Base plain-Chinese headings with rigorous secondary explanations intact
+  assert.match(visibilityTemplate, /核心问题库历次监测对比（同口径概览）/);
+  assert.match(visibilityTemplate, /仅对相同「问集版本 \+ 配置版本」汇总比较/);
+  assert.match(visibilityTemplate, /id="sovStratumUnbrandedBtn"[^>]*>行业泛搜提问（不含品牌名）<\/button>/);
+  assert.match(visibilityTemplate, /id="sovStratumBrandedBtn"[^>]*>点名品牌提问（含品牌名）<\/button>/);
+  assert.match(entryScript, /上传产品文档或网页资料供 AI 写作查阅引用/);
+  assert.doesNotMatch(entryScript, /管理 RAG 知识库与企业知识档案/);
+}
+
+// 9. Mobile topbar compaction prevents logo/menu overlap after adding #workspaceGuideButton
+{
+  const shellCss = readFileSync(new URL('../../public/geo-shell.css', import.meta.url), 'utf8');
+  const mobileBlock = shellCss.match(/@media\s*\(max-width:\s*640px\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(mobileBlock, 'geo-shell.css must define a consolidated @media (max-width: 640px) block.');
+  assert.match(mobileBlock[1], /\.topbar-context\s*\{[^}]*flex:\s*0 0 auto/, 'Mobile topbar must prevent .topbar-context from shrinking under logo + menu.');
+  assert.match(mobileBlock[1], /\.workspace-create\s*\{\s*display:\s*none;/, 'Mobile topbar must hide redundant create menu button below 640px to preserve the 128px brand logo.');
+  assert.match(mobileBlock[1], /\.workspace-global-actions\s*\{[^}]*margin-left:\s*auto;\s*gap:\s*var\(--md-space-1\)/, 'Mobile topbar must right-align and compact .workspace-global-actions.');
+  assert.match(mobileBlock[1], /\.workspace-guide-button\s*\{[^}]*height:\s*32px/, 'Mobile topbar must compact .workspace-guide-button.');
+}
+
+// 10. Sidebar alert wording and visibility cohort plain-Chinese labels (no raw English parentheticals)
+{
+  const visibilityScript = readFileSync(new URL('../../public/geo-visibility.js', import.meta.url), 'utf8');
+  const visibilityTemplate = readFileSync(new URL('../../resources/views/visibility.blade.php', import.meta.url), 'utf8');
+  assert.match(welcomeTemplate, /id="sidebarModelSetupAlert"[^>]*>未配模型<\/button>/, 'Sidebar model alert must explicitly state "未配模型".');
+  for (const [label, src] of [
+    ['visibility.blade.php', visibilityTemplate],
+    ['geo-visibility.js', visibilityScript],
+  ]) {
+    for (const token of ['（unbranded）', '（branded）', '（branded / unbranded）', '（research）', '（comparison）', '（purchase）']) {
+      assert.ok(!src.includes(token), `${label} must not expose raw English jargon ${token}.`);
+    }
+  }
+}
+
+console.log('Onboarding UX: 3-step guide, read-only model readiness, Magpie detection, Day-1 spotlight, progressive disclosure and persistent guide passed.');

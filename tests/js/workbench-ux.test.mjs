@@ -27,38 +27,44 @@ class FakeNode {
     this.open = false;
     this.type = '';
     this.dataset = {};
-    this.children = [];
+    this._children = [];
     this.parentNode = null;
     this.listeners = new Map();
     this.classList = {
       contains: (cls) => this.className.split(/\s+/).includes(cls),
     };
   }
-  get firstChild() { return this.children[0] || null; }
+  get children() { return this._children; }
+  get firstChild() { return this._children[0] || null; }
+  replaceChildren(...nodes) {
+    for (const old of this._children) old.parentNode = null;
+    this._children = [];
+    for (const n of nodes) this.appendChild(n);
+  }
   appendChild(child) {
     if (child.parentNode) {
-      const idx = child.parentNode.children.indexOf(child);
-      if (idx >= 0) child.parentNode.children.splice(idx, 1);
+      const idx = child.parentNode._children.indexOf(child);
+      if (idx >= 0) child.parentNode._children.splice(idx, 1);
     }
     child.parentNode = this;
-    this.children.push(child);
+    this._children.push(child);
     return child;
   }
   append(...nodes) { for (const n of nodes) this.appendChild(n); }
   prepend(node) {
     node.parentNode = this;
-    this.children.unshift(node);
+    this._children.unshift(node);
   }
   insertBefore(node, ref) {
     node.parentNode = this;
-    const idx = this.children.indexOf(ref);
-    if (idx < 0) this.children.push(node);
-    else this.children.splice(idx, 0, node);
+    const idx = this._children.indexOf(ref);
+    if (idx < 0) this._children.push(node);
+    else this._children.splice(idx, 0, node);
   }
   remove() {
     if (!this.parentNode) return;
-    const idx = this.parentNode.children.indexOf(this);
-    if (idx >= 0) this.parentNode.children.splice(idx, 1);
+    const idx = this.parentNode._children.indexOf(this);
+    if (idx >= 0) this.parentNode._children.splice(idx, 1);
     this.parentNode = null;
   }
   addEventListener(type, fn) { this.listeners.set(type, fn); }
@@ -82,6 +88,8 @@ function matches(node, sel) {
     if (part.startsWith('.') && node.classList.contains(part.slice(1))) return true;
     if (part === '[required]' && node.required) return true;
     if (part === '[name="seed_keywords"]' && node.name === 'seed_keywords') return true;
+    if (part === '[name="article_id"]' && node.name === 'article_id') return true;
+    if (part === '[data-article-id-picker]' && node.dataset?.articleIdPicker === '1') return true;
     if (part.toUpperCase() === node.tagName) return true;
     if (part === '.stage-times dd' && node.tagName === 'DD') return true;
     if (part === '.stage-times dt' && node.tagName === 'DT') return true;
@@ -124,6 +132,7 @@ function createHarness() {
     projectStageDrawerBody: drawerBody,
     skillBriefForm: form,
     skillBriefQuery: queryInput,
+    skillQuickIntentMinerButton: new FakeNode('button', 'skillQuickIntentMinerButton'),
   };
   const GEO = {
     state: { selectedProject: { id: 1 } },
@@ -647,4 +656,238 @@ test('quality-gate blocked execution offers non-charging concise-retry prefill a
   GEO.enhanceQualityBlockedResult({ ...execution, quality_report: { passed: true } }, cleanBox);
   GEO.enhanceQualityBlockedResult({ ...execution, status: 'billing_pending' }, cleanBox);
   assert.equal(cleanActions.querySelectorAll('button').length, 0);
+});
+
+test('beginner quick intent-miner start shortcut cold-loads skills and routes to yao-geo-intent-miner', async () => {
+  const { GEO, nodes, state } = createHarness();
+  state.session = { tenant: { id: 1 } };
+  state.selectedProject = { id: 7 };
+  state.skills = [];
+  let loaded = 0;
+  const picked = [];
+  GEO.loadSkills = async () => {
+    loaded += 1;
+    state.skills = [{ id: 'yao-geo-intent-miner', name: '意图挖掘' }];
+  };
+  GEO.selectRecommendedSkill = (skill) => { picked.push(skill.id); };
+
+  await nodes.skillQuickIntentMinerButton.listeners.get('click')?.();
+  assert.equal(loaded, 1, 'Cold start must load skills catalogue once.');
+  assert.deepEqual(picked, ['yao-geo-intent-miner'], 'Must jump directly to intent miner skill.');
+});
+
+test('content-refiner article_id field mounts project article dropdown picker, syncs values, supports manual fallback, and discards stale responses', async () => {
+  const { GEO, state } = createHarness();
+  state.session = { tenant: { id: 1 } };
+  state.selectedProject = { id: 12 };
+
+  const refinerForm = new FakeNode('form', 'skillBriefForm');
+  const articleLabel = new FakeNode('label');
+  articleLabel.textContent = '文章 ID（必填）';
+  const articleInput = Object.assign(new FakeNode('input'), { name: 'article_id', required: true, value: '' });
+  articleLabel.appendChild(articleInput);
+  refinerForm.appendChild(articleLabel);
+
+  let resolveSlow;
+  let callCount = 0;
+  GEO.api = (path) => {
+    callCount += 1;
+    assert.equal(path, '/api/v1/projects/12/articles?per_page=100');
+    return new Promise((r) => { resolveSlow = r; });
+  };
+
+  GEO.enhanceSkillArticleIdField(refinerForm);
+  const picker = refinerForm.querySelector('[data-article-id-picker]');
+  assert.ok(picker, 'Article picker select must be mounted before raw article_id input.');
+  assert.throws(() => { 'use strict'; picker.children = []; }, TypeError, 'FakeNode.children must stay getter-only like real DOM Element.children.');
+  assert.equal(callCount, 1);
+
+  // Switch project before response arrives: stale response must be discarded
+  state.selectedProject = { id: 99 };
+  resolveSlow({ data: [{ id: 101, project_id: 12, title: '旧项目文章', status: 'draft', source_type: 'draft' }] });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(picker.children.length, 0, 'Stale cross-project article response must be discarded.');
+
+  // Fresh load on project 99 filters out geo_analysis / report / recycled / other projects and syncs selection
+  const freshForm = new FakeNode('form', 'skillBriefForm');
+  const freshLabel = new FakeNode('label');
+  const freshInput = Object.assign(new FakeNode('input'), { name: 'article_id', required: true, value: '202' });
+  freshLabel.appendChild(freshInput);
+  freshForm.appendChild(freshLabel);
+
+  GEO.api = async (path) => {
+    assert.equal(path, '/api/v1/projects/99/articles?per_page=100');
+    return {
+      data: [
+        { id: 201, project_id: 99, title: '企业知识库选型指南', status: 'approved', source_type: 'skill_execution', content_type: 'explainer' },
+        { id: 202, project_id: 99, title: 'GEO 优化实操手册', status: 'draft', source_type: 'draft', content_type: 'general' },
+        { id: 203, project_id: 99, title: '综合诊断报告', status: 'completed', source_type: 'geo_analysis', content_type: 'report' },
+        { id: 206, project_id: 99, title: '意图挖掘报告', status: 'approved', source_type: 'skill_execution', content_type: 'report' },
+        { id: 204, project_id: 99, title: '已废弃草稿', status: 'recycled', source_type: 'draft' },
+        { id: 205, project_id: 88, title: '其他项目文章', status: 'draft', source_type: 'draft' },
+      ],
+    };
+  };
+  GEO.enhanceSkillArticleIdField(freshForm);
+  await new Promise((r) => setImmediate(r));
+
+  const freshPicker = freshForm.querySelector('[data-article-id-picker]');
+  assert.equal(freshPicker.hidden, false);
+  assert.deepEqual(
+    [...freshPicker.children].map((o) => String(o.value)),
+    ['', '201', '202', '__manual__'],
+    'Picker must only list current-project non-recycled content articles plus placeholder and manual fallback.',
+  );
+  assert.equal(freshPicker.value, '202', 'Prefilled article_id must auto-select matching option.');
+  assert.equal(freshInput.hidden, true, 'Matching dropdown selection hides raw numeric ID field.');
+
+  // Picking another article updates article_id input
+  freshPicker.value = '201';
+  freshPicker.listeners.get('change')?.();
+  assert.equal(freshInput.value, '201');
+  assert.equal(freshInput.hidden, true);
+
+  // Picking manual reveals raw input
+  freshPicker.value = '__manual__';
+  freshPicker.listeners.get('change')?.();
+  assert.equal(freshInput.hidden, false, 'Choosing manual option reveals raw article_id input.');
+});
+
+test('content library manual draft composer validates, enforces viewer & double-submit guards, drops late cross-tenant responses, and preserves text on failure', async () => {
+  const clTemplate = readFileSync(new URL('../../resources/views/workbench/panels/content-library.blade.php', import.meta.url), 'utf8');
+  assert.match(clTemplate, /id="clCreateManualDraftButton"[^>]*>手动建草稿<\/button>/);
+  assert.match(clTemplate, /id="clManualDraftCard"[^>]*hidden/);
+  assert.match(clTemplate, /id="clEmptyCreateDraftButton"[^>]*>手动粘贴 \/ 新建草稿<\/button>/);
+  assert.match(clTemplate, /不会自动公开发布/);
+  assert.match(clTemplate, /提交审核通过后即可在人工发布中选用/);
+  assert.match(clTemplate, /提交审核通过后即可去人工发布/);
+  assert.match(clTemplate, /id="clNewArticleButton"[^>]*>写新文章<\/button>/);
+
+  const makeEl = (tag, id, extra = {}) => Object.assign(new FakeNode(tag, id), { dataset: {}, value: '', hidden: false, disabled: false, textContent: '', ...extra });
+  const nodes = {
+    clCreateManualDraftButton: makeEl('button', 'clCreateManualDraftButton'),
+    clEmptyCreateDraftButton: makeEl('button', 'clEmptyCreateDraftButton'),
+    clManualDraftCard: makeEl('section', 'clManualDraftCard', { hidden: true }),
+    clManualDraftCancel: makeEl('button', 'clManualDraftCancel'),
+    clManualDraftCancelBottom: makeEl('button', 'clManualDraftCancelBottom'),
+    clManualDraftForm: makeEl('form', 'clManualDraftForm'),
+    clManualDraftTitleInput: makeEl('input', 'clManualDraftTitleInput'),
+    clManualDraftTypeSelect: makeEl('select', 'clManualDraftTypeSelect', { value: 'general' }),
+    clManualDraftBodyInput: makeEl('textarea', 'clManualDraftBodyInput'),
+    clManualDraftSubmit: makeEl('button', 'clManualDraftSubmit', { textContent: '保存为草稿（不花模型费）' }),
+    clManualDraftStatus: makeEl('p', 'clManualDraftStatus', { hidden: true }),
+  };
+
+  const state = { session: { tenant: { id: 1 }, user: { id: 10, role: 'viewer' } }, selectedProject: { id: 42 } };
+  const calls = [];
+  const messages = [];
+  let reloads = 0;
+  let apiImpl = async (path, opts) => {
+    calls.push({ path, opts });
+    return { id: 900, status: 'draft' };
+  };
+  const GEO = {
+    state,
+    elements: { clMessage: makeEl('div', 'clMessage') },
+    escapeHtml,
+    api: (path, opts) => apiImpl(path, opts),
+    setMessage: (_el, text, tone) => messages.push({ text, tone }),
+    clToast: (text, tone) => messages.push({ text, tone }),
+    loadContentLibrary: async () => { reloads += 1; },
+  };
+
+  vm.runInNewContext(uxScript, {
+    window: { GEO },
+    document: {
+      getElementById: (id) => nodes[id] || null,
+      createElement: (tag) => makeEl(tag, ''),
+    },
+    MutationObserver: undefined,
+    Date, Array, Number, String, Set, Map, Promise, JSON,
+  });
+
+  // Viewer is blocked cleanly without opening or calling API
+  assert.equal(GEO.openManualDraftComposer(), false);
+  assert.equal(nodes.clManualDraftCard.hidden, true);
+  assert.equal(calls.length, 0);
+
+  // Switch to admin and open composer
+  state.session.user.role = 'admin';
+  nodes.clEmptyCreateDraftButton.listeners.get('click')?.();
+  assert.equal(nodes.clManualDraftCard.hidden, false);
+
+  // Empty title blocks API call and shows inline validation
+  nodes.clManualDraftTitleInput.value = '   ';
+  await GEO.submitManualDraftForm({ preventDefault() {} });
+  assert.equal(calls.length, 0);
+  assert.equal(nodes.clManualDraftStatus.hidden, false);
+  assert.equal(nodes.clManualDraftStatus.dataset.tone, 'danger');
+
+  // Error keeps composer open and preserves user's pasted text
+  nodes.clManualDraftTitleInput.value = '企业知识库如何做 GEO 优化';
+  nodes.clManualDraftBodyInput.value = '第一段正文';
+  nodes.clManualDraftTypeSelect.value = 'explainer';
+  apiImpl = async () => { throw new Error('网络异常，请重试'); };
+  await GEO.submitManualDraftForm({ preventDefault() {} });
+  assert.equal(nodes.clManualDraftCard.hidden, false);
+  assert.equal(nodes.clManualDraftBodyInput.value, '第一段正文');
+  assert.match(nodes.clManualDraftStatus.textContent, /网络异常/);
+  assert.equal(nodes.clManualDraftSubmit.disabled, false);
+
+  // In-flight double-submit guard + exact payload
+  let releaseSave;
+  apiImpl = (path, opts) => {
+    calls.push({ path, opts });
+    return new Promise((resolve) => { releaseSave = resolve; });
+  };
+  const p1 = GEO.submitManualDraftForm({ preventDefault() {} });
+  const p2 = GEO.submitManualDraftForm({ preventDefault() {} });
+  assert.equal(calls.length, 1, 'Double-submit must only issue one POST /api/v1/articles.');
+  assert.equal(nodes.clManualDraftSubmit.disabled, true);
+  assert.equal(calls[0].path, '/api/v1/articles');
+  assert.equal(calls[0].opts.method, 'POST');
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[0].opts.body)), {
+    project_id: 42,
+    title: '企业知识库如何做 GEO 优化',
+    body_markdown: '第一段正文',
+    content_type: 'explainer',
+    status: 'draft',
+    source_type: 'manual',
+  });
+  releaseSave({ id: 901, status: 'draft' });
+  await Promise.all([p1, p2]);
+  assert.equal(nodes.clManualDraftCard.hidden, true);
+  assert.equal(nodes.clManualDraftTitleInput.value, '');
+  assert.equal(nodes.clManualDraftBodyInput.value, '');
+  assert.equal(reloads, 1);
+  assert.match(messages.at(-1)?.text || '', /《企业知识库如何做 GEO 优化》/, 'Success toast/banner must include the saved draft title.');
+  assert.match(messages.at(-1)?.text || '', /提交审核通过后.*人工发布/, 'Success toast/banner must clarify drafts need approval before manual publishing.');
+
+  // Late response after project/tenant switch is discarded
+  nodes.clCreateManualDraftButton.listeners.get('click')?.();
+  nodes.clManualDraftTitleInput.value = '旧项目草稿';
+  nodes.clManualDraftBodyInput.value = '旧正文';
+  let releaseLate;
+  apiImpl = () => new Promise((resolve) => { releaseLate = resolve; });
+  const late = GEO.submitManualDraftForm({ preventDefault() {} });
+  state.selectedProject = { id: 99 };
+  releaseLate({ id: 902, status: 'draft' });
+  await late;
+  assert.equal(nodes.clManualDraftCard.hidden, false, 'Late response from previous project must not close the active composer.');
+  assert.equal(reloads, 1, 'Late response must not reload content library for the new project.');
+});
+
+test('project home stage rail stacks into a readable multi-column grid on narrow viewports', () => {
+  const projectHomeCss = readFileSync(new URL('../../public/geo-project-home.css', import.meta.url), 'utf8');
+  const tabletMedia = projectHomeCss.match(/@media\s*\(max-width:\s*960px\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(tabletMedia, 'geo-project-home.css must define a max-width: 960px layout rule for .ws-stage.');
+  assert.match(tabletMedia[1], /\.ws-stage\s*\{[^}]*flex-direction:\s*column/);
+  assert.match(tabletMedia[1], /\.ws-stage\s+\.stage-rail\s*\{[^}]*grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/);
+  assert.match(tabletMedia[1], /\.ws-stage\s+\.stage-rail\s*\{[^}]*overflow-x:\s*visible/);
+  assert.match(tabletMedia[1], /\.ws-stage\s+\.stage-name,\s*\.ws-stage\s+\.stage-state\s*\{[^}]*white-space:\s*nowrap/);
+  assert.match(tabletMedia[1], /\.ws-stage\s*>\s*button\s*\{[^}]*align-self:\s*flex-start/);
+
+  const tinyMedia = projectHomeCss.match(/@media\s*\(max-width:\s*360px\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(tinyMedia, 'geo-project-home.css must collapse stage rail to 2 columns below 360px.');
+  assert.match(tinyMedia[1], /\.ws-stage\s+\.stage-rail\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
 });

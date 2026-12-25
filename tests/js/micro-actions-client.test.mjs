@@ -31,9 +31,16 @@ class FakeNode {
 }
 
 function createHarness(apiImpl, clipboardImpl) {
+  const toggleBtn = new FakeNode('toggleMicroActionsButton');
+  const toggleAttrs = new Map([['aria-expanded', 'false']]);
+  toggleBtn.setAttribute = (k, v) => toggleAttrs.set(k, String(v));
+  toggleBtn.getAttribute = (k) => toggleAttrs.get(k);
   const nodes = new Map([
     ['skillTierFilters', new FakeNode('skillTierFilters')],
     ['skillMicroActionsPanel', new FakeNode('skillMicroActionsPanel')],
+    ['skillMicroActionsBody', Object.assign(new FakeNode('skillMicroActionsBody'), { hidden: true })],
+    ['skillMicroActionsCountBadge', new FakeNode('skillMicroActionsCountBadge')],
+    ['toggleMicroActionsButton', toggleBtn],
     ['skillMicroActionsGrid', new FakeNode('skillMicroActionsGrid')],
     ['skillMicroActionsMessage', new FakeNode('skillMicroActionsMessage')],
     ['reloadMicroActionsButton', new FakeNode('reloadMicroActionsButton')],
@@ -248,10 +255,27 @@ const samplePayload = {
   assert.match(okHarness.nodes.get('skillMicroActionsMessage').textContent, /已复制/);
 }
 
-// 4) geo-entry-skills.js 中的 visibleSkills 正确支持 state.skillTier 分层筛选
+// 4) geo-entry-skills.js 中的 visibleSkills 正确支持 state.skillTier 分层筛选，且微动作面板按候选数自动收起/展开
 {
   assert.match(skillsSource, /state\.skillTier/);
   assert.match(skillsSource, /operation_tier/);
+
+  const emptyHarness = createHarness(async () => ({ actions: [{ action_key: 'divergence_gap_fill', available: false, items: [] }] }), undefined);
+  await emptyHarness.GEO.loadMicroActionCandidates(true);
+  assert.equal(emptyHarness.nodes.get('skillMicroActionsBody').hidden, true, '无候选微动作的新项目默认自动收起面板正文');
+  assert.equal(emptyHarness.nodes.get('toggleMicroActionsButton').getAttribute('aria-expanded'), 'false');
+  assert.match(emptyHarness.nodes.get('skillMicroActionsCountBadge').textContent, /暂无候选/);
+
+  const populatedHarness = createHarness(async () => samplePayload, undefined);
+  await populatedHarness.GEO.loadMicroActionCandidates(true);
+  assert.equal(populatedHarness.nodes.get('skillMicroActionsBody').hidden, false, '有待处理候选微动作时自动展开面板正文');
+  assert.equal(populatedHarness.nodes.get('toggleMicroActionsButton').getAttribute('aria-expanded'), 'true');
+  assert.equal(populatedHarness.nodes.get('skillMicroActionsCountBadge').textContent, '2 条待处理建议');
+
+  // Manual toggle collapses and expands cleanly
+  populatedHarness.nodes.get('toggleMicroActionsButton').listeners.get('click')();
+  assert.equal(populatedHarness.nodes.get('skillMicroActionsBody').hidden, true);
+  assert.equal(populatedHarness.nodes.get('toggleMicroActionsButton').getAttribute('aria-expanded'), 'false');
 }
 
 console.log('GEO-10 micro-actions & skill tiering client tests passed.');

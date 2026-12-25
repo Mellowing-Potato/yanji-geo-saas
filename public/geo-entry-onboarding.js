@@ -111,6 +111,60 @@
     });
   }
 
+  function providerKeyGuideText(provider, slot) {
+    const key = String(provider || "").trim().toLowerCase();
+    if (key === "deepseek") {
+      return "拿 Key 指引：前往 DeepSeek 开放平台（platform.deepseek.com）→「API Keys」创建密钥粘贴即可；接口地址与推荐模型已自动填好。";
+    }
+    if (key === "dashscope" || key === "dashscope_token_plan") {
+      return "拿 Key 指引：前往阿里云百炼控制台获取 API Key 粘贴即可；系统会自动识别普通按量 Key 或 Token Plan 专属地址并拉取可用模型。";
+    }
+    if (key === "volces") {
+      return slot === "visibility"
+        ? "拿 Key 指引：前往火山方舟控制台创建 API Key，并确认已在方舟控制台为所填模型或推理接入点开通「联网搜索」能力。"
+        : "拿 Key 指引：前往火山方舟控制台创建 API Key；默认已填入推荐豆包模型，也可改成你自己的推理接入点 ID（ep-...）。";
+    }
+    if (key === "moonshot") {
+      return "拿 Key 指引：前往 Kimi 开放平台（platform.moonshot.cn）创建 API Key 粘贴即可；接口地址已自动匹配。";
+    }
+    if (key === "bigmodel") {
+      return "拿 Key 指引：前往智谱开放平台（open.bigmodel.cn）创建 API Key 粘贴即可；接口地址已自动匹配。";
+    }
+    if (key === "openai") {
+      return "拿 Key 指引：前往 OpenAI Platform 创建 API Key；请确认当前运行环境网络可直连 OpenAI 官方接口。";
+    }
+    if (key === "custom") {
+      return "自定义兼容接口：请在下方已展开的「Base URL」中填写完整的 OpenAI 兼容接口地址（例如 https://.../v1）与模型名。";
+    }
+    return "选择供应商后，直接粘贴该平台的 API Key 即可保存；官方接口地址与默认模型已自动匹配。";
+  }
+
+  function syncProviderBeginnerFields(form) {
+    if (!form) return;
+    const slot = form.dataset?.modelSlot || "";
+    const provider = form.elements?.provider?.value || form.querySelector?.('[name="provider"]')?.value || "";
+    const guide = form.querySelector?.("[data-provider-guide]");
+    if (guide) {
+      guide.textContent = providerKeyGuideText(provider, slot);
+    }
+    const advanced = form.querySelector?.("[data-model-advanced]");
+    if (advanced) {
+      if (provider === "custom") {
+        advanced.open = true;
+      } else if (advanced.dataset?.userOpened !== "1") {
+        advanced.open = false;
+      }
+    }
+  }
+
+  function syncAllModelFormsBeginnerUx() {
+    const list = elements.aikeyList;
+    if (!list || typeof list.querySelectorAll !== "function") return;
+    list.querySelectorAll(".model-config-form[data-model-slot]").forEach((form) => {
+      syncProviderBeginnerFields(form);
+    });
+  }
+
   function applyBadgeTone(badge, text, tone) {
     if (!badge) return;
     badge.textContent = text;
@@ -181,6 +235,7 @@
     }
 
     renderOnboardingGuide();
+    syncAllModelFormsBeginnerUx();
     syncDay1Spotlight(state.selectedProject);
   }
 
@@ -188,7 +243,14 @@
   // 3-step first-run onboarding guide
   // ═══════════════════════════════════════════════
 
+  function syncSidebarModelAlert() {
+    const alertBtn = document.getElementById("sidebarModelSetupAlert");
+    if (!alertBtn) return;
+    alertBtn.hidden = readinessStatus !== "missing";
+  }
+
   function renderOnboardingGuide() {
+    syncSidebarModelAlert();
     const guide = document.getElementById("onboardingGuide");
     if (!guide) return;
     const badge = document.getElementById("onboardingModelBadge");
@@ -301,8 +363,76 @@
           : "项目档案已就绪。先执行意图挖掘或综合诊断，摸清目标客户在 AI 搜索里最常问的问题。";
       }
       if (primary) primary.textContent = day1RecommendedSkill ? `运行「${day1RecommendedSkill.name}」` : "前往技能工作区";
-      if (secondary) secondary.textContent = "执行综合诊断";
+      if (secondary) secondary.textContent = "或先跑综合诊断";
     }
+  }
+
+  // ═══════════════════════════════════════════════
+  // Progressive disclosure for advanced project-home panels
+  // ═══════════════════════════════════════════════
+
+  function setHomePanelExpanded(bodyId, expanded) {
+    const body = document.getElementById(bodyId);
+    if (!body) return false;
+    body.hidden = !expanded;
+    const toggle = document.querySelector?.(`[data-home-panel-toggle="${bodyId}"]`);
+    if (toggle) {
+      toggle.setAttribute?.("aria-expanded", String(Boolean(expanded)));
+      toggle.textContent = expanded ? "收起" : "展开";
+    }
+    return true;
+  }
+
+  function expandProjectHomePanel(sectionOrBodyId) {
+    const toolbox = document.getElementById("projectAdvancedToolbox");
+    if (toolbox) {
+      toolbox.open = true;
+      const chevron = document.getElementById("projectAdvancedToolboxChevron");
+      if (chevron) chevron.textContent = "收起工具箱";
+    }
+    const map = {
+      projectSiteAuditSection: "siteAuditPanelBody",
+      projectPeriodicReportSection: "periodicReportPanelBody",
+      projectFactCardsSection: "factCardsPanelBody",
+      projectRemediationSection: "remediationPanelBody",
+      projectPublicationChecksSection: "publicationChecksPanelBody",
+      projectMonitoringScheduleSection: "monitoringSchedulePanelBody",
+    };
+    const bodyId = map[sectionOrBodyId] || sectionOrBodyId;
+    if (bodyId === "siteAuditPanelBody") {
+      const siteToggle = document.getElementById("siteAuditToggleButton");
+      const siteBody = document.getElementById("siteAuditPanelBody");
+      if (siteBody?.hidden && siteToggle) siteToggle.click?.();
+      return true;
+    }
+    return setHomePanelExpanded(bodyId, true);
+  }
+
+  function bindHomeAdvancedPanels() {
+    const toolbox = document.getElementById("projectAdvancedToolbox");
+    if (toolbox && typeof toolbox.addEventListener === "function") {
+      toolbox.addEventListener("toggle", () => {
+        const chevron = document.getElementById("projectAdvancedToolboxChevron");
+        if (chevron) chevron.textContent = toolbox.open ? "收起工具箱" : "展开工具箱";
+      });
+      toolbox.addEventListener("click", (event) => {
+        const toggle = event.target?.closest?.("[data-home-panel-toggle]");
+        if (toggle) {
+          const bodyId = toggle.dataset?.homePanelToggle;
+          const body = bodyId ? document.getElementById(bodyId) : null;
+          if (body) setHomePanelExpanded(bodyId, Boolean(body.hidden));
+          return;
+        }
+        const reload = event.target?.closest?.("#periodicReportReloadButton, #factCardsReloadButton, #remediationReloadButton, #publicationChecksReloadButton, #msReloadButton, #msRunNowButton");
+        if (reload) {
+          const section = reload.closest?.("section[id]");
+          if (section?.id) expandProjectHomePanel(section.id);
+        }
+      });
+    }
+    document.getElementById("projectHomeFactConflictsLink")?.addEventListener("click", () => {
+      expandProjectHomePanel("projectFactCardsSection");
+    });
   }
 
   // ═══════════════════════════════════════════════
@@ -337,6 +467,31 @@
         if (chevron) chevron.textContent = details.open ? "收起" : "展开";
       });
     });
+    list.addEventListener("change", (event) => {
+      const target = event.target;
+      if (target?.name === "provider") {
+        const form = target.closest?.(".model-config-form");
+        const advanced = form?.querySelector?.("[data-model-advanced]");
+        if (advanced?.dataset && target.value !== "custom") {
+          delete advanced.dataset.userOpened;
+        }
+        syncProviderBeginnerFields(form);
+      }
+    });
+    list.querySelectorAll?.("details[data-model-advanced] > summary").forEach((summary) => {
+      summary.addEventListener?.("click", () => {
+        const details = summary.parentElement;
+        if (!details?.dataset) return;
+        // Click fires before details.open flips
+        if (!details.open) details.dataset.userOpened = "1";
+        else delete details.dataset.userOpened;
+      });
+    });
+    list.addEventListener("invalid", (event) => {
+      const advanced = event.target?.closest?.("details[data-model-advanced]");
+      if (advanced) advanced.open = true;
+    }, true);
+    syncAllModelFormsBeginnerUx();
   }
 
   function bindDay1Actions() {
@@ -379,6 +534,7 @@
 
   bindModelSourceSwitchers();
   bindDay1Actions();
+  bindHomeAdvancedPanels();
   const visibilityValueNode = document.getElementById("projectHomeVisibilityValue");
   if (visibilityValueNode && typeof MutationObserver === "function") {
     new MutationObserver(() => syncDay1Spotlight(state.selectedProject))
@@ -392,5 +548,9 @@
     syncDay1Spotlight,
     isDay1Project,
     ensureModelReadiness,
+    setHomePanelExpanded,
+    expandProjectHomePanel,
+    providerKeyGuideText,
+    syncProviderBeginnerFields,
   });
 })();

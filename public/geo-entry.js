@@ -758,7 +758,7 @@
     knowledge: {
       eyebrow: "设置",
       title: "企业知识库",
-      description: "管理 RAG 知识库与企业知识档案：上传文档/URL，或把企业知识整理成档案、生成并发布到知识库。",
+      description: "上传产品文档或网页资料供 AI 写作查阅引用，或先在企业知识档案中整理草稿再发布入库。",
     },
     analytics: {
       eyebrow: "项目",

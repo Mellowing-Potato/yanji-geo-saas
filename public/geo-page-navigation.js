@@ -174,6 +174,48 @@
     document.addEventListener('pointerdown', event => { if (!button.parentElement.contains(event.target)) close(false); });
   }
 
+  function initWorkspaceGuide() {
+    const trigger = document.getElementById('workspaceGuideButton');
+    const dialog = document.getElementById('workspaceGuideDialog');
+    if (!trigger || !dialog) return;
+    const closeBtn = document.getElementById('workspaceGuideClose');
+    let previousFocus = null;
+    function openGuide() {
+      if (document.querySelector?.('.workspace-topbar')?.inert) return;
+      if (dialog.open) return;
+      previousFocus = document.activeElement;
+      if (typeof dialog.showModal === 'function') dialog.showModal();
+      else dialog.setAttribute('open', '');
+      closeBtn?.focus?.();
+    }
+    function closeGuide() {
+      if (typeof dialog.close === 'function' && dialog.open) dialog.close();
+      else dialog.removeAttribute('open');
+    }
+    trigger.addEventListener('click', openGuide);
+    closeBtn?.addEventListener('click', closeGuide);
+    dialog.addEventListener('click', event => {
+      if (event.target === dialog) {
+        closeGuide();
+        return;
+      }
+      const action = event.target?.closest?.('[data-guide-target], [data-guide-page]');
+      if (!action) return;
+      closeGuide();
+      if (action.dataset.guidePage) {
+        const id = workspaceShellState?.selectedProject?.id || workspacePageProjectId;
+        const suffix = id ? '?project_id=' + encodeURIComponent(id) : '';
+        const hash = action.dataset.guidePage === 'visibility' || action.dataset.guidePage === 'manual-publish' ? '#sec-new' : '';
+        window.location.assign('/' + action.dataset.guidePage + suffix + hash);
+        return;
+      }
+      if (action.dataset.guideTarget) {
+        workspaceShellNavigate(action.dataset.guideTarget);
+      }
+    });
+    dialog.addEventListener('close', () => { previousFocus?.focus?.(); });
+  }
+
   // B3 uses only three existing read endpoints. Tenant requests are shared by all
   // projects; a generation check stops late project responses repainting the badge.
   let workspaceSetupContext = null;
@@ -359,6 +401,7 @@
 
   initWorkspaceGlobalActions();
   initWorkspaceNewMenu();
+  initWorkspaceGuide();
 
   var sidebar = document.getElementById('geoPageSidebar');
   var toggle = document.getElementById('geoPageMenuToggle');

@@ -17,7 +17,8 @@
     { id: 'yao-geo-intent-miner', name: '意图挖掘', category: 'geo-research', stage_index: 0, scene_description: '梳理游客真实问题，确定内容优先级。', brief_fields: [{ key: 'brand_name', label: '品牌名称', required: true }, { key: 'seed_keywords', label: '种子关键词', type: 'textarea', required: true }, { key: 'count', label: '问题数量', type: 'number', min: 5, max: 30, default: 10 }] },
     { id: 'page-audit', name: '页面检查', category: 'geo-research', stage_index: 0, scene_description: '检查已发布页面的内容和结构。', brief_fields: [{ key: 'url', label: '页面地址', type: 'url', required: true }, { key: 'mode', label: '检查范围', type: 'select', options: ['完整页面', '正文'] }] },
     ...[['yao-geo-explainer-builder', '解释型文章'], ['comparison', '对比型文章'], ['ranking', '排名型文章']].map(([id, name]) => ({ id, name, category: 'geo-content-production', stage_index: 2, scene_description: '围绕真实搜索问题，生成可编辑的文章。', effect_description: '产出 2000–4000 字的 SEO/GEO 优化编辑稿，附研究参考与待核验项。', brief_fields: [{ key: 'topic', label: '文章要解释的问题或主题', required: true }, { key: 'target_keyword', label: '希望覆盖的搜索词', required: true }] })),
-    ...[['yao-geo-panorama-audit', '综合诊断', 1], ['yao-geo-channel-publishing', '渠道发布', 3], ['yao-geo-effect-monitor', '效果监测', 4], ['yao-geo-content-refiner', '内容优化', 5]].map(([id, name, stage_index]) => ({ id, name, stage_index, category: 'geo-strategy', scene_description: '仅供本地六阶段抽屉排版和导航验证。', brief_fields: [] })),
+    ...[['yao-geo-panorama-audit', '综合诊断', 1], ['yao-geo-channel-publishing', '渠道发布', 3], ['yao-geo-effect-monitor', '效果监测', 4]].map(([id, name, stage_index]) => ({ id, name, stage_index, category: 'geo-strategy', scene_description: '仅供本地六阶段抽屉排版和导航验证。', brief_fields: [] })),
+    { id: 'yao-geo-content-refiner', name: '内容优化', stage_index: 5, category: 'geo-content-production', scene_description: '基于监测反馈或事实勘误更新已有文章并生成新版本。', brief_fields: [{ key: 'article_id', label: '文章 ID', type: 'text', required: true }, { key: 'optimization_goals', label: '优化目标', type: 'textarea', required: false }] },
   ];
   const report = {
     title: '示例文旅AI搜索意图挖掘与GEO传播优化报告', brand_name: '示例文旅', analysis_date: '2026-09-09',
@@ -251,6 +252,32 @@
     if (path === '/api/v1/manual-publications/settings/personas') return response({ data: manualPersonas });
     if (path === '/api/v1/manual-publications/settings/accounts') return response({ data: manualAccounts });
     if (path === '/api/v1/team/') return response({ data: [{ id: 901, name: '本地预览' }, { id: 902, name: '示例协作人' }] });
+    if (path === '/api/v1/articles' && method === 'POST') {
+      const payload = typeof init.body === 'string' ? JSON.parse(init.body || '{}') : (init.body || {});
+      const now = new Date().toISOString();
+      const nextId = Math.max(206, ...contentArticles.map(item => Number(item.id) || 0)) + 1;
+      const bodyText = String(payload.body_markdown || '');
+      const created = {
+        id: nextId,
+        project_id: Number(payload.project_id || 901),
+        title: String(payload.title || '未命名草稿'),
+        summary: String(payload.summary || bodyText.slice(0, 80)),
+        body_markdown: bodyText,
+        content_type: String(payload.content_type || 'general'),
+        status: 'draft',
+        source_type: String(payload.source_type || 'manual'),
+        word_count: bodyText.length,
+        version: 1,
+        created_at: now,
+        updated_at: now,
+        reviewed_at: null,
+        review_notes: null,
+        flagged_sensitive: false,
+        available_formats: ['docx', 'wechat'],
+      };
+      contentArticles.unshift(created);
+      return response(created, 201);
+    }
     if (path === '/api/v1/articles') return response({ data: contentArticles.filter(item => item.status === url.searchParams.get('status')) });
     if (path === '/api/v1/manual-publications') return response({ data: { data: manualPublications }, stats: { total: 4, ready: 1, in_progress: 1, completed: 1 } });
     const manualId = path.match(/^\/api\/v1\/manual-publications\/(93[1-4])$/);
@@ -354,8 +381,8 @@
     if (path === '/api/v1/articles/101') return response(article);
     const historyId = path.match(/^\/api\/v1\/articles\/(10[2-4])$/);
     if (historyId) return response(historyReports.find(item => item.id === Number(historyId[1])));
-    const contentId = path.match(/^\/api\/v1\/articles\/(20[1-6])$/);
-    if (contentId) return response(contentArticles.find(item => item.id === Number(contentId[1])));
+    const contentId = path.match(/^\/api\/v1\/articles\/(\d+)$/);
+    if (contentId && contentArticles.some(item => item.id === Number(contentId[1]))) return response(contentArticles.find(item => item.id === Number(contentId[1])));
     if (/\/articles\/20[1-6]\/reviews$/.test(path)) return response({ data: [{ review_status: 'changes_requested', reviewer_name: '示例审核人', review_note: '核实来源后重新提交。', created_at: '2026-09-09T13:00:00Z' }] });
     if (/\/articles\/20[1-6]\/versions$/.test(path)) return response({ data: [{ id: 401, version: 1, creator_name: '示例编辑', created_at: '2026-09-09T12:00:00Z' }, { id: 402, version: 2, creator_name: '示例编辑', created_at: '2026-09-10T01:00:00Z' }] });
     if (path === '/api/v1/articles/205/publications') return response({ data: [{ id: 951, status: 'published', channel: { name: '站内演示发布（本地样例）', type: 'hosted_page' }, remote_url: '/reading/' }] });

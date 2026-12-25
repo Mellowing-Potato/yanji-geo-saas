@@ -103,9 +103,10 @@
             <p class="muted model-slot-desc">{{ $meta['summary'] }}</p>
             <div class="model-source-switcher">
                 <div class="md-segmented" role="group" aria-label="{{ $meta['title'] }}连接方式" data-source-tabs="{{ $slot }}">
-                    <button type="button" class="md-seg" data-source-tab="direct" aria-pressed="true">第三方 API 直连</button>
-                    <button type="button" class="md-seg" data-source-tab="magpie" aria-pressed="false">{{ $desktopMagpie ? '本机 Magpie' : 'Magpie 网关' }}</button>
+                    <button type="button" class="md-seg" data-source-tab="direct" aria-pressed="true">填写 API Key 直连（推荐）</button>
+                    <button type="button" class="md-seg" data-source-tab="magpie" aria-pressed="false">{{ $desktopMagpie ? '本机 Magpie（进阶）' : 'Magpie 网关（进阶）' }}</button>
                 </div>
+                <span class="muted model-source-hint">未安装 Magpie 的普通用户保持「填写 API Key 直连」即可。</span>
             </div>
             <div class="model-sources" data-active-pane="direct">
         @endif
@@ -124,8 +125,9 @@
             @elseif ($slot === 'image')
                 <p class="muted">填写 OpenAI 兼容的文生图接口（<code>/images/generations</code>）与生图模型名称；使用本机 Magpie 时可切换到上方“本机 Magpie”标签页。</p>
             @elseif ($slot === 'visibility')
-                <p class="muted">联网搜索费用按你的火山方舟账户计算。</p>
+                <p class="muted">联网搜索费用按你的火山方舟账户计算。此处用于单引擎豆包快速接入；如需同时接入阿里云百炼（通义千问）、OpenAI 与豆包做多引擎同题对比，请前往 <a href="/visibility#sec-new">智能回答监测 → 多引擎监测连接管理</a>。</p>
             @endif
+            <p class="model-provider-guide" data-provider-guide="{{ $slot }}" role="note">选择供应商后，直接粘贴该平台的 API Key 即可保存；官方接口地址与默认模型已自动匹配。</p>
             <div class="model-field-grid">
                 <label for="model-provider-{{ $slot }}">供应商
                     <select id="model-provider-{{ $slot }}" name="provider" required>
@@ -136,28 +138,33 @@
                     @endforeach
                     </select>
                 </label>
-                <label for="model-name-{{ $slot }}">{{ $slot === 'visibility' ? '方舟模型 ID' : '模型名' }}
-                    <select id="model-select-{{ $slot }}" class="model-discovered-select" data-direct-model-select hidden aria-label="{{ $meta['slotLabel'] }}可用模型选择"></select>
-                    <input id="model-name-{{ $slot }}" name="model" required maxlength="100" placeholder="{{ $slot === 'visibility' ? '填写方舟控制台的模型 ID 或推理接入点 ID' : ($slot === 'embedding' ? '选择供应商后自动推荐，如 text-embedding-v4' : '服务商提供的模型名称') }}" aria-describedby="model-name-help-{{ $slot }}">
-                    <span id="model-name-help-{{ $slot }}" class="muted model-field-help" data-model-name-help>这里填写模型的名称或 ID；API Key 请填在专用输入框。</span>
-                </label>
-                <label class="model-field--wide" for="model-url-{{ $slot }}">Base URL
-                    <input id="model-url-{{ $slot }}" name="base_url" type="url" required maxlength="2048" placeholder="服务商提供的 API 地址">
-                    <span id="model-url-help-{{ $slot }}" class="muted model-field-help" data-model-url-help hidden></span>
-                </label>
                 <label for="model-key-{{ $slot }}">
                     <span class="model-key-label-row">
                         <span>API Key</span>
                         <span class="muted model-key-count" data-model-key-count hidden></span>
                     </span>
                     <span class="model-key-input-wrap">
-                        <input id="model-key-{{ $slot }}" name="api_key" type="password" maxlength="500" autocomplete="new-password" placeholder="在这里填写 API Key；已配置时留空保留">
+                        <input id="model-key-{{ $slot }}" name="api_key" type="password" maxlength="500" autocomplete="new-password" placeholder="在这里粘贴 API Key；已配置时留空保留">
                         <button type="button" class="model-key-clear" data-clear-api-key hidden aria-label="清空已输入的 API Key" title="清空 API Key">×</button>
                     </span>
                 </label>
-                <label for="model-label-{{ $slot }}">备注（可选）
-                    <input id="model-label-{{ $slot }}" name="label" maxlength="100" placeholder="{{ $meta['labelPlaceholder'] }}">
+                <label class="model-field--wide" for="model-name-{{ $slot }}">{{ $slot === 'visibility' ? '方舟模型 ID' : '模型名（默认已推荐，可按需修改）' }}
+                    <select id="model-select-{{ $slot }}" class="model-discovered-select" data-direct-model-select hidden aria-label="{{ $meta['slotLabel'] }}可用模型选择"></select>
+                    <input id="model-name-{{ $slot }}" name="model" required maxlength="100" placeholder="{{ $slot === 'visibility' ? '填写方舟控制台的模型 ID 或推理接入点 ID' : ($slot === 'embedding' ? '选择供应商后自动推荐，如 text-embedding-v4' : '服务商提供的模型名称') }}" aria-describedby="model-name-help-{{ $slot }}">
+                    <span id="model-name-help-{{ $slot }}" class="muted model-field-help" data-model-name-help>这里填写模型的名称或 ID；API Key 请填在上方专用输入框。</span>
                 </label>
+                <details class="model-advanced-details model-field--wide" data-model-advanced="{{ $slot }}">
+                    <summary class="model-advanced-summary">高级参数：接口地址（Base URL）与备注（官方预设已自动匹配，默认无需修改）</summary>
+                    <div class="model-field-grid model-advanced-grid">
+                        <label class="model-field--wide" for="model-url-{{ $slot }}">Base URL
+                            <input id="model-url-{{ $slot }}" name="base_url" type="url" required maxlength="2048" placeholder="服务商提供的 API 地址">
+                            <span id="model-url-help-{{ $slot }}" class="muted model-field-help" data-model-url-help hidden></span>
+                        </label>
+                        <label class="model-field--wide" for="model-label-{{ $slot }}">备注（可选）
+                            <input id="model-label-{{ $slot }}" name="label" maxlength="100" placeholder="{{ $meta['labelPlaceholder'] }}">
+                        </label>
+                    </div>
+                </details>
             </div>
             @if ($slot === 'text')
                 <label class="model-sync-slots" data-direct-sync-wrap hidden>

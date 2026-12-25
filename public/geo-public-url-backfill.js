@@ -52,7 +52,7 @@
     if (!host || !publication || !options.canComplete) return null;
 
     var box = el('div', null, 'detail-block');
-    var heading = el('div', '发布后回传公开链接（衔接 GEO-08 / GEO-08B）', 'k');
+    var heading = el('div', '发布后回传公开链接（自动纳入 AI 引用追踪与外链巡检）', 'k');
     var body = el('div', null, 'v');
     var scanBtn = el('button', '从浏览器读取已发布公开链接', 'md-btn md-btn--secondary md-btn--sm');
     scanBtn.type = 'button';

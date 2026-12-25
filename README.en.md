@@ -187,7 +187,7 @@ While classic SEO tools optimize for keyword rankings in traditional search engi
 
 ## Screenshots
 
-The screenshots below use **sample project data** to illustrate UI layout (not live customer data or paid-model inference proof; captured prior to the `v0.1.3` Stone-White & Deep-Pine palette convergence and `v0.2.0` menu cleanup, to be refreshed on a live desktop instance):
+The screenshots below use **local preview sample project data** to illustrate the current workbench and AI search visibility monitoring UI (not live customer data or paid-model inference proof):
 
 <p align="center">
   <img src="docs/images/project-workbench.png" alt="Yanji GEO-SaaS project workbench showing the 6-stage GEO workflow, tasks, and activity feed (sample data)" width="1000" />
