@@ -891,3 +891,199 @@ test('project home stage rail stacks into a readable multi-column grid on narrow
   assert.ok(tinyMedia, 'geo-project-home.css must collapse stage rail to 2 columns below 360px.');
   assert.match(tinyMedia[1], /\.ws-stage\s+\.stage-rail\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
 });
+
+test('clicking real #pjStageRail fetches stage timeline, preserves report links across drawer re-renders without loop, opens result, and drops stale/closed responses', async () => {
+  const projectBlade = readFileSync(new URL('../../resources/views/workbench/panels/project-workspace.blade.php', import.meta.url), 'utf8');
+  const railMatch = projectBlade.match(/<div\s+class="stage-rail"\s+id="([^"]+)"/);
+  assert.ok(railMatch, 'project-workspace.blade.php must mount the real stage rail element.');
+  const realRailId = railMatch[1];
+  assert.equal(realRailId, 'pjStageRail');
+
+  const observers = [];
+  let observerDeliveries = 0;
+  const MAX_DELIVERIES = 12;
+  function notify(target) {
+    for (const obs of observers) {
+      if (obs.target === target) {
+        observerDeliveries++;
+        assert.ok(observerDeliveries <= MAX_DELIVERIES, `Stage drawer MutationObserver exceeded ${MAX_DELIVERIES} deliveries (possible infinite loop).`);
+        obs.cb([{ type: 'childList', target }]);
+      }
+    }
+  }
+  class FakeMutationObserver {
+    constructor(cb) { this.cb = cb; this.target = null; }
+    observe(target) { this.target = target; observers.push(this); }
+    disconnect() { this.target = null; }
+  }
+
+  const makeInteractiveNode = (tag, id = '') => {
+    const node = new FakeNode(tag, id);
+    const origAppend = node.appendChild.bind(node);
+    const origReplace = node.replaceChildren.bind(node);
+    node.appendChild = (ch) => { const r = origAppend(ch); notify(node); return r; };
+    node.replaceChildren = (...ns) => { origReplace(...ns); notify(node); };
+    node.closest = (sel) => {
+      let cur = node;
+      while (cur) {
+        if (sel === '[data-project-stage]' && cur.dataset?.projectStage !== undefined) return cur;
+        if (sel === '[data-stage-open-result]' && cur.dataset?.stageOpenResult !== undefined) return cur;
+        cur = cur.parentNode;
+      }
+      return null;
+    };
+    return node;
+  };
+
+  const buildTimes = () => {
+    const times = makeInteractiveNode('dl');
+    times.className = 'stage-times';
+    const dt1 = Object.assign(makeInteractiveNode('dt'), { textContent: '开始时间' });
+    const dd1 = Object.assign(makeInteractiveNode('dd'), { textContent: '2026/12/26 09:24:25' });
+    const dt2 = Object.assign(makeInteractiveNode('dt'), { textContent: '完成时间' });
+    const dd2 = Object.assign(makeInteractiveNode('dd'), { textContent: '尚无记录' });
+    times.append(dt1, dd1, dt2, dd2);
+    return { times, dt2, dd2 };
+  };
+
+  const rail = makeInteractiveNode('div', realRailId);
+  const stageBtn0 = makeInteractiveNode('button');
+  stageBtn0.dataset.projectStage = '0';
+  rail.appendChild(stageBtn0);
+
+  const mask = Object.assign(makeInteractiveNode('div', 'projectStageDrawerMask'), { hidden: false });
+  const drawer = makeInteractiveNode('aside', 'projectStageDrawer');
+  const drawerBody = makeInteractiveNode('div', 'projectStageDrawerBody');
+  const closeBtn = makeInteractiveNode('button', 'projectStageDrawerClose');
+  let curTimes = buildTimes();
+  drawerBody.appendChild(curTimes.times);
+  drawer.appendChild(drawerBody);
+  mask.appendChild(drawer);
+
+  const nodes = {
+    [realRailId]: rail,
+    projectStageDrawerMask: mask,
+    projectStageDrawer: drawer,
+    projectStageDrawerBody: drawerBody,
+    projectStageDrawerClose: closeBtn,
+  };
+
+  const apiCalls = [];
+  let resolveTimeline;
+  let closeCalls = 0;
+  const openedResults = [];
+  const state = {
+    session: { tenant: { id: 1 }, user: { id: 10 } },
+    selectedProject: { id: 5, name: '云盾知识库' },
+  };
+  const GEO = {
+    state,
+    escapeHtml,
+    api: (path) => {
+      apiCalls.push(path);
+      return new Promise((resolve) => { resolveTimeline = resolve; });
+    },
+    closeProjectHomeStageDrawer: () => {
+      closeCalls += 1;
+      mask.hidden = true;
+    },
+    openResultPage: (id) => openedResults.push(id),
+    renderProjectHome: () => {},
+    renderProjectHomeStages: () => {},
+  };
+
+  vm.runInNewContext(uxScript, {
+    window: { GEO },
+    document: {
+      getElementById: (id) => nodes[id] || null,
+      createElement: (tag) => makeInteractiveNode(tag),
+    },
+    MutationObserver: FakeMutationObserver,
+    Date, Array, Number, String, Set, Map, Promise, JSON,
+  });
+
+  // 1. Clicking real #pjStageRail triggers timeline fetch and renders direct report button
+  rail.listeners.get('click')?.({ target: stageBtn0 });
+  assert.deepEqual(apiCalls, ['/api/v1/projects/5/timeline']);
+  resolveTimeline([{
+    stage_index: 0,
+    completed_at: null,
+    latest_execution_at: '2026-12-26T01:24:25.000Z',
+    recent_results: [{
+      execution_id: 62,
+      skill_id: 'yao-geo-intent-miner',
+      skill_name: '意图挖掘',
+      article_id: 12,
+      title: '意图挖掘 Report #62',
+      completed_at: '2026-12-26T01:25:00.000Z',
+    }],
+  }]);
+  await new Promise((r) => setImmediate(r));
+
+  assert.equal(curTimes.dt2.textContent, '最近产出时间');
+  assert.notEqual(curTimes.dd2.textContent, '尚无记录');
+  let reportBtn = drawerBody.querySelector('button');
+  assert.ok(reportBtn, 'Clicking #pjStageRail must render 查看报告 button inside #projectStageDrawerBody.');
+  assert.equal(reportBtn.dataset.stageOpenResult, '12');
+
+  // 2. Host closure re-render (body.replaceChildren) must automatically restore report links without looping
+  const deliveriesBefore = observerDeliveries;
+  curTimes = buildTimes();
+  drawerBody.replaceChildren(curTimes.times);
+  assert.equal(curTimes.dt2.textContent, '最近产出时间', 'Drawer re-render must preserve 最近产出时间.');
+  reportBtn = drawerBody.querySelector('button');
+  assert.ok(reportBtn, 'Drawer re-render must restore .stage-results-block via fixed-point MutationObserver.');
+  assert.equal(reportBtn.dataset.stageOpenResult, '12');
+  assert.ok(observerDeliveries - deliveriesBefore <= 3, 'Observer must reach fixed point cleanly.');
+
+  // 3. Clicking 查看报告 closes drawer and navigates to result page
+  drawer.listeners.get('click')?.({ target: reportBtn });
+  assert.equal(closeCalls, 1);
+  assert.deepEqual(openedResults, [12]);
+
+  // 4. Stale cross-project/cross-tenant response after switching project is discarded
+  mask.hidden = false;
+  curTimes = buildTimes();
+  drawerBody.replaceChildren(curTimes.times);
+  rail.listeners.get('click')?.({ target: stageBtn0 });
+  const resolveStale = resolveTimeline;
+  state.selectedProject = { id: 99, name: '其他项目' };
+  GEO.renderProjectHome(state.selectedProject);
+  curTimes = buildTimes();
+  drawerBody.replaceChildren(curTimes.times);
+  resolveStale([{
+    stage_index: 0,
+    completed_at: null,
+    latest_execution_at: '2026-12-26T02:00:00.000Z',
+    recent_results: [{
+      execution_id: 77,
+      skill_id: 'yao-geo-intent-miner',
+      skill_name: '意图挖掘',
+      article_id: 999,
+      title: '旧项目报告',
+      completed_at: '2026-12-26T02:00:00.000Z',
+    }],
+  }]);
+  await new Promise((r) => setImmediate(r));
+  assert.equal(drawerBody.querySelector('button'), null, 'Stale cross-project timeline response must not inject report links.');
+
+  // 5. Closing drawer discards in-flight response for the closed drawer
+  state.selectedProject = { id: 5, name: '云盾知识库' };
+  GEO.renderProjectHome(state.selectedProject);
+  mask.hidden = false;
+  curTimes = buildTimes();
+  drawerBody.replaceChildren(curTimes.times);
+  rail.listeners.get('click')?.({ target: stageBtn0 });
+  const resolveAfterClose = resolveTimeline;
+  closeBtn.listeners.get('click')?.({});
+  mask.hidden = true;
+  resolveAfterClose([{
+    stage_index: 0,
+    completed_at: null,
+    latest_execution_at: '2026-12-26T02:10:00.000Z',
+    recent_results: [{ execution_id: 88, skill_id: 'yao-geo-intent-miner', skill_name: '意图挖掘', article_id: 88, title: '关闭后迟到报告', completed_at: '2026-12-26T02:10:00.000Z' }],
+  }]);
+  await new Promise((r) => setImmediate(r));
+  assert.equal(drawerBody.querySelector('button'), null, 'Timeline response resolving after drawer close must not mutate closed drawer.');
+  assert.doesNotMatch(uxScript, /projectHomeStageRail/, 'geo-workbench-ux.js must not reference nonexistent #projectHomeStageRail.');
+});
