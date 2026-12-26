@@ -9,7 +9,7 @@
 
 **言及（Yanji GEO-SaaS）** 是一款可自部署的开源 **GEO（Generative Engine Optimization，生成式引擎优化 / AI 搜索优化）项目管理与内容交付工作台**，面向 GEO 代运营个人、小团队与品牌市场人员。支持 **macOS Apple Silicon / Windows x64 / Linux 免 Docker 一键运行** 与 **Docker 自部署**，自带模型 Key（BYOK）、无订阅抽成，在独立隔离工作区中串联客户资料、1024 维向量知识库、11 项 GEO 技能报告与内容生成、AI 文生图配图、轻量官网技术体检、品牌事实卡与幻觉核查、中文平台草稿助手、多引擎 AI 搜索可见性监测、趋势纠偏与客户周期战报。
 
-> **最新版本 `v0.6.3` 已正式发布**：汇合 PR #100（首次全流程实战诊断 14 项缺陷与 3 项细节修复）、PR #101（项目切换器与「全部项目」目录卡片设置/删除快捷交互重构）、PR #102（新增腾讯混元、百度千帆、智谱清言、月之暗面 Kimi 4 家国产官方联网监测引擎，连同豆包、阿里云百炼与 OpenAI 合计支持 7 家官方 API 并排对比）及 PR #103（桌面单人模式 TUN Fake-IP 放行官方监测域名与客户版诊断/周期战报 4 家新引擎中文名映射）。四平台免 Docker 便携安装包、原生双架构 Docker 镜像与在线一键入口均已切换至 `v0.6.3`。完整验收边界见 [已验证与待验证](#已验证与待验证) 与 [更新日志](CHANGELOG.md)。
+> **最新版本 `v0.6.3`（`v0.6.4` 准备中，尚未正式发布）**：当前四平台免 Docker 便携安装包、原生双架构 Docker 镜像与在线一键入口仍锁定在已正式发布的 `v0.6.3`（含 PR #100–#103）。`main` 正在准备 `v0.6.4`，汇合 PR #105（GEO 新手上手指南、渐进式披露、业务大白话文案、手动建草稿与发布防卡死闭环、移动端 3×2 阶段网格及最新 README 预览截图刷新）与 PR #106（项目阶段抽屉报告直达链接 `#pjStageRail` 修复）；完整验收边界见 [已验证与待验证](#已验证与待验证) 与 [更新日志](CHANGELOG.md)。
 
 <details>
 <summary><strong>展开 v0.6.3 校验摘要与发行证据</strong></summary>
@@ -316,7 +316,8 @@ bash scripts/install.sh
 | --- | --- |
 | **自动化 CI 与四平台发布流** | [发行流 #51556659647](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/51556659647) 第 2 轮仅重跑失败任务后全部 14/14 任务全绿通过（第 1 轮中 13/14 项任务一次全绿通过，仅 `macOS (interrupted)` 因公共池排队 15 分钟超时取消且 0 步执行；第 2 轮 40 秒通过），覆盖双架构 SQLite + PostgreSQL + 全量 `npm run test:js`、依赖安全审计、四平台便携冷装、原生双架构 Docker 镜像、17 项正式资产，以及 macOS/Windows 各两项公开标准安装入口验收（[Mac 全新](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/51556659647/job/159369356193)、[Mac 中断接续](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/51556659647/job/159369352930)、[Windows 全新](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/51556659647/job/159369355249)、[Windows 中断接续](https://github.com/Mellowing-Potato/yanji-geo-saas/actions/runs/51556659647/job/159369356130)） |
 | **已独立核对（正式发行资产与本机实测）** | 已独立下载核对线上 `SHA256SUMS`（14 项条目，1,511 字节）、纯 7-bit ASCII `get-yanji.ps1`（5,752 字节）、`get-yanji.sh`（1,316 字节）、`install-local.sh`（9,978 字节）、`install-local.ps1`（22,110 字节）及 17 项 `v0.6.3` 资产与 17 项 `v0.6.2` 历史资产保留；PR #100–#103 均在合入前过 6/6 CI；macOS Apple Silicon 隔离桌面 Chrome（纯合成 `example.com` 数据）已完成 PR #100 14 项诊断修复、PR #101 项目切换器与目录卡片设置/删除、PR #102 4 家国产引擎表单预设切换复验 |
-| **尚未跑 / 待验收边界** | 腾讯混元 / 百度千帆 / 智谱清言 / 月之暗面 Kimi 与 OpenAI 5 家引擎真实付费联网调用，发版后经公开入口从 `v0.6.2` 跨版本升级至 `v0.6.3` 现场复核，真实付费 LLM 重跑新版诊断提示词、真实公网客户官网与外链抓取，以及延续待验收项（`PUB-02`/`PUB-03` 其余国内渠道真实账号现场验收、带杀毒软件 / WorkBuddy 沙箱 Windows 个人机跨版本升级、真实飞书/钉钉/企业微信 Webhook 投递、跨天定时巡检、Linux amd64 Docker 手工流程、Windows 本机桌面浏览器手工点击、Apple Developer ID 公证与 Windows EV 代码签名） |
+| **`v0.6.3` 后源码分支实测（`v0.6.4` 准备中，未打包正式版）** | PR #105（`bb32cef`）与 PR #106（`f08da46`）均在合入前通过 6/6 云端 CI（PR #106 的 `Tests (linux/amd64)` 首轮上游字体许可下载 `HTTP 503` 重跑后通过）；macOS Apple Silicon 隔离全栈实例（`199ae1b` + 本机 Magpie / 火山方舟 / 阿里云百炼真实 Key）已跑通桌面免登、Magpie 目录探测、1024 维文本向量化与检索、扫描版 PDF 视觉 OCR、文生图、`意图挖掘` 技能执行、手动建草稿→M1 体检→M3 轻改→一键定稿→手动发布空账号自动刷新、豆包真实联网监测与百炼 `search_performed=false` 诚实门禁拦截，以及 `390×844` 移动端阶段网格核验 |
+| **尚未跑 / 待验收边界** | `v0.6.4` 正式打标发行流，修复后的 `#pjStageRail` 阶段抽屉浏览器二次点击复核，发版后经公开入口跨版本升级现场复核，腾讯混元 / 百度千帆 / 智谱清言 / 月之暗面 Kimi 与 OpenAI 5 家引擎真实付费联网调用，真实付费 LLM 重跑新版诊断提示词、真实公网客户官网与外链抓取，以及延续待验收项（`PUB-02`/`PUB-03` 其余国内渠道真实账号现场验收、带杀毒软件 / WorkBuddy 沙箱 Windows 个人机跨版本升级、真实飞书/钉钉/企业微信 Webhook 投递、跨天定时巡检、Linux amd64 Docker 手工流程、Windows 本机桌面浏览器手工点击、Apple Developer ID 公证与 Windows EV 代码签名） |
 
 <details>
 <summary><strong>展开历史版本（v0.6.2 至 v0.1.0）详细验收记录</strong></summary>
