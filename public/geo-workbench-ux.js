@@ -196,10 +196,16 @@
   // 2. Stage drawer recent-results direct links
   // ═══════════════════════════════════════════════
 
-  let cachedTimelineProjectId = 0;
+  let cachedTimelineScope = "";
   let cachedTimeline = null;
+  let cachedTimelineSeq = 0;
   let timelineFetchSeq = 0;
   let activeDrawerStageIndex = null;
+
+  function currentTimelineScope(projectIdOverride = null) {
+    const pid = Number(projectIdOverride ?? state.selectedProject?.id ?? 0);
+    return `${state.session?.tenant?.id ?? ""}:${state.session?.user?.id ?? ""}:${pid}`;
+  }
 
   function formatShortTime(iso) {
     if (!iso) return "尚无记录";
@@ -209,16 +215,19 @@
 
   async function ensureProjectTimeline(projectId, force = false) {
     const pid = Number(projectId || 0);
-    if (!pid || typeof api !== "function") return null;
-    if (!force && cachedTimelineProjectId === pid && Array.isArray(cachedTimeline)) {
+    const apiCall = typeof GEO.api === "function" ? GEO.api : api;
+    if (!pid || typeof apiCall !== "function") return null;
+    const scope = currentTimelineScope(pid);
+    if (!force && cachedTimelineScope === scope && Array.isArray(cachedTimeline)) {
       return cachedTimeline;
     }
     const seq = ++timelineFetchSeq;
     try {
-      const data = await api(`/api/v1/projects/${pid}/timeline`);
-      if (seq !== timelineFetchSeq || Number(state.selectedProject?.id) !== pid) return null;
-      cachedTimelineProjectId = pid;
-      cachedTimeline = Array.isArray(data) ? data : [];
+      const data = await apiCall(`/api/v1/projects/${pid}/timeline`);
+      if (seq !== timelineFetchSeq || currentTimelineScope() !== scope) return null;
+      cachedTimelineScope = scope;
+      cachedTimeline = Array.isArray(data) ? data : (Array.isArray(data?.data) ? data.data : []);
+      cachedTimelineSeq = seq;
       return cachedTimeline;
     } catch (_) {
       return null;
@@ -227,7 +236,8 @@
 
   function enhanceStageDrawerWithResults(stageIndex, timeline) {
     const body = document.getElementById("projectStageDrawerBody");
-    if (!body || !Array.isArray(timeline)) return;
+    const mask = document.getElementById("projectStageDrawerMask");
+    if (!body || !Array.isArray(timeline) || (mask && mask.hidden)) return;
     const stage = timeline.find((row) => Number(row.stage_index) === Number(stageIndex));
     if (!stage) return;
 
@@ -235,16 +245,24 @@
     const dds = body.querySelectorAll?.(".stage-times dd") || [];
     const dts = body.querySelectorAll?.(".stage-times dt") || [];
     if (dds.length >= 2 && !stage.completed_at && stage.latest_execution_at) {
-      if (dts[1]) dts[1].textContent = "最近产出时间";
-      dds[1].textContent = formatShortTime(stage.latest_execution_at);
+      const nextTime = formatShortTime(stage.latest_execution_at);
+      if (dts[1] && dts[1].textContent !== "最近产出时间") dts[1].textContent = "最近产出时间";
+      if (dds[1].textContent !== nextTime) dds[1].textContent = nextTime;
     }
 
-    body.querySelector?.(".stage-results-block")?.remove?.();
+    const existing = body.querySelector?.(".stage-results-block");
     const results = Array.isArray(stage.recent_results) ? stage.recent_results : [];
-    if (!results.length) return;
+    if (!results.length) {
+      existing?.remove?.();
+      return;
+    }
+    const stamp = `${stageIndex}:${cachedTimelineSeq}`;
+    if (existing && existing.dataset?.stageResultsStamp === stamp) return;
+    existing?.remove?.();
 
     const section = document.createElement("div");
     section.className = "stage-results-block";
+    section.dataset.stageResultsStamp = stamp;
     const heading = document.createElement("h3");
     heading.className = "stage-results-heading";
     heading.textContent = `本阶段已完成的报告（${results.length}）`;
@@ -280,35 +298,74 @@
   }
 
   function bindStageDrawerHooks() {
-    document.getElementById("projectHomeStageRail")?.addEventListener("click", (event) => {
+    const clearActiveDrawer = () => {
+      activeDrawerStageIndex = null;
+    };
+
+    document.getElementById("pjStageRail")?.addEventListener("click", (event) => {
       const btn = event.target?.closest?.("[data-project-stage]");
       if (!btn) return;
-      activeDrawerStageIndex = Number(btn.dataset.projectStage);
+      const stageIndex = Number(btn.dataset.projectStage);
+      if (!Number.isFinite(stageIndex)) return;
+      activeDrawerStageIndex = stageIndex;
       const pid = Number(state.selectedProject?.id || 0);
       if (!pid) return;
+      const scope = currentTimelineScope(pid);
+      if (cachedTimelineScope === scope && Array.isArray(cachedTimeline)) {
+        enhanceStageDrawerWithResults(stageIndex, cachedTimeline);
+      }
       void ensureProjectTimeline(pid, true).then((timeline) => {
-        if (timeline && activeDrawerStageIndex !== null) {
-          enhanceStageDrawerWithResults(activeDrawerStageIndex, timeline);
+        if (timeline && activeDrawerStageIndex === stageIndex && currentTimelineScope() === scope) {
+          enhanceStageDrawerWithResults(stageIndex, timeline);
         }
       });
     });
+
+    document.getElementById("projectStageDrawerClose")?.addEventListener("click", clearActiveDrawer);
+    document.getElementById("projectStageDrawerMask")?.addEventListener("click", (event) => {
+      if (event.target === event.currentTarget) clearActiveDrawer();
+    });
+    document.getElementById("projectStageDrawer")?.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") clearActiveDrawer();
+    });
+
+    const drawerBody = document.getElementById("projectStageDrawerBody");
+    if (drawerBody && typeof MutationObserver === "function") {
+      const observer = new MutationObserver(() => {
+        if (activeDrawerStageIndex !== null && Array.isArray(cachedTimeline) && cachedTimelineScope === currentTimelineScope()) {
+          enhanceStageDrawerWithResults(activeDrawerStageIndex, cachedTimeline);
+        }
+      });
+      observer.observe(drawerBody, { childList: true });
+    }
 
     document.getElementById("projectStageDrawer")?.addEventListener("click", (event) => {
       const openBtn = event.target?.closest?.("[data-stage-open-result]");
       if (!openBtn) return;
       const articleId = Number(openBtn.dataset.stageOpenResult);
       if (!articleId) return;
+      clearActiveDrawer();
       GEO.closeProjectHomeStageDrawer?.();
       GEO.openResultPage?.(articleId);
     });
+
+    const baseCloseDrawer = GEO.closeProjectHomeStageDrawer;
+    if (typeof baseCloseDrawer === "function") {
+      GEO.closeProjectHomeStageDrawer = function wrappedCloseStageDrawerForResults() {
+        clearActiveDrawer();
+        return baseCloseDrawer.apply(this, arguments);
+      };
+    }
 
     const baseRenderProjectHome = GEO.renderProjectHome;
     if (typeof baseRenderProjectHome === "function") {
       GEO.renderProjectHome = function wrappedRenderProjectHomeForTimeline(project) {
         const res = baseRenderProjectHome.apply(this, arguments);
-        if (project?.id && Number(project.id) !== cachedTimelineProjectId) {
+        if (currentTimelineScope(project?.id) !== cachedTimelineScope) {
           cachedTimeline = null;
-          cachedTimelineProjectId = 0;
+          cachedTimelineScope = "";
+          activeDrawerStageIndex = null;
+          document.getElementById("projectStageDrawerBody")?.querySelector?.(".stage-results-block")?.remove?.();
         }
         return res;
       };
@@ -318,7 +375,7 @@
     if (typeof baseRenderStages === "function") {
       GEO.renderProjectHomeStages = function wrappedRenderStagesForResults() {
         const res = baseRenderStages.apply(this, arguments);
-        if (activeDrawerStageIndex !== null && cachedTimeline && Number(state.selectedProject?.id) === cachedTimelineProjectId) {
+        if (activeDrawerStageIndex !== null && Array.isArray(cachedTimeline) && cachedTimelineScope === currentTimelineScope()) {
           enhanceStageDrawerWithResults(activeDrawerStageIndex, cachedTimeline);
         }
         return res;
