@@ -1288,6 +1288,10 @@ class GeoMvpWorkflowTest extends TestCase
         $this->assertStringContainsString('附录 · 说明与口径边界', $html);
         $this->assertStringContainsString('&lt;script alert(1)&lt;/script', $html);
         $this->assertStringContainsString('&lt;script&gt;alert(2)&lt;/script&gt;', $html);
+        $this->assertStringContainsString('hanging-punctuation: allow-end;', $html);
+        $this->assertStringContainsString('.qa-a::before {', $html);
+        $this->assertStringContainsString('break-after: avoid;', $html);
+        $this->assertStringNotContainsString('border-left: 3px solid', $html);
 
         foreach (['<script>', 'GEO SaaS MVP', 'MVP 监测机制', 'GEO Analysis Report', 'Prompt tokens', 'Total tokens', 'Duration seconds', 'OTHER_PROJECT_LEAK_MARKER', 'Unbranded', 'JSON-LD', 'RAG'] as $forbidden) {
             $this->assertStringNotContainsString($forbidden, $html, "客户版诊断 HTML 不应出现: {$forbidden}");

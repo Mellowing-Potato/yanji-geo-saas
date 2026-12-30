@@ -56,7 +56,7 @@
     <details class="topbar-user" id="accountMenu">
         <summary id="accountMenuButton" aria-label="打开用户菜单">
             <span class="topbar-avatar" aria-hidden="true"><svg viewBox="0 0 20 20"><circle cx="10" cy="6.75" r="2.9"/><path d="M4.5 16.5v-1.25a5.5 5.5 0 0 1 11 0v1.25"/></svg></span>
-            <span id="userLabel">—</span><svg class="topbar-chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="m5.5 7.75 4.5 4.5 4.5-4.5"/></svg>
+            <span id="userLabel"></span><svg class="topbar-chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="m5.5 7.75 4.5 4.5 4.5-4.5"/></svg>
         </summary>
         <div class="topbar-user-panel">
             <p class="topbar-user-caption">{{ $workspaceDesktopMode ? '本机工作区' : '当前登录' }}</p><p id="accountMenuIdentity"></p>

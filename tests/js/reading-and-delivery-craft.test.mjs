@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CSS_FILES, parseCssRules } from '../../scripts/ui-component-audit.mjs';
+import { CSS_FILES, desktopTokenInventory, parseCssRules } from '../../scripts/ui-component-audit.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const read = (rel) => readFileSync(resolve(root, rel), 'utf8');
@@ -75,6 +75,36 @@ check('geo-login.css 与 geo-reading.css 已纳入 ui-component-audit.mjs 静态
     assert.ok(CSS_FILES.includes('geo-reading.css'));
 });
 
+check('独立运营台 geo-platform-ops.css 遵守阴影/圆角/别名/细线与共享令牌定义卫生门禁', () => {
+    const opsCss = read('public/geo-platform-ops.css');
+    const inventory = desktopTokenInventory(opsCss, 'geo-platform-ops.css');
+    assert.deepEqual(inventory.shadowDisallowed, [], 'geo-platform-ops.css must not use disallowed box-shadow');
+    assert.deepEqual(inventory.radiusLiteral, [], 'geo-platform-ops.css must not use literal px border-radius');
+    assert.deepEqual(inventory.aliasDefs, [], 'geo-platform-ops.css must not define non-md aliases');
+
+    const sharedTokens = new Set(
+        parseCssRules(tokensCss)
+            .filter((rule) => rule.selectors.includes(':root'))
+            .flatMap((rule) => rule.declarations.filter((d) => d.property.startsWith('--md-')).map((d) => d.property)),
+    );
+    const badHairlines = [];
+    const danglingVars = [];
+    for (const rule of parseCssRules(opsCss)) {
+        for (const decl of rule.declarations) {
+            if (decl.property === 'border-left' && /^[3-9]px\b/.test(decl.value.trim())) {
+                badHairlines.push(`geo-platform-ops.css:${decl.line} ${rule.selector}`);
+            }
+            for (const m of decl.value.matchAll(/var\(\s*(--[A-Za-z_][\w-]*)\s*(?=[,)])/g)) {
+                if (!sharedTokens.has(m[1])) {
+                    danglingVars.push(`geo-platform-ops.css:${decl.line} ${m[1]}`);
+                }
+            }
+        }
+    }
+    assert.deepEqual(badHairlines, [], `Disallowed thick border-left:\n${badHairlines.join('\n')}`);
+    assert.deepEqual(danglingVars, [], `Undefined CSS variables in geo-platform-ops.css:\n${danglingVars.join('\n')}`);
+});
+
 check('阅读区与工作台内容摘录不再使用 border-left: 3px 粗装饰竖条', () => {
     for (const file of [
         'public/geo-entry.css',
@@ -111,7 +141,7 @@ check('WeChatArticleExporter 清除旧 Tailwind 亮蓝与冷灰，对齐素白�
     assert.match(wechatPhp, /'em'\s*=>\s*'[^']*font-style:normal;font-weight:600/);
 });
 
-// 4. Client Periodic Report uses pure-white publication layout & safe print pagination.
+// 4. Client Periodic Report & Client Diagnosis Report use pure-white publication layout & safe print pagination.
 const periodicPhp = read('app/Services/Reports/ClientPeriodicReportExporter.php');
 check('ClientPeriodicReportExporter 采用纯白纸出版物风格、三线表与安全打印断页', () => {
     assert.match(periodicPhp, /body\s*\{[^}]*background:\s*#FFFFFF;/s);
@@ -121,6 +151,23 @@ check('ClientPeriodicReportExporter 采用纯白纸出版物风格、三线表�
     assert.doesNotMatch(periodicPhp, /border-left:\s*3px\s+solid/);
     assert.doesNotMatch(periodicPhp, /\.hero,\s*\.card\s*\{\s*break-inside:\s*avoid;/);
     assert.match(periodicPhp, /@media print\s*\{[\s\S]*break-after:\s*avoid;/);
+});
+
+const diagnosisPhp = read('app/Services/Reports/ClientDiagnosisReportRenderer.php');
+check('ClientDiagnosisReportRenderer 采用纯白纸出版物风格、圆头引文竖柱与安全打印断页', () => {
+    assert.match(diagnosisPhp, /body\s*\{[^}]*background:\s*#FFFFFF;[^}]*hanging-punctuation:\s*allow-end;/s);
+    assert.match(diagnosisPhp, /em\s*\{\s*font-style:\s*normal;\s*font-weight:\s*600;/);
+    assert.match(diagnosisPhp, /\.qa-a::before\s*\{[^}]*width:\s*3px;[^}]*border-radius:\s*999px;/s);
+    assert.doesNotMatch(diagnosisPhp, /border-left:\s*3px\s+solid/);
+    assert.match(diagnosisPhp, /@media print\s*\{[\s\S]*break-after:\s*avoid;/);
+});
+
+const topbarBlade = read('resources/views/partials/workspace-topbar.blade.php');
+check('workspace-topbar.blade.php 顶栏图标统一 SVG 且 #userLabel 不含破折号占位符', () => {
+    assert.match(topbarBlade, /<span id="userLabel"><\/span>/);
+    assert.doesNotMatch(topbarBlade, /<span id="userLabel">[^<]*\u2014/);
+    assert.equal(topbarBlade.includes('＋'), false, 'topbar must use inline SVG instead of full-width plus');
+    assert.equal(topbarBlade.includes('⌄'), false, 'topbar must use inline SVG instead of Unicode chevron');
 });
 
 // 5. P2: Skill-overlay renderers unified on Yanji Stone-White & Deep-Pine.

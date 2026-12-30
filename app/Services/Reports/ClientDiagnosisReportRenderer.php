@@ -669,6 +669,7 @@ body {
   font: 14.5px/1.7 -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif;
   letter-spacing: 0.02em;
   font-variant-numeric: lining-nums tabular-nums;
+  hanging-punctuation: allow-end;
   -webkit-font-smoothing: antialiased;
 }
 .page { max-width: 940px; margin: 0 auto; padding: 48px 36px 64px; }
@@ -678,6 +679,7 @@ h1 { margin: 0 0 18px; font-size: 26px; font-weight: 600; line-height: 1.3; colo
 h2 { margin: 0 0 12px; font-size: 18px; font-weight: 600; line-height: 1.4; color: #171A18; }
 h3 { margin: 0 0 10px; font-size: 15px; font-weight: 600; line-height: 1.45; color: #171A18; }
 p { margin: 0 0 10px; }
+em { font-style: normal; font-weight: 600; color: #214738; }
 a { color: #2D5F4C; text-decoration: none; border-bottom: 1px solid #BDD4CA; word-break: break-all; }
 a:hover { color: #214738; border-bottom-color: #214738; }
 .meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px 24px; padding-top: 14px; border-top: 1px solid #EAECEB; }
@@ -698,7 +700,7 @@ a:hover { color: #214738; border-bottom-color: #214738; }
 .kpi-label { font-size: 12px; color: #5E6560; }
 .kpi-val { font-size: 19px; font-weight: 600; color: #171A18; line-height: 1.3; }
 .kpi-sub { font-size: 12px; color: #484E4A; line-height: 1.45; }
-.summary-box { border-left: 3px solid #2D5F4C; background: #F8F8F7; border-radius: 0 6px 6px 0; padding: 14px 18px; }
+.summary-box { background: #F8F8F7; border-radius: 6px; padding: 14px 18px; }
 .summary-box h3 { font-size: 13.5px; color: #214738; margin: 0 0 6px; }
 .summary-box p { margin: 0; font-size: 14px; color: #171A18; }
 .badge { display: inline-block; font-size: 12px; font-weight: 500; line-height: 1.4; padding: 2px 8px; border-radius: 4px; white-space: nowrap; }
@@ -710,7 +712,8 @@ a:hover { color: #214738; border-bottom-color: #214738; }
 .qa-card { background: #F8F8F7; border-radius: 6px; padding: 14px 18px; }
 .qa-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
 .qa-q { font-size: 14.5px; font-weight: 600; color: #171A18; margin-bottom: 6px; }
-.qa-a { margin: 6px 0 8px; padding: 2px 0 2px 12px; border-left: 3px solid #B8BDB9; color: #484E4A; font-size: 13.5px; line-height: 1.65; }
+.qa-a { position: relative; margin: 6px 0 8px; padding: 2px 0 2px 14px; color: #484E4A; font-size: 13.5px; line-height: 1.65; }
+.qa-a::before { content: ""; position: absolute; left: 0; top: 0.35em; bottom: 0.35em; width: 3px; border-radius: 999px; background: #B8BDB9; }
 .qa-sources { font-size: 12px; color: #5E6560; line-height: 1.6; }
 .diagnosis-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 16px; margin-bottom: 16px; }
 .panel-box { background: #F8F8F7; border-radius: 6px; padding: 16px 18px; }
@@ -731,6 +734,7 @@ a:hover { color: #214738; border-bottom-color: #214738; }
   @page { size: A4; margin: 16mm 16mm 18mm 16mm; background: #FFFFFF; }
   body { background: #FFFFFF; font-size: 10pt; }
   .page { max-width: none; padding: 0; }
+  h1, h2, h3, .section-head, .sub-heading { break-after: avoid; page-break-after: avoid; }
   .hero, .score-hero, .kpi-grid, .qa-card, .panel-box, .action-panel, .appendix { break-inside: avoid; page-break-inside: avoid; }
 }
 CSS;
